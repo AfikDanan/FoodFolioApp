@@ -42,7 +42,10 @@ function FinishBy({ value, days = false, totalMin, onChange, now = new Date(), d
 
   let line = null;
   let late = false;
-  if (by) {
+  if (!(totalMin > 0)) {
+    // No dishes yet, so no start to compute: only the finish time.
+    line = by ? `מוכן ב־${value.time}` : null;
+  } else if (by) {
     const r = planStart({ totalMin, finishAt: finishDate(day, value.time), now });
     late = r.late;
     line = r.late
@@ -78,7 +81,7 @@ function FinishBy({ value, days = false, totalMin, onChange, now = new Date(), d
           </TouchableOpacity>
         </View>
       )}
-      <Text style={[styles.line, { color: late ? p.warn : p.muted }]}>{line}</Text>
+      {line && <Text style={[styles.line, { color: late ? p.warn : p.muted }]}>{line}</Text>}
     </View>
   );
 }

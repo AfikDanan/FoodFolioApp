@@ -96,3 +96,18 @@ export function planStart({ totalMin, finishAt, now }) {
 
 /** A valid "HH:MM" or null. */
 export const normalizeTime = (v) => (/^([01]\d|2[0-3]):[0-5]\d$/.test(String(v || "")) ? v : null);
+
+const clockOf = (d) => `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+
+/**
+ * The line that says when to start so the food is ready at `finishBy` on `date`
+ * ("YYYY-MM-DD"); null when no finish time is set.
+ */
+export function startLine({ totalMin, date, finishBy, now = new Date() }) {
+  if (!normalizeTime(finishBy)) return null;
+  const [y, mo, d] = String(date).split("-").map(Number);
+  const r = planStart({ totalMin, finishAt: finishDate(new Date(y, mo - 1, d), finishBy), now });
+  return r.late
+    ? `כבר מאוחר להתחיל ב־${clockOf(r.startAt)} · אם מתחילים עכשיו, מוכן ב־${clockOf(r.readyIfNow)}`
+    : `מתחילים ב־${clockOf(r.startAt)} כדי לסיים עד ${finishBy}`;
+}

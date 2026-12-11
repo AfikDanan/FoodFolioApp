@@ -13,6 +13,7 @@ import { loadPlan, savePlan, loadCookSession } from "../util/planStore";
 import { loadShoppingList } from "../util/shopping";
 import { buildTracks, kitchenTotal } from "../util/cookSession";
 import { getPrefs } from "../util/prefs";
+import { startLine } from "../util/kitchen";
 import { dateKey, dayName, greeting, longDate, nextDays, normalizeRecipe, timeLabel } from "../util/recipeUtils";
 import { C, F, SCREEN_PAD } from "../constants/theme";
 
@@ -81,10 +82,13 @@ function HomeScreen({ navigation }) {
       dishes.map((x) => ({ r: x.r, factor: (x.k * session.people) / x.r.servings }))
     );
     const meals = dishes.reduce((n, x) => n + x.k, 0);
+    const minutes = kitchenTotal(tracks, getPrefs().kitchen);
     return {
+      // "start at HH:MM to finish by HH:MM", only when a finish time was set.
+      startText: startLine({ totalMin: minutes, date: session.date, finishBy: session.finishBy }),
       dishes,
       meals,
-      minutes: kitchenTotal(tracks, getPrefs().kitchen),
+      minutes,
       today: session.date === todayKey,
       when: session.date === todayKey ? "היום" : dayName(new Date(session.date + "T00:00:00")),
       tomorrow: session.date === dateKey(week[1]),
@@ -92,7 +96,13 @@ function HomeScreen({ navigation }) {
   }, [session, recipes, todayKey, week]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const startCooking = () =>
-    navigation.navigate("CookTogether", { picks: session.picks, people: session.people });
+    navigation.navigate("CookTogether", {
+      picks: session.picks,
+      people: session.people,
+      finishBy: session.finishBy,
+      date: session.date,
+      fromCookDay: true,
+    });
   const openCookDay = () => navigation.navigate("Meal Plan", { openCookDay: Date.now() });
 
   const assign = (recipe, meal) => {
@@ -161,6 +171,12 @@ function HomeScreen({ navigation }) {
               <Ionicons name="time-outline" size={16} color={DARK_MUTED} />
               <Text style={styles.cookFact}>כ־{timeLabel(cook.minutes)} במטבח, כשמבשלים הכל יחד</Text>
             </View>
+            {cook.startText && (
+              <View style={styles.cookFacts}>
+                <Ionicons name="alarm-outline" size={16} color={DARK_MUTED} />
+                <Text style={styles.cookFact}>{cook.startText}</Text>
+              </View>
+            )}
             {shop.total > 0 && (
               <View style={styles.cookFacts}>
                 <Ionicons
@@ -244,6 +260,7 @@ function HomeScreen({ navigation }) {
                   <Text style={styles.soonTitle}>
                     {cook.dishes.length} מתכונים · {cook.meals} ארוחות לשבוע
                   </Text>
+                  {cook.startText && <Text style={styles.soonSub}>{cook.startText}</Text>}
                   {shop.total > 0 && (
                     <View style={{ gap: 4 }}>
                       <Text style={styles.soonSub}>

@@ -1,4 +1,5 @@
 import { fetchMealPlan, replaceMealPlan, getMeta, setMeta } from "./database";
+import { normalizeTime } from "./kitchen";
 
 // The plan is a flat map { "YYYY-MM-DD|meal": recipeId } plus a map of prep tags
 // { key: "fridge" | "freeze" } for slots filled by batch cooking.
@@ -29,7 +30,8 @@ export const saveCookDay = (key) => setMeta("cook_day", key || "");
 // ---- The cooking day ------------------------------------------------------
 // One planned cooking day: when, for how many days and people, and what to cook.
 // { date: "YYYY-MM-DD", days, meals: [...], people, picks: { recipeId: meals },
-//   slots: [plan keys it filled], shopping: bool (ingredients sent to the list) }
+//   slots: [plan keys it filled], shopping: bool (ingredients sent to the list),
+//   finishBy: "HH:MM" | null (the time the food should be ready, null = just start) }
 export function normalizeCookSession(raw) {
   const s = raw && typeof raw === "object" ? raw : null;
   if (!s || !/^\d{4}-\d{2}-\d{2}$/.test(s.date || "")) return null;
@@ -46,6 +48,7 @@ export function normalizeCookSession(raw) {
     picks,
     slots: Array.isArray(s.slots) ? s.slots.filter((k) => typeof k === "string") : [],
     shopping: !!s.shopping,
+    finishBy: normalizeTime(s.finishBy),
   };
 }
 

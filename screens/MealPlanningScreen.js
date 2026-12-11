@@ -143,7 +143,8 @@ function MealPlanningScreen({ navigation, route }) {
     toast(`יום הבישול נשמר, ${Object.keys(batchPlan).length} ארוחות שובצו בלוח`);
   };
 
-  const cookNow = (params) => navigation.navigate("CookTogether", params);
+  // params: { picks, people, finishBy, date, fromCookDay } from the cooking day.
+  const cookNow = (params) => navigation.navigate("CookTogether", { fromCookDay: true, ...params });
 
   // Stay on the cooking day so the plan is not lost; the list is one tap away.
   const batchShopping = async (items, count) => {
