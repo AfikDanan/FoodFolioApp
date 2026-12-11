@@ -9,11 +9,12 @@ import {
   ScrollView,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { Chip, Segmented, Toggle, useToast } from "../components/UI/kit";
+import { Chip, Segmented, Stepper, Toggle, useToast } from "../components/UI/kit";
 import StepText from "../components/StepText";
 import { ALL_MEALS } from "../util/planner";
 import { MEAL_PRESETS, saveMeals, useMeals } from "../util/mealSettings";
-import { saveDiet, savePrefs, usePrefs } from "../util/prefs";
+import { saveDiet, saveKitchen, savePrefs, usePrefs } from "../util/prefs";
+import { BURNERS, OVEN_SLOTS } from "../util/kitchen";
 import { ALLERGENS, DIET_STYLES } from "../util/diet";
 import { seedSampleData } from "../util/devSeed";
 import { C, F, SCREEN_PAD } from "../constants/theme";
@@ -205,6 +206,39 @@ const SettingsScreen = () => {
                 ? "תור מודרך: צעד אחד בכל פעם, והאפליקציה מחליטה מה עושים עכשיו."
                 : "לוח מתכונים: כל המתכונים על מסך אחד, כל אחד עם השלב והטיימר שלו."}
             </Text>
+          </View>
+        </View>
+      </View>
+
+      <View style={styles.section}>
+        <Text style={styles.title}>המטבח שלי</Text>
+        <Text style={styles.sub}>
+          כדי שתוכנית הבישול תתאים למטבח: כמה מנות נכנסות לתנור יחד, וכמה להבות יש.
+        </Text>
+        <View style={styles.card}>
+          <View style={styles.row}>
+            <View style={{ flex: 1, gap: 1 }}>
+              <Text style={styles.rowLabel}>מקומות בתנור</Text>
+              <Text style={styles.rowSub}>תבנית גדולה או כמות כפולה תופסת שניים</Text>
+            </View>
+            <Stepper
+              value={prefs.kitchen.ovenSlots}
+              min={OVEN_SLOTS[0]}
+              max={OVEN_SLOTS[1]}
+              onChange={(ovenSlots) => saveKitchen({ ovenSlots })}
+            />
+          </View>
+          <View style={[styles.row, styles.divider]}>
+            <View style={{ flex: 1, gap: 1 }}>
+              <Text style={styles.rowLabel}>להבות בכיריים</Text>
+              <Text style={styles.rowSub}>כמה סירים ומחבתות על האש בבת אחת</Text>
+            </View>
+            <Stepper
+              value={prefs.kitchen.burners}
+              min={BURNERS[0]}
+              max={BURNERS[1]}
+              onChange={(burners) => saveKitchen({ burners })}
+            />
           </View>
         </View>
       </View>

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { getMeta, setMeta } from "./database";
 import { normalizeDiet } from "./diet";
+import { normalizeKitchen } from "./kitchen";
 
 // Personal preferences kept on the device: how cooking screens behave and what
 // the household eats. One JSON value, loaded once at start, shared through a hook.
@@ -14,6 +15,8 @@ export function normalizePrefs(raw) {
     // The view that opens first when cooking several recipes together.
     cookView: COOK_VIEWS.includes(p.cookView) ? p.cookView : "guided",
     diet: normalizeDiet(p.diet),
+    // Oven slots and burners, used to plan cooking several recipes together.
+    kitchen: normalizeKitchen(p.kitchen),
   };
 }
 
@@ -40,6 +43,8 @@ export async function savePrefs(patch) {
   listeners.forEach((fn) => fn(current));
   await setMeta(KEY, JSON.stringify(current));
 }
+
+export const saveKitchen = (patch) => savePrefs({ kitchen: { ...current.kitchen, ...patch } });
 
 export const saveDiet = (patch) => savePrefs({ diet: { ...current.diet, ...patch } });
 
