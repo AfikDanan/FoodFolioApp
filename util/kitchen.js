@@ -58,3 +58,41 @@ export function normalizeKitchen(raw) {
     burners: clamp(k.burners ?? DEFAULT_KITCHEN.burners, BURNERS, DEFAULT_KITCHEN.burners),
   };
 }
+
+// ---- Finishing by a set time --------------------------------------------
+
+/** Spare minutes before serving: 10% of the kitchen time, 10 to 30 minutes. */
+export const serveBuffer = (totalMin) => Math.min(30, Math.max(10, Math.round(totalMin * 0.1)));
+
+/** The Date at "HH:MM" on `day` (only the date part of `day` counts). */
+export function finishDate(day, hhmm) {
+  const [h, m] = String(hhmm).split(":").map(Number);
+  return new Date(day.getFullYear(), day.getMonth(), day.getDate(), h || 0, m || 0);
+}
+
+/** "HH:MM" moved by deltaMin, wrapping around midnight. */
+export function shiftTime(hhmm, deltaMin) {
+  const [h, m] = String(hhmm).split(":").map(Number);
+  const total = ((((h || 0) * 60 + (m || 0) + deltaMin) % 1440) + 1440) % 1440;
+  return `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
+}
+
+/**
+ * When to start so everything is ready by finishAt: kitchen time plus a
+ * serving buffer, counted back on real dates (so after midnight works).
+ * late: that start has passed; readyIfNow: when it would be ready if started now.
+ */
+export function planStart({ totalMin, finishAt, now }) {
+  const bufferMin = serveBuffer(totalMin);
+  const span = (totalMin + bufferMin) * 60000;
+  const startAt = new Date(finishAt.getTime() - span);
+  return {
+    startAt,
+    bufferMin,
+    late: startAt.getTime() < now.getTime(),
+    readyIfNow: new Date(now.getTime() + span),
+  };
+}
+
+/** A valid "HH:MM" or null. */
+export const normalizeTime = (v) => (/^([01]\d|2[0-3]):[0-5]\d$/.test(String(v || "")) ? v : null);
