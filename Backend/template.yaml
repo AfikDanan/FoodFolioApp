@@ -71,6 +71,12 @@ Resources:
             ApiId: !Ref Api
             Method: POST
             Path: /substitute
+        Nutrition:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Method: POST
+            Path: /nutrition
         ImportPdf:
           Type: HttpApi
           Properties:

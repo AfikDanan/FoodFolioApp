@@ -9,6 +9,9 @@ POST /import-pdf  {"pdf": "<base64>", "categories"?: [str]}
               ->  200 {"recipes": [{...}, ...]}  (FoodFolio's own PDFs hold several)
 POST /substitute  {"ingredient", "quantity", "unit", "recipe_title", "other_ingredients"}
               ->  200 {"options": [{"name", "quantity", "unit", "note"}]}
+POST /nutrition   {"recipe_title"?, "servings", "ingredients": [{"name", "quantity", "unit"}]}
+              ->  200 {"nutrition": {"servings", "total": {...}, "per_serving": {...}}}
+                  (calories, protein_g, carbs_g, fat_g, fiber_g, sugar_g, sat_fat_g, sodium_mg)
 
 Failures are 4xx/5xx {"error": {"code", "message"}}.
 """
@@ -24,8 +27,8 @@ from pydantic import TypeAdapter, ValidationError
 
 from .errors import ApiError, bad_request
 from .ratelimit import enforce_limits
-from .schemas import ImportRequest, PdfImport, SubstituteRequest
-from .service import import_pdf, import_recipe, source_host, substitute
+from .schemas import ImportRequest, NutritionRequest, PdfImport, SubstituteRequest
+from .service import import_pdf, import_recipe, nutrition, source_host, substitute
 
 logging.getLogger().setLevel(logging.INFO)
 log = logging.getLogger(__name__)
@@ -55,6 +58,11 @@ ROUTES = {
         TypeAdapter(SubstituteRequest),
         lambda request: substitute(request),
         lambda options: {"options": [o.model_dump() for o in options]},
+    ),
+    "/nutrition": Route(
+        TypeAdapter(NutritionRequest),
+        lambda request: nutrition(request),
+        lambda result: {"nutrition": result.model_dump()},
     ),
 }
 

@@ -13,8 +13,10 @@ import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { fetchRecipeById, deleteRecipeById } from "../util/database";
+import { Glass, GlassButton, PressableScale } from "../components/UI/glass";
+import NutritionCard, { NutritionButton } from "../components/NutritionCard";
+import { fetchNutrition, formatLine, formatValue, readCached } from "../util/nutrition";
 import {
-  RoundButton,
   Checkbox,
   QuantityStepper,
   RecipeImage,
@@ -24,7 +26,7 @@ import {
 import StepText from "../components/StepText";
 import { fetchSubstitutes } from "../util/substitute";
 import { dietConflicts, dietParts, hasDiet, suitsDiet } from "../util/diet";
-import { usePrefs } from "../util/prefs";
+import { usePrefs, savePrefs } from "../util/prefs";
 import { amountLabel, stepStages } from "../util/stepQuantities";
 import { shareRecipes } from "../util/shareRecipes";
 import { addToShoppingList } from "../util/shopping";
@@ -34,6 +36,7 @@ import {
   parseIngredients,
   parseJsonList,
   parseQty,
+  hasPhoto,
   parseSteps,
   quantityStep,
   recipeTimeLabel,
@@ -41,9 +44,10 @@ import {
   sourceInfo,
   stepQuantity,
 } from "../util/recipeUtils";
-import { C, F, SCREEN_PAD } from "../constants/theme";
+import { C, F, G, SCREEN_PAD } from "../constants/theme";
 
-const HERO_HEIGHT = 330;
+const HERO_HEIGHT = 400;
+const CTA_H = 56;
 
 function RecipeDetailScreen({ navigation, route }) {
   const insets = useSafeAreaInsets();
@@ -58,7 +62,10 @@ function RecipeDetailScreen({ navigation, route }) {
   const [editing, setEditing] = useState(null); // index of the row showing its stepper
   const [addSheet, setAddSheet] = useState(null); // { picked: { index: true } }
   const [replacingAll, setReplacingAll] = useState(false);
-  const diet = usePrefs().diet;
+  const prefs = usePrefs();
+  const diet = prefs.diet;
+  const [nutrition, setNutrition] = useState({ status: "idle", value: null });
+  const [cardOpen, setCardOpen] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -67,6 +74,8 @@ function RecipeDetailScreen({ navigation, route }) {
       const names = data.categoryNames ? data.categoryNames.split(",") : [];
       setRecipe({ ...data, category: selectedCategory || names[0] || "ללא קטגוריה" });
       setServings(data.servings || 4);
+      const cached = readCached(data);
+      setNutrition(cached ? { status: "ready", value: cached } : { status: "idle", value: null });
     });
     return () => {
       alive = false;
@@ -261,6 +270,25 @@ function RecipeDetailScreen({ navigation, route }) {
     }
   };
 
+  // On demand: the first tap asks the backend, later taps use the cached estimate.
+  const loadNutrition = async () => {
+    setNutrition({ status: "loading", value: null });
+    try {
+      const value = await fetchNutrition(recipe);
+      setNutrition({ status: "ready", value });
+    } catch (e) {
+      setNutrition({ status: e?.code === "not-configured" ? "unavailable" : "error", value: null });
+    }
+  };
+  const openNutrition = () => {
+    setCardOpen(true);
+    if (nutrition.status === "idle" || nutrition.status === "error") loadNutrition();
+  };
+  const buttonMode = prefs.nutritionMode === "button";
+  const ctaBottom = Math.max(insets.bottom, 16);
+  const fabBottom = ctaBottom + CTA_H + 14;
+  const per = nutrition.value?.per_serving;
+
   const time = recipeTimeLabel(recipe) || recipe.totalTime || "לא צוין";
   const source = sourceInfo(recipe.source_url);
 
@@ -269,50 +297,76 @@ function RecipeDetailScreen({ navigation, route }) {
       <ScrollView
         style={{ flex: 1 }}
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: 120 }}
+        contentContainerStyle={{ paddingBottom: buttonMode ? 120 + 64 : 120 }}
       >
-        <RecipeImage recipe={recipe} style={{ height: HERO_HEIGHT }} />
-
-        <View style={styles.sheet}>
-          <Text style={styles.category}>{recipe.category}</Text>
-          <Text style={styles.title}>{recipe.title}</Text>
-          {tags.length > 0 && (
-            <View style={styles.tags}>
-              {tags.map((t) => (
-                <View key={t} style={styles.tagPill}>
-                  <Text style={styles.tagText}>{t}</Text>
-                </View>
-              ))}
-            </View>
+        <RecipeImage recipe={recipe} style={{ height: HERO_HEIGHT }}>
+          {!hasPhoto(recipe.image) && (
+            <LinearGradient colors={["#3f5a4a", "#24362c", "#141a16"]} style={StyleSheet.absoluteFill} />
           )}
-
-          <View style={styles.statRow}>
-            <View style={[styles.stat, { flex: 1 }]}>
-              <Text style={styles.statLabel}>זמן כולל</Text>
-              <Text style={styles.statValue}>{time}</Text>
-            </View>
-            <View style={[styles.stat, styles.servingsCard, { flex: 1.4 }]}>
-              <View style={{ gap: 2 }}>
-                <Text style={styles.statLabel}>מנות</Text>
-                <Text style={styles.statValue}>{servings}</Text>
-              </View>
-              <View style={{ flexDirection: "row", gap: 6 }}>
-                <TouchableOpacity
-                  style={[styles.stepBtn, { backgroundColor: C.chip }]}
+          <LinearGradient
+            pointerEvents="none"
+            colors={["rgba(0,0,0,0.45)", "rgba(0,0,0,0)", "rgba(0,0,0,0)", "rgba(0,0,0,0.5)"]}
+            locations={[0, 0.3, 0.55, 1]}
+            style={StyleSheet.absoluteFill}
+          />
+          <Glass variant="darkGlass" radius={30} style={styles.panel}>
+            <Text style={styles.panelKicker} numberOfLines={1}>
+              {[recipe.category, ...tags].join(" · ")}
+            </Text>
+            <Text style={styles.panelTitle} numberOfLines={3}>
+              {recipe.title}
+            </Text>
+            <View style={styles.panelRow}>
+              <Text style={styles.panelMeta}>{time}</Text>
+              <Glass variant="light" radius={20} style={styles.stepper}>
+                <PressableScale
+                  accessibilityLabel="פחות מנות"
+                  style={styles.stepBtn}
                   onPress={() => setServings(Math.max(1, servings - 1))}
                 >
-                  <Ionicons name="remove" size={18} color={C.ink} />
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={[styles.stepBtn, { backgroundColor: C.ink }]}
+                  <Ionicons name="remove" size={20} color={G.label} />
+                </PressableScale>
+                <Text style={styles.stepLabel}>{servings} מנות</Text>
+                <PressableScale
+                  accessibilityLabel="יותר מנות"
+                  style={styles.stepBtn}
                   onPress={() => setServings(servings + 1)}
                 >
-                  <Ionicons name="add" size={18} color={C.white} />
-                </TouchableOpacity>
-              </View>
+                  <Ionicons name="add" size={20} color={G.label} />
+                </PressableScale>
+              </Glass>
             </View>
-          </View>
+            {!buttonMode && (
+              <>
+                <View style={styles.hairline} />
+                <PressableScale
+                  onPress={openNutrition}
+                  testID="nutrition-line"
+                  accessibilityLabel={per ? `ערכים תזונתיים: ${formatLine(per)}` : "הערכת ערכים תזונתיים"}
+                >
+                  {per ? (
+                    <View style={styles.macros}>
+                      {[
+                        ["calories", "קלוריות"],
+                        ["protein_g", "ג׳ חלבון"],
+                        ["carbs_g", "ג׳ פחמ׳"],
+                        ["fat_g", "ג׳ שומן"],
+                      ].map(([f, label]) => (
+                        <Text key={f} style={styles.macro}>
+                          <Text style={styles.macroNum}>{formatValue(f, per[f])}</Text> {label}
+                        </Text>
+                      ))}
+                    </View>
+                  ) : (
+                    <Text style={styles.macro}>✦ הערכת ערכים תזונתיים</Text>
+                  )}
+                </PressableScale>
+              </>
+            )}
+          </Glass>
+        </RecipeImage>
 
+        <View style={styles.body}>
           {!!source && (
             <TouchableOpacity
               activeOpacity={0.8}
@@ -508,20 +562,17 @@ function RecipeDetailScreen({ navigation, route }) {
         </View>
       </ScrollView>
 
-      <View style={[styles.floating, { top: insets.top + 8 }]} pointerEvents="box-none">
-        <RoundButton
-          icon="arrow-forward"
-          bg="rgba(255,253,249,0.92)"
-          onPress={() => navigation.goBack()}
-        />
+      <View style={[styles.floating, { top: Math.max(insets.top, 44) + 12 }]} pointerEvents="box-none">
+        <GlassButton icon="arrow-forward" variant="clear" accessibilityLabel="חזרה" onPress={() => navigation.goBack()} />
         <View style={{ flexDirection: "row", gap: 8 }}>
-          <RoundButton icon="share-outline" bg="rgba(255,253,249,0.92)" onPress={generatePdf} />
-          <RoundButton
+          <GlassButton icon="share-outline" variant="clear" accessibilityLabel="שיתוף" onPress={generatePdf} />
+          <GlassButton
             icon="create-outline"
-            bg="rgba(255,253,249,0.92)"
+            variant="clear"
+            accessibilityLabel="עריכה"
             onPress={() => navigation.navigate("EditRecipe", { recipeId: recipe.id })}
           />
-          <RoundButton icon="trash-outline" bg="rgba(255,253,249,0.92)" onPress={confirmDelete} />
+          <GlassButton icon="trash-outline" variant="clear" accessibilityLabel="מחיקה" onPress={confirmDelete} />
         </View>
       </View>
 
@@ -624,10 +675,21 @@ function RecipeDetailScreen({ navigation, route }) {
         )}
       </Sheet>
 
+      <NutritionCard
+        visible={cardOpen}
+        onClose={() => setCardOpen(false)}
+        bottom={fabBottom}
+        state={nutrition}
+        servings={servings}
+        always={!buttonMode}
+        onAlwaysChange={(on) => savePrefs({ nutritionMode: on ? "inline" : "button" })}
+        onRetry={loadNutrition}
+      />
+
       <LinearGradient
         colors={["rgba(245,242,235,0)", C.paper]}
         locations={[0, 0.4]}
-        style={[styles.cta, { paddingBottom: Math.max(insets.bottom, 16) }]}
+        style={[styles.cta, { paddingBottom: ctaBottom }]}
         pointerEvents="box-none"
       >
         <TouchableOpacity
@@ -639,6 +701,8 @@ function RecipeDetailScreen({ navigation, route }) {
           <Text style={styles.ctaText}>מצב בישול</Text>
         </TouchableOpacity>
       </LinearGradient>
+
+      {buttonMode && !cardOpen && <NutritionButton onPress={openNutrition} bottom={fabBottom} />}
     </View>
   );
 }
@@ -654,18 +718,19 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "space-between",
   },
-  sheet: {
-    marginTop: -28,
-    backgroundColor: C.paper,
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
-    paddingTop: 24,
-    paddingHorizontal: SCREEN_PAD,
-    gap: 14,
-  },
-  category: { fontFamily: F.medium, fontSize: 13, color: C.accent },
-  title: { fontFamily: F.display900, fontSize: 30, lineHeight: 34, color: C.ink },
-  statRow: { flexDirection: "row", gap: 10 },
+  body: { paddingTop: 18, paddingHorizontal: SCREEN_PAD, gap: 14 },
+  panel: { position: "absolute", left: 16, right: 16, bottom: 34, paddingVertical: 16, paddingHorizontal: 18 },
+  panelKicker: { fontFamily: F.semi, fontSize: 13, color: "rgba(255,255,255,0.85)" },
+  panelTitle: { fontFamily: F.display900, fontSize: 24, lineHeight: 28, letterSpacing: -0.3, color: "#fff", marginTop: 2 },
+  panelRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10, marginTop: 12 },
+  panelMeta: { fontFamily: F.body, fontSize: 14, color: "rgba(255,255,255,0.9)" },
+  stepper: { height: 40, flexDirection: "row", alignItems: "center", paddingHorizontal: 4 },
+  stepBtn: { width: 32, height: 32, alignItems: "center", justifyContent: "center" },
+  stepLabel: { fontFamily: F.semi, fontSize: 15, color: G.label, minWidth: 58, textAlign: "center" },
+  hairline: { height: StyleSheet.hairlineWidth * 2, backgroundColor: "rgba(255,255,255,0.28)", marginTop: 12, marginBottom: 10 },
+  macros: { flexDirection: "row", justifyContent: "space-between" },
+  macro: { fontFamily: F.body, fontSize: 13, color: "rgba(255,255,255,0.85)" },
+  macroNum: { fontFamily: F.bold, color: "#fff" },
   sourceRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -678,34 +743,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
   },
   sourceText: { flex: 1, fontFamily: F.medium, fontSize: 15, color: C.ink },
-  stat: {
-    backgroundColor: C.card,
-    borderWidth: 1,
-    borderColor: C.line,
-    borderRadius: 16,
-    padding: 14,
-    gap: 6,
-  },
-  statLabel: { fontFamily: F.medium, fontSize: 12, color: C.muted },
-  statValue: { fontFamily: F.bold, fontSize: 18, color: C.ink },
-  tags: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
-  tagPill: {
-    height: 26,
-    paddingHorizontal: 10,
-    borderRadius: 13,
-    backgroundColor: C.chip,
-    justifyContent: "center",
-  },
-  tagText: { fontFamily: F.medium, fontSize: 12, color: C.ink },
-  servingsCard: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingVertical: 8,
-    paddingStart: 14,
-    paddingEnd: 8,
-  },
-  stepBtn: { width: 36, height: 36, borderRadius: 12, alignItems: "center", justifyContent: "center" },
   estimated: { fontFamily: F.medium, fontSize: 12, color: C.warnText },
   subbed: { fontFamily: F.medium, fontSize: 12, color: C.accent },
   subPill: {

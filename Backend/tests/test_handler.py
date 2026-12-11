@@ -128,3 +128,41 @@ def test_substitute_route(monkeypatch):
 def test_substitute_validates_input(payload):
     status, body = call(event(payload, path="/substitute"))
     assert status == 400 and body["error"]["code"] == "bad_request"
+
+
+def test_nutrition_route(monkeypatch):
+    from foodfolio.schemas import Nutrients, Nutrition
+
+    zero = Nutrients(
+        calories=0, protein_g=0, carbs_g=0, fat_g=0, fiber_g=0, sugar_g=0, sat_fat_g=0, sodium_mg=0
+    )
+    result = Nutrition(servings=2, total=zero, per_serving=zero)
+    monkeypatch.setattr(handler, "nutrition", lambda request: result)
+    status, body = call(
+        event(
+            {
+                "recipe_title": "עוגה",
+                "servings": 2,
+                "ingredients": [{"name": "קמח", "quantity": 2, "unit": "כוס"}],
+            },
+            path="/nutrition",
+        )
+    )
+    assert status == 200
+    assert body == {"nutrition": result.model_dump()}
+    assert set(body["nutrition"]) == {"servings", "total", "per_serving"}
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"servings": 2, "ingredients": []},
+        {"servings": 0, "ingredients": [{"name": "קמח", "quantity": 1, "unit": "כוס"}]},
+        {"servings": 2, "ingredients": [{"name": "קמח", "quantity": 0, "unit": "כוס"}]},
+        {"servings": 2, "ingredients": [{"name": "קמח", "quantity": 1, "unit": "כוס"}] * 61},
+        {"ingredients": [{"name": "קמח", "quantity": 1, "unit": "כוס"}]},
+    ],
+)
+def test_nutrition_validates_input(payload):
+    status, body = call(event(payload, path="/nutrition"))
+    assert status == 400 and body["error"]["code"] == "bad_request"

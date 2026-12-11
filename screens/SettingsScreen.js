@@ -270,6 +270,24 @@ const SettingsScreen = () => {
               ingredients={PREVIEW_INGREDIENTS}
             />
           </View>
+          <TouchableOpacity
+            activeOpacity={0.7}
+            style={[styles.row, styles.divider]}
+            onPress={() => savePrefs({ nutritionMode: prefs.nutritionMode === "inline" ? "button" : "inline" })}
+          >
+            <View style={{ flex: 1, gap: 1 }}>
+              <Text style={styles.rowLabel}>ערכים תזונתיים</Text>
+              <Text style={styles.rowSub}>
+                {prefs.nutritionMode === "inline"
+                  ? "תמיד בדף המתכון, בתוך הכותרת"
+                  : "מוסתרים: כפתור בדף המתכון פותח אותם"}
+              </Text>
+            </View>
+            <Toggle
+              on={prefs.nutritionMode === "inline"}
+              onPress={() => savePrefs({ nutritionMode: prefs.nutritionMode === "inline" ? "button" : "inline" })}
+            />
+          </TouchableOpacity>
           <View style={[styles.block, styles.divider]}>
             <View style={{ gap: 1 }}>
               <Text style={styles.rowLabel}>בישול של כמה מתכונים יחד</Text>

@@ -28,3 +28,13 @@ describe("reminder settings", () => {
     expect(normalizePrefs({ reminder: 5 }).reminder).toEqual({ on: true, lead: 15 });
   });
 });
+
+describe("nutrition mode", () => {
+  it("shows the line by default", () => {
+    expect(normalizePrefs(null).nutritionMode).toBe("inline");
+  });
+  it("keeps button and rejects junk", () => {
+    expect(normalizePrefs({ nutritionMode: "button" }).nutritionMode).toBe("button");
+    expect(normalizePrefs({ nutritionMode: "x" }).nutritionMode).toBe("inline");
+  });
+});
