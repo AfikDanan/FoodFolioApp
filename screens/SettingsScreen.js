@@ -146,7 +146,13 @@ const SettingsScreen = () => {
     });
 
   const changeReminder = (patch) => async () => {
+    const before = getPrefs().reminder.lead;
     await saveReminder(patch);
+    // The quick plan isn't saved, so it can't be recomputed: turning reminders off
+    // or changing the lead time must drop an already scheduled quick reminder.
+    if (patch.on === false || (patch.lead !== undefined && patch.lead !== before)) {
+      cancelCookReminder("quick");
+    }
     resyncReminder();
   };
 
