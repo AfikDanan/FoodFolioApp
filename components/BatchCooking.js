@@ -3,6 +3,8 @@ import { View, Text, TextInput, ScrollView, TouchableOpacity, StyleSheet } from 
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { RecipeImage } from "./UI/kit";
+import FinishBy from "./FinishBy";
+import RecipePickerSheet from "./RecipePickerSheet";
 import {
   autoCompletePicks,
   cookDayCandidates,
@@ -10,7 +12,9 @@ import {
   distribute,
   slotKey,
 } from "../util/planner";
-import { buildTracks, simulate } from "../util/cookSession";
+import { buildTracks, kitchenTotal } from "../util/cookSession";
+import { normalizeTime, startLine } from "../util/kitchen";
+import { usePrefs } from "../util/prefs";
 import { dateKey, dayName, longDate, shortDate, timeLabel } from "../util/recipeUtils";
 import { recipeToShoppingItems } from "../util/shopping";
 import { C, F, SCREEN_PAD } from "../constants/theme";
@@ -64,7 +68,7 @@ const fridgeLine = (f) =>
  * days it covers, 2. pick from ALL recipes, 3. see the split over the days and
  * either save the plan or start cooking now.
  * Props: recipes (normalized), meals (the person's meals), session (saved one or null),
- * onSave({ plan, prep, session }), onShopping(items, count), onCookNow({ picks, people }), toast.
+ * onSave({ plan, prep, session }, { cookingNow }), onShopping(items, count), onCookNow({ picks, people, finishBy, date, fromCookDay: true }), toast.
  */
 function BatchCooking({ recipes, meals: dayMeals, session, onSave, onShopping, onCookNow, toast, bottomInset = 0 }) {
   const BATCH_MEALS = BATCH_CANDIDATES.filter((m) => dayMeals.includes(m));
@@ -100,6 +104,10 @@ function BatchCooking({ recipes, meals: dayMeals, session, onSave, onShopping, o
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState(null);
   const [shopped, setShopped] = useState(!!session?.shopping);
+  // When the food should be ready: "HH:MM", or null to just start now.
+  const [finishBy, setFinishBy] = useState(session?.finishBy || null);
+  const [lastTime, setLastTime] = useState(session?.finishBy || "18:00");
+  const [swapId, setSwapId] = useState(null); // the dish being replaced on step 3
 
   const chosenMeals = BATCH_MEALS.filter((m) => meals[m]);
   const cover = useMemo(() => coverFrom(cookDate, count), [cookDate, count]);
@@ -125,12 +133,30 @@ function BatchCooking({ recipes, meals: dayMeals, session, onSave, onShopping, o
     () => distribute({ picks: picked, cover, meals: chosenMeals }),
     [picks, cover, meals] // eslint-disable-line react-hooks/exhaustive-deps
   );
+  const { kitchen } = usePrefs();
+  // The same kitchen time as the cooking screen and Home; packing is said apart.
   const kitchenMinutes = useMemo(() => {
     const tracks = buildTracks(picked.map((x) => ({ r: x.r, factor: (x.k * people) / x.r.servings })));
-    return tracks.length ? Math.round(simulate(tracks).total) : 0;
-  }, [picks, people]); // eslint-disable-line react-hooks/exhaustive-deps
+    return kitchenTotal(tracks, kitchen);
+  }, [picks, people, kitchen]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const setK = (id, k) => setPicks((p) => ({ ...p, [id]: Math.max(0, k) }));
+  // Replaces a dish keeping its meal count; a dish already picked takes the meals on top.
+  const swapDish = (oldId, newId) => {
+    setPicks((p) => {
+      const { [oldId]: k = 0, ...rest } = p;
+      if (oldId === newId) return p;
+      return { ...rest, [newId]: (rest[newId] || 0) + k };
+    });
+    setSwapId(null);
+  };
+  const removeDish = (id) =>
+    setPicks((p) => {
+      const { [id]: _gone, ...rest } = p;
+      return rest;
+    });
+  const cookKey = dateKey(cookDate);
+  const startText = picked.length > 0 && startLine({ totalMin: kitchenMinutes, date: cookKey, finishBy });
   const pct = need ? Math.min(100, Math.round((have / need) * 100)) : 0;
   const frozen = slots.filter((s) => s.freeze).length;
   const isToday = dateKey(cookDate) === dateKey(today);
@@ -153,6 +179,7 @@ function BatchCooking({ recipes, meals: dayMeals, session, onSave, onShopping, o
       picks: Object.fromEntries(picked.map((x) => [x.r.id, x.k])),
       slots: Object.keys(plan),
       shopping: shopped,
+      finishBy: normalizeTime(finishBy),
     };
     return { plan, prep, session };
   };
@@ -256,6 +283,21 @@ function BatchCooking({ recipes, meals: dayMeals, session, onSave, onShopping, o
                 מבשלים ב{isToday ? "יום " : ""}
                 {longDate(cookDate).split(",")[0]}, והאוכל מכסה {count} {count === 1 ? "יום" : "ימים"}.
               </Text>
+            </View>
+
+            <View style={styles.card}>
+              <Text style={styles.fieldLabel}>מתי רוצים לסיים</Text>
+              <FinishBy
+                value={finishBy ? { mode: "by", time: finishBy } : { mode: "now", time: lastTime }}
+                days={false}
+                totalMin={kitchenMinutes}
+                onChange={(v) => {
+                  if (v.mode === "by") {
+                    setLastTime(v.time);
+                    setFinishBy(v.time);
+                  } else setFinishBy(null);
+                }}
+              />
             </View>
 
             <View style={styles.card}>
@@ -384,7 +426,7 @@ function BatchCooking({ recipes, meals: dayMeals, session, onSave, onShopping, o
           <>
             <View style={styles.stats}>
               {[
-                [timeLabel(kitchenMinutes + 20) || "0", "במטבח"],
+                [timeLabel(kitchenMinutes) || "0", "במטבח"],
                 [String(have), "קופסאות"],
                 [String(picked.length), "מתכונים"],
               ].map(([v, l]) => (
@@ -396,10 +438,31 @@ function BatchCooking({ recipes, meals: dayMeals, session, onSave, onShopping, o
                 </View>
               ))}
             </View>
+            {startText && <Text style={styles.startLine}>{startText}</Text>}
             <Text style={styles.body}>
-              ✦ מנות שמחזיקות פחות זמן מוגשות ראשונות.
+              ✦ ועוד כ־20 דק׳ לחלוקה לקופסאות. מנות שמחזיקות פחות זמן מוגשות ראשונות.
               {frozen ? ` ${frozen} מהן עוברות למקפיא, עם תזכורת להפשיר ערב קודם.` : ""}
             </Text>
+            <Text style={styles.h2}>המנות</Text>
+            <View style={styles.list}>
+              {picked.map((x, i) => (
+                <View key={x.r.id} style={[styles.listRow, i > 0 && styles.divider]}>
+                  <RecipeImage recipe={x.r} style={styles.thumb30} />
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <Text style={styles.rowTitle} numberOfLines={1}>
+                      {x.r.title}
+                    </Text>
+                    <Text style={styles.rowMeta}>{x.k} ארוחות</Text>
+                  </View>
+                  <TouchableOpacity style={styles.addBtn} onPress={() => setSwapId(x.r.id)}>
+                    <Text style={styles.addBtnText}>החלפה</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity accessibilityLabel={`הסרת ${x.r.title}`} style={styles.removeBtn} onPress={() => removeDish(x.r.id)}>
+                    <Ionicons name="close" size={18} color={C.ink} />
+                  </TouchableOpacity>
+                </View>
+              ))}
+            </View>
             <Text style={styles.h2}>חלוקה לשבוע</Text>
             {cover.map((date, i) => (
               <View key={dateKey(date)} style={styles.distCard}>
@@ -488,11 +551,12 @@ function BatchCooking({ recipes, meals: dayMeals, session, onSave, onShopping, o
           <View style={{ gap: 8 }}>
             <TouchableOpacity
               activeOpacity={0.9}
-              style={styles.cta}
+              style={[styles.cta, !picked.length && { opacity: 0.4 }]}
+              disabled={!picked.length}
               onPress={() => onSave(build())}
             >
               <Text style={styles.ctaText}>
-                {isToday ? "שמירה להיום" : `שמירה ל${dayName(cookDate)}`}
+                {!picked.length ? "בחרו לפחות מתכון אחד" : isToday ? "שמירה להיום" : `שמירה ל${dayName(cookDate)}`}
               </Text>
             </TouchableOpacity>
             <Text style={styles.ctaNote}>
@@ -500,10 +564,17 @@ function BatchCooking({ recipes, meals: dayMeals, session, onSave, onShopping, o
             </Text>
             <TouchableOpacity
               activeOpacity={0.8}
-              style={styles.ctaGhost}
+              style={[styles.ctaGhost, !picked.length && { opacity: 0.4 }]}
+              disabled={!picked.length}
               onPress={() => {
-                onSave(build());
-                onCookNow({ picks: Object.fromEntries(picked.map((x) => [x.r.id, x.k])), people });
+                onSave(build(), { cookingNow: true }); // cooking now: no start reminder
+                onCookNow({
+                  picks: Object.fromEntries(picked.map((x) => [x.r.id, x.k])),
+                  people,
+                  finishBy: normalizeTime(finishBy),
+                  date: cookKey,
+                  fromCookDay: true,
+                });
               }}
             >
               <Ionicons name="flame-outline" size={18} color={C.ink} />
@@ -512,6 +583,13 @@ function BatchCooking({ recipes, meals: dayMeals, session, onSave, onShopping, o
           </View>
         )}
       </LinearGradient>
+      <RecipePickerSheet
+        visible={swapId != null}
+        title="להחליף במתכון"
+        recipes={candidates}
+        onPick={(r) => swapDish(swapId, r.id)}
+        onClose={() => setSwapId(null)}
+      />
     </View>
   );
 }
@@ -548,6 +626,8 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   autoBtnText: { fontFamily: F.semi, fontSize: 13, color: C.white },
+  startLine: { fontFamily: F.semi, fontSize: 14, color: C.ink },
+  removeBtn: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
   h2: { fontFamily: F.display700, fontSize: 18, color: C.ink, marginTop: 4 },
   list: { backgroundColor: C.card, borderWidth: 1, borderColor: C.line, borderRadius: 18, overflow: "hidden" },
   empty: { fontFamily: F.body, fontSize: 14, color: C.muted, padding: 16 },

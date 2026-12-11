@@ -12,6 +12,9 @@ import BatchCooking from "../components/BatchCooking";
 import { addToShoppingList, recipeToShoppingItems } from "../util/shopping";
 import { generateFill, slotKey } from "../util/planner";
 import { useMeals } from "../util/mealSettings";
+import { getPrefs } from "../util/prefs";
+import { syncDayReminder } from "../util/reminders";
+import { clockOf } from "../util/kitchen";
 import { loadPlan, savePlan, loadCookSession, saveCookSession } from "../util/planStore";
 import { dateKey, dayName, normalizeRecipe, nextDays, shortDate } from "../util/recipeUtils";
 import { C, F, SCREEN_PAD } from "../constants/theme";
@@ -129,7 +132,7 @@ function MealPlanningScreen({ navigation, route }) {
   };
 
   // Saves the cooking day. Meals an earlier version of it filled are cleared first.
-  const applyBatch = async ({ plan: batchPlan, prep: batchPrep, session: next }) => {
+  const applyBatch = async ({ plan: batchPlan, prep: batchPrep, session: next }, { cookingNow = false } = {}) => {
     const basePlan = { ...plan };
     const basePrep = { ...prep };
     for (const key of session?.slots || []) {
@@ -138,12 +141,17 @@ function MealPlanningScreen({ navigation, route }) {
     }
     commit({ ...basePlan, ...batchPlan }, { ...basePrep, ...batchPrep });
     setReview(null); // the batch replaces any pending suggestions
-    setSession(await saveCookSession(next));
+    const saved = await saveCookSession(next);
+    setSession(saved);
     setMode("daily");
     toast(`יום הבישול נשמר, ${Object.keys(batchPlan).length} ארוחות שובצו בלוח`);
+    // Remind me when to start (not when cooking right now: that cancels it).
+    const at = await syncDayReminder({ session: saved, recipes, prefs: getPrefs(), cookingNow });
+    if (at) toast(`נזכיר לך ב־${clockOf(at)} להתחיל לבשל`);
   };
 
-  const cookNow = (params) => navigation.navigate("CookTogether", params);
+  // params: { picks, people, finishBy, date, fromCookDay } from the cooking day.
+  const cookNow = (params) => navigation.navigate("CookTogether", { fromCookDay: true, ...params });
 
   // Stay on the cooking day so the plan is not lost; the list is one tap away.
   const batchShopping = async (items, count) => {
@@ -166,11 +174,17 @@ function MealPlanningScreen({ navigation, route }) {
               {shortDate(days[0])}–{shortDate(days[6])} · {planned} מתוך {slotsInWeek} ארוחות
             </Text>
           </View>
-          {mode === "daily" && (
-            <TouchableOpacity style={styles.aiBtn} onPress={() => setFillOpen(true)}>
-              <Text style={styles.aiBtnText}>✦ מילוי אוטומטי</Text>
+          <View style={styles.headBtns}>
+            <TouchableOpacity style={styles.quickBtn} onPress={() => navigation.navigate("QuickCook")}>
+              <Ionicons name="flame-outline" size={15} color={C.ink} />
+              <Text style={styles.quickBtnText}>מבשלים עכשיו</Text>
             </TouchableOpacity>
-          )}
+            {mode === "daily" && (
+              <TouchableOpacity style={styles.aiBtn} onPress={() => setFillOpen(true)}>
+                <Text style={styles.aiBtnText}>✦ מילוי אוטומטי</Text>
+              </TouchableOpacity>
+            )}
+          </View>
         </View>
         {canBatch && (
           <Segmented
@@ -355,6 +369,17 @@ const styles = StyleSheet.create({
   titleRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-end" },
   title: { fontFamily: F.display900, fontSize: 30, color: C.ink },
   subtitle: { fontFamily: F.medium, fontSize: 14, color: C.muted },
+  headBtns: { flexDirection: "row", alignItems: "center", gap: 8 },
+  quickBtn: {
+    height: 38,
+    paddingHorizontal: 12,
+    borderRadius: 19,
+    backgroundColor: C.chip,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+  },
+  quickBtnText: { fontFamily: F.semi, fontSize: 13, color: C.ink },
   aiBtn: {
     height: 38,
     paddingHorizontal: 14,

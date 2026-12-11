@@ -9,11 +9,16 @@ import {
   ScrollView,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { Chip, Segmented, Toggle, useToast } from "../components/UI/kit";
+import { Chip, Segmented, Stepper, Toggle, useToast } from "../components/UI/kit";
 import StepText from "../components/StepText";
 import { ALL_MEALS } from "../util/planner";
 import { MEAL_PRESETS, saveMeals, useMeals } from "../util/mealSettings";
-import { saveDiet, savePrefs, usePrefs } from "../util/prefs";
+import { getPrefs, saveDiet, saveKitchen, savePrefs, saveReminder, usePrefs } from "../util/prefs";
+import { cancelCookReminder, scheduleCookReminder, sessionStartAt } from "../util/reminders";
+import { loadCookSession } from "../util/planStore";
+import { fetchAllRecipesWithCategories } from "../util/database";
+import { normalizeRecipe } from "../util/recipeUtils";
+import { BURNERS, OVEN_SLOTS } from "../util/kitchen";
 import { ALLERGENS, DIET_STYLES } from "../util/diet";
 import { seedSampleData } from "../util/devSeed";
 import { C, F, SCREEN_PAD } from "../constants/theme";
@@ -25,6 +30,33 @@ const MEAL_INFO = {
   "ביניים 2": ["ביניים אחה״צ", "נשנוש או ארוחה קטנה אחר הצהריים"],
   ערב: ["ארוחת ערב", ""],
 };
+
+const LEAD_OPTIONS = [
+  { lead: 0, label: "בזמן" },
+  { lead: 15, label: "15 דק׳ לפני" },
+  { lead: 30, label: "30 דק׳ לפני" },
+  { lead: 60, label: "שעה לפני" },
+];
+
+// Settings changed: move the saved cooking day's reminder to match (or drop it).
+async function resyncReminder() {
+  const prefs = getPrefs();
+  try {
+    const session = await loadCookSession();
+    if (!prefs.reminder.on || !session?.finishBy) return cancelCookReminder();
+    const rows = await fetchAllRecipesWithCategories();
+    const startAt = sessionStartAt(session, (rows || []).map(normalizeRecipe), prefs.kitchen);
+    if (!startAt) return cancelCookReminder();
+    await scheduleCookReminder({
+      startAt,
+      finishBy: session.finishBy,
+      count: Object.keys(session.picks).length,
+      prefs,
+    });
+  } catch (e) {
+    // a reminder problem must not break the setting itself
+  }
+}
 
 const COOK_VIEW_OPTIONS = [
   { key: "guided", label: "תור מודרך" },
@@ -112,6 +144,17 @@ const SettingsScreen = () => {
         ? diet.allergies.filter((k) => k !== key)
         : [...diet.allergies, key],
     });
+
+  const changeReminder = (patch) => async () => {
+    const before = getPrefs().reminder.lead;
+    await saveReminder(patch);
+    // The quick plan isn't saved, so it can't be recomputed: turning reminders off
+    // or changing the lead time must drop an already scheduled quick reminder.
+    if (patch.on === false || (patch.lead !== undefined && patch.lead !== before)) {
+      cancelCookReminder("quick");
+    }
+    resyncReminder();
+  };
 
   const handlePrivacyPolicyPress = () => {
     const url = "https://foodfolio.streamlit.app/";
@@ -206,6 +249,67 @@ const SettingsScreen = () => {
                 : "לוח מתכונים: כל המתכונים על מסך אחד, כל אחד עם השלב והטיימר שלו."}
             </Text>
           </View>
+        </View>
+      </View>
+
+      <View style={styles.section}>
+        <Text style={styles.title}>המטבח שלי</Text>
+        <Text style={styles.sub}>
+          כדי שתוכנית הבישול תתאים למטבח: כמה מנות נכנסות לתנור יחד, וכמה להבות יש.
+        </Text>
+        <View style={styles.card}>
+          <View style={styles.row}>
+            <View style={{ flex: 1, gap: 1 }}>
+              <Text style={styles.rowLabel}>מקומות בתנור</Text>
+              <Text style={styles.rowSub}>תבנית גדולה או כמות כפולה תופסת שניים</Text>
+            </View>
+            <Stepper
+              value={prefs.kitchen.ovenSlots}
+              min={OVEN_SLOTS[0]}
+              max={OVEN_SLOTS[1]}
+              onChange={async (ovenSlots) => { await saveKitchen({ ovenSlots }); resyncReminder(); }}
+            />
+          </View>
+          <View style={[styles.row, styles.divider]}>
+            <View style={{ flex: 1, gap: 1 }}>
+              <Text style={styles.rowLabel}>להבות בכיריים</Text>
+              <Text style={styles.rowSub}>כמה סירים ומחבתות על האש בבת אחת</Text>
+            </View>
+            <Stepper
+              value={prefs.kitchen.burners}
+              min={BURNERS[0]}
+              max={BURNERS[1]}
+              onChange={async (burners) => { await saveKitchen({ burners }); resyncReminder(); }}
+            />
+          </View>
+        </View>
+      </View>
+
+      <View style={styles.section}>
+        <Text style={styles.title}>תזכורות</Text>
+        <View style={styles.card}>
+          <TouchableOpacity activeOpacity={0.7} style={styles.row} onPress={changeReminder({ on: !prefs.reminder.on })}>
+            <View style={{ flex: 1, gap: 1 }}>
+              <Text style={styles.rowLabel}>תזכורת לפני שמתחילים לבשל</Text>
+              <Text style={styles.rowSub}>כשקובעים שעת סיום, נזכיר מתי להתחיל</Text>
+            </View>
+            <Toggle on={prefs.reminder.on} onPress={changeReminder({ on: !prefs.reminder.on })} />
+          </TouchableOpacity>
+          {prefs.reminder.on && (
+            <View style={[styles.block, styles.divider]}>
+              <View style={styles.wrap}>
+                {LEAD_OPTIONS.map((o) => (
+                  <Chip
+                    key={o.lead}
+                    label={o.label}
+                    dark
+                    on={prefs.reminder.lead === o.lead}
+                    onPress={changeReminder({ lead: o.lead })}
+                  />
+                ))}
+              </View>
+            </View>
+          )}
         </View>
       </View>
 

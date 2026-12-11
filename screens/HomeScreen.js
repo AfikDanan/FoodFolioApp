@@ -11,7 +11,9 @@ import { slotKey } from "../util/planner";
 import { useMeals } from "../util/mealSettings";
 import { loadPlan, savePlan, loadCookSession } from "../util/planStore";
 import { loadShoppingList } from "../util/shopping";
-import { buildTracks, simulate } from "../util/cookSession";
+import { buildTracks, kitchenTotal } from "../util/cookSession";
+import { getPrefs } from "../util/prefs";
+import { startLine } from "../util/kitchen";
 import { dateKey, dayName, greeting, longDate, nextDays, normalizeRecipe, timeLabel } from "../util/recipeUtils";
 import { C, F, SCREEN_PAD } from "../constants/theme";
 
@@ -80,10 +82,13 @@ function HomeScreen({ navigation }) {
       dishes.map((x) => ({ r: x.r, factor: (x.k * session.people) / x.r.servings }))
     );
     const meals = dishes.reduce((n, x) => n + x.k, 0);
+    const minutes = kitchenTotal(tracks, getPrefs().kitchen);
     return {
+      // "start at HH:MM to finish by HH:MM", only when a finish time was set.
+      startText: startLine({ totalMin: minutes, date: session.date, finishBy: session.finishBy }),
       dishes,
       meals,
-      minutes: tracks.length ? Math.round(simulate(tracks).total) : 0,
+      minutes,
       today: session.date === todayKey,
       when: session.date === todayKey ? "היום" : dayName(new Date(session.date + "T00:00:00")),
       tomorrow: session.date === dateKey(week[1]),
@@ -91,7 +96,13 @@ function HomeScreen({ navigation }) {
   }, [session, recipes, todayKey, week]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const startCooking = () =>
-    navigation.navigate("CookTogether", { picks: session.picks, people: session.people });
+    navigation.navigate("CookTogether", {
+      picks: session.picks,
+      people: session.people,
+      finishBy: session.finishBy,
+      date: session.date,
+      fromCookDay: true,
+    });
   const openCookDay = () => navigation.navigate("Meal Plan", { openCookDay: Date.now() });
 
   const assign = (recipe, meal) => {
@@ -160,6 +171,12 @@ function HomeScreen({ navigation }) {
               <Ionicons name="time-outline" size={16} color={DARK_MUTED} />
               <Text style={styles.cookFact}>כ־{timeLabel(cook.minutes)} במטבח, כשמבשלים הכל יחד</Text>
             </View>
+            {cook.startText && (
+              <View style={styles.cookFacts}>
+                <Ionicons name="alarm-outline" size={16} color={DARK_MUTED} />
+                <Text style={styles.cookFact}>{cook.startText}</Text>
+              </View>
+            )}
             {shop.total > 0 && (
               <View style={styles.cookFacts}>
                 <Ionicons
@@ -243,6 +260,7 @@ function HomeScreen({ navigation }) {
                   <Text style={styles.soonTitle}>
                     {cook.dishes.length} מתכונים · {cook.meals} ארוחות לשבוע
                   </Text>
+                  {cook.startText && <Text style={styles.soonSub}>{cook.startText}</Text>}
                   {shop.total > 0 && (
                     <View style={{ gap: 4 }}>
                       <Text style={styles.soonSub}>
@@ -274,6 +292,21 @@ function HomeScreen({ navigation }) {
             {!cook && <Ionicons name="chevron-back" size={18} color={C.accent} />}
           </TouchableOpacity>
         )}
+
+        {/* Cook right now, no day and no plan. */}
+        <TouchableOpacity
+          activeOpacity={0.85}
+          style={styles.quickCook}
+          accessibilityRole="button"
+          onPress={() => navigation.navigate("QuickCook")}
+        >
+          <Ionicons name="flame" size={20} color={C.accent} />
+          <View style={{ flex: 1 }}>
+            <Text style={styles.quickTitle}>מבשלים עכשיו</Text>
+            <Text style={styles.quickSub}>בוחרים מתכונים ומתחילים, בלי תכנון</Text>
+          </View>
+          <Ionicons name="chevron-back" size={18} color={C.muted} />
+        </TouchableOpacity>
 
         <View style={styles.section}>
           <View style={styles.sectionRow}>
@@ -489,6 +522,19 @@ const styles = StyleSheet.create({
   pips: { flexDirection: "row", gap: 2, height: 10, alignItems: "center" },
   pip: { width: 5, height: 5, borderRadius: 3 },
   soon: { flexDirection: "row", alignItems: "center", gap: 12, backgroundColor: C.accentSoft, borderRadius: 18, padding: 16 },
+  quickCook: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    backgroundColor: C.card,
+    borderWidth: 1,
+    borderColor: C.line,
+    borderRadius: 18,
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+  },
+  quickTitle: { fontFamily: F.semi, fontSize: 15, color: C.ink },
+  quickSub: { fontFamily: F.body, fontSize: 12, color: C.muted2 },
   soonKicker: { fontFamily: F.semi, fontSize: 13, color: C.accent },
   soonTitle: { fontFamily: F.bold, fontSize: 17, color: C.ink },
   soonSub: { fontFamily: F.body, fontSize: 13, lineHeight: 18, color: C.muted2 },

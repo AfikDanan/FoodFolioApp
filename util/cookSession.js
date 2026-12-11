@@ -4,6 +4,7 @@
 // No React and no database, so it can be tested on its own.
 import { parseIngredients } from "./recipeUtils";
 import { stepIngredientsFor, stepStages } from "./stepQuantities";
+import { DEFAULT_KITCHEN, dishOvenUnits, stepResource, stepTemp, tempsFit } from "./kitchen";
 
 // One color per recipe, readable on the dark cooking background.
 export const TRACK_COLORS = ["#f0c15a", "#8ab8f0", "#5cc487", "#f2a48f", "#c9a7e8", "#7fd1c7"];
@@ -56,11 +57,16 @@ const HANDS_ON_WORDS =
  * recipe's total time.
  */
 export function classifyStep(text) {
+  // What the step holds in the kitchen (oven, a burner) and at what heat.
+  return { ...stepTiming(text), resource: stepResource(text), temp: stepTemp(text) };
+}
+
+function stepTiming(text) {
   const s = String(text || "");
   // Overnight waits (soaking, chilling) happen outside today's cooking: only the
   // few minutes of setting them up count.
   if (/לילה/.test(s) && /משרים|להשרות|מקררים|במקרר|מתפיחים|מרינד|מעמידים|משהים/.test(s)) {
-    return { kind: "active", minutes: 3, stated: true };
+    return { kind: "active", minutes: 3, stated: true, overnight: true };
   }
   const minutes = stepMinutes(s);
   if (minutes !== null) {
@@ -92,6 +98,16 @@ export function buildTracks(items) {
   const heads = usable.map((x) => firstWords(x.r.title, 1));
   return usable.map((x, index) => {
     const steps = x.r.steps.map((text) => ({ text, ...classifyStep(text) }));
+    // Oven slots the dish takes, and the heat set when the oven was warmed up
+    // carries on to the baking steps that do not repeat it.
+    const units = dishOvenUnits(x.r.steps, x.factor || 1);
+    let heat = null;
+    for (const s of steps) {
+      if (s.overnight) s.resource = null;
+      if (s.temp && /תנור/.test(s.text)) heat = s.temp;
+      if (s.resource === "oven" && s.temp == null) s.temp = heat;
+      s.units = s.resource === "oven" ? units : s.resource === "stove" ? 1 : 0;
+    }
     // Fit the guessed hands-on minutes to what the recipe says it takes in total.
     const guessed = steps.filter((s) => !s.stated);
     const fixed = steps.filter((s) => s.stated).reduce((a, s) => a + s.minutes, 0);
@@ -111,7 +127,14 @@ export function buildTracks(items) {
       color: TRACK_COLORS[index % TRACK_COLORS.length],
       factor: x.factor || 1,
       servings: Math.round((x.r.servings || 4) * (x.factor || 1)),
-      steps: steps.map(({ text, kind, minutes }) => ({ text, kind, minutes })),
+      steps: steps.map(({ text, kind, minutes, resource, temp, units: u }) => ({
+        text,
+        kind,
+        minutes,
+        resource,
+        temp,
+        units: u,
+      })),
       ingredients,
       stages: stepStages(x.r.steps, ingredients),
     };
@@ -178,12 +201,57 @@ export function lastWorked(run) {
 }
 
 /**
+ * Can `step` start while `holds` ([{ resource, units, temp }]) are in use?
+ * The oven fits dishes up to its slots, at temperatures within 15° of each
+ * other; a dish bigger than the oven takes the whole oven. One burner per pot.
+ */
+function fits(step, holds, kitchen) {
+  if (!step || !step.resource) return true;
+  const same = holds.filter((h) => h.resource === step.resource);
+  if (step.resource === "oven") {
+    const used = same.reduce((a, h) => a + Math.min(h.units || 1, kitchen.ovenSlots), 0);
+    const need = Math.min(step.units || 1, kitchen.ovenSlots);
+    return used + need <= kitchen.ovenSlots && same.every((h) => tempsFit(h.temp, step.temp));
+  }
+  return same.length + 1 <= kitchen.burners;
+}
+
+// Unlike simulate (oven held from setup, active stove steps hold a burner), only
+// running/paused timers hold here: with one cook the active step is the cook's
+// current step, so only timers can block another step.
+/** What running timers hold right now in a live session. */
+function liveHolds(tracks, run, except = -1) {
+  const holds = [];
+  run.forEach((s, ti) => {
+    if (ti === except || (s.phase !== "waiting" && s.phase !== "paused")) return;
+    const step = tracks[ti].steps[s.i];
+    if (step?.resource) holds.push({ resource: step.resource, units: step.units, temp: step.temp });
+  });
+  return holds;
+}
+
+/**
+ * Why the current step of track ti cannot start yet: "oven" or "stove" when a
+ * running timer holds what it needs, else null.
+ */
+export function blockedBy(tracks, run, ti, kitchen = DEFAULT_KITCHEN) {
+  const s = run[ti];
+  if (!s || s.phase !== "ready") return null;
+  const step = tracks[ti].steps[s.i];
+  return fits(step, liveHolds(tracks, run, ti), kitchen) ? null : step.resource;
+}
+
+/**
  * Play the whole session forward for one cook.
  * init (optional): [{ i, freeIn, fromTimer }] per track, in minutes from now.
  * last (optional): the track the cook is in the middle of.
- * Returns { total, lanes: [[{ start, end, kind }]], order: [{ at, ti, si, kind, minutes }] }.
+ * kitchen: { ovenSlots, burners }; init[ti].hold: { resource, units, temp } that a
+ * running timer holds until freeIn.
+ * Returns { total, lanes: [[{ start, end, kind }]], order: [{ at, ti, si, kind, minutes, resource }],
+ *   waits: [{ at, ti, si, resource, minutes }] } where waits are steps that had
+ * to wait for the oven or a burner.
  */
-export function simulate(tracks, init, last = null) {
+export function simulate(tracks, init, last = null, kitchen = DEFAULT_KITCHEN) {
   const st = tracks.map((_, ti) => ({
     i: init?.[ti]?.i ?? 0,
     freeAt: init?.[ti]?.freeIn ?? 0,
@@ -191,6 +259,14 @@ export function simulate(tracks, init, last = null) {
   }));
   const lanes = tracks.map(() => []);
   const order = [];
+  const waits = [];
+  const blockedSince = {}; // "ti:si" -> { at, resource }
+  // What the oven and the burners are busy with: [{ resource, units, temp, until }].
+  let holds = [];
+  tracks.forEach((_, ti) => {
+    const h = init?.[ti]?.hold;
+    if (h?.resource && st[ti].freeAt > 0) holds.push({ ...h, until: st[ti].freeAt });
+  });
   // A timer already running when the simulation starts shows as a passive block.
   st.forEach((s, ti) => {
     if (s.freeAt > 0) lanes[ti].push({ start: 0, end: s.freeAt, kind: "passive" });
@@ -200,17 +276,37 @@ export function simulate(tracks, init, last = null) {
   let cur = last;
   const open = () => st.some((s, ti) => s.i < tracks[ti].steps.length);
   while (open() && guard++ < 2000) {
-    const ready = st
+    holds = holds.filter((h) => h.until > t);
+    const free = st
       .map((s, ti) => ({ ti, i: s.i, fromTimer: s.fromTimer, since: s.freeAt }))
       .filter((x) => x.i < tracks[x.ti].steps.length && st[x.ti].freeAt <= t);
+    // Ready for the cook, and the oven or burner it needs is free.
+    const ready = free.filter((x) => {
+      const step = tracks[x.ti].steps[x.i];
+      if (fits(step, holds, kitchen)) return true;
+      const key = `${x.ti}:${x.i}`;
+      if (!blockedSince[key]) blockedSince[key] = { at: t, resource: step.resource };
+      return false;
+    });
     if (!ready.length) {
-      t = Math.min(...st.filter((s, ti) => s.i < tracks[ti].steps.length).map((s) => s.freeAt));
+      // Jump to the next moment a recipe is free or the oven or a burner frees up.
+      const times = [
+        ...st.filter((s, ti) => s.i < tracks[ti].steps.length && s.freeAt > t).map((s) => s.freeAt),
+        ...holds.map((h) => h.until),
+      ];
+      t = Math.min(...times);
       continue;
     }
     const ti = chooseNext(tracks, ready, cur);
     const s = st[ti];
     const step = tracks[ti].steps[s.i];
-    order.push({ at: t, ti, si: s.i, kind: step.kind, minutes: step.minutes });
+    order.push({ at: t, ti, si: s.i, kind: step.kind, minutes: step.minutes, resource: step.resource || null });
+    const waited = blockedSince[`${ti}:${s.i}`];
+    if (waited) waits.push({ at: waited.at, ti, si: s.i, resource: waited.resource, minutes: t - waited.at });
+    if (step.resource) {
+      const until = t + step.minutes + (step.kind === "passive" ? SETUP : 0);
+      holds.push({ resource: step.resource, units: step.units, temp: step.temp, until });
+    }
     if (step.kind === "passive") {
       lanes[ti].push({ start: t, end: t + SETUP, kind: "active" });
       lanes[ti].push({ start: t + SETUP, end: t + SETUP + step.minutes, kind: "passive" });
@@ -228,7 +324,7 @@ export function simulate(tracks, init, last = null) {
     s.i += 1;
   }
   const total = Math.max(0, ...lanes.flat().map((seg) => seg.end));
-  return { total, lanes, order };
+  return { total, lanes, order, waits };
 }
 
 // ---- A live session -------------------------------------------------------
@@ -311,11 +407,14 @@ export const timerLeft = (s, now) =>
  * The track the guided view shows now: the cook's own pick if still ready, else
  * by the rule in chooseNext (stay with the recipe in hand until it waits).
  */
-export function currentTrack(tracks, run, preferred) {
-  if (preferred !== null && preferred !== undefined && run[preferred]?.phase === "ready") return preferred;
+export function currentTrack(tracks, run, preferred, kitchen = DEFAULT_KITCHEN) {
+  if (preferred !== null && preferred !== undefined && run[preferred]?.phase === "ready" && !blockedBy(tracks, run, preferred, kitchen)) {
+    return preferred;
+  }
+  // A step whose oven or burner is busy waits; -1 when every ready one does.
   const ready = run
     .map((s, ti) => ({ ti, i: s.i, fromTimer: s.fromTimer, since: s.since, phase: s.phase }))
-    .filter((x) => x.phase === "ready");
+    .filter((x) => x.phase === "ready" && !blockedBy(tracks, run, x.ti, kitchen));
   return chooseNext(tracks, ready, lastWorked(run));
 }
 
@@ -364,14 +463,20 @@ export function upcoming(tracks, run, current, now, limit = 3) {
 }
 
 /** Minutes still ahead from the live state (for "ready by" and the header). */
-export function minutesLeft(tracks, run, now) {
-  const init = run.map((s) => ({
+export function minutesLeft(tracks, run, now, kitchen = DEFAULT_KITCHEN) {
+  const init = run.map((s, ti) => ({
     i: s.phase === "done" ? Infinity : s.phase === "ready" ? s.i : s.i + 1,
     freeIn: s.phase === "waiting" || s.phase === "paused" ? Math.ceil(timerLeft(s, now) / 60000) : 0,
     fromTimer: s.fromTimer || s.phase === "waiting" || s.phase === "paused",
+    // A running oven or pot timer keeps holding the oven or the burner.
+    hold: s.phase === "waiting" || s.phase === "paused" ? tracks[ti].steps[s.i] : null,
   }));
-  return simulate(tracks, init, lastWorked(run)).total;
+  return simulate(tracks, init, lastWorked(run), kitchen).total;
 }
+
+/** Minutes in the kitchen for these tracks: the one number every screen shows. */
+export const kitchenTotal = (tracks, kitchen = DEFAULT_KITCHEN) =>
+  tracks.length ? Math.round(simulate(tracks, undefined, null, kitchen).total) : 0;
 
 /** "1:05" from seconds or "2:10" from minutes, for timers and totals. */
 export const mmss = (ms) => {

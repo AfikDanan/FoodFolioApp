@@ -1,16 +1,22 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { View, Text, ScrollView, TouchableOpacity, StyleSheet, Vibration } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { View, Text, ScrollView, TouchableOpacity, StyleSheet, Vibration, Platform } from "react-native";
+import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { useKeepAwake } from "expo-keep-awake";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { fetchAllRecipesWithCategories } from "../util/database";
 import { useToast } from "../components/UI/kit";
 import StepText from "../components/StepText";
+import DishEditor from "../components/DishEditor";
+import FinishBy, { clock } from "../components/FinishBy";
+import { clockOf, finishDate, normalizeTime, planStart } from "../util/kitchen";
+import { cancelCookReminder, reminderTime, scheduleCookReminder } from "../util/reminders";
+import { itemsFromParams, itemsSignature, resolveItems } from "../util/cookItems";
 import { usePrefs } from "../util/prefs";
 import { loadCookRun, saveCookRun } from "../util/planStore";
 import { formatQty, normalizeRecipe, timeLabel } from "../util/recipeUtils";
 import {
   allDone,
+  blockedBy,
   buildTracks,
   completeStep,
   currentTrack,
@@ -31,10 +37,34 @@ import { C, F } from "../constants/theme";
 const MUTED = "#b9b6ab";
 const SOFT = "rgba(255,255,255,0.1)";
 
-const clockAt = (startMs, minutes) => {
-  const d = new Date(startMs + minutes * 60000);
-  return `${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}`;
-};
+// Clock time `minutes` after `base` (a Date).
+const clockAt = (base, minutes) => clock(new Date(base.getTime() + minutes * 60000));
+
+/** Hands-on and self-cooking minutes, dishes in the oven and the most burners at once. */
+function kitchenFacts(plan) {
+  let hands = 0;
+  let passive = 0;
+  for (const lane of plan.lanes) {
+    for (const seg of lane) {
+      if (seg.kind === "passive") passive += seg.end - seg.start;
+      else hands += seg.end - seg.start;
+    }
+  }
+  const ovenDishes = new Set(plan.order.filter((o) => o.resource === "oven").map((o) => o.ti)).size;
+  // Peak number of burners in use together.
+  const edges = [];
+  for (const o of plan.order) {
+    if (o.resource === "stove") edges.push([o.at, 1], [o.at + o.minutes, -1]);
+  }
+  edges.sort((x, y) => x[0] - y[0] || x[1] - y[1]);
+  let cur = 0;
+  let burners = 0;
+  for (const [, d] of edges) {
+    cur += d;
+    burners = Math.max(burners, cur);
+  }
+  return { hands: Math.round(hands), passive: Math.round(passive), ovenDishes, burners };
+}
 
 function Badge({ n, color, size = 20 }) {
   return (
@@ -54,99 +84,183 @@ function Badge({ n, color, size = 20 }) {
   );
 }
 
-// ---- Before starting: one lane per recipe, and the order of work -----------
-function KitchenPlan({ tracks, plan, startMs, onStart }) {
+// ---- Before starting: when to start, the dishes, one lane per recipe, the order of work ----
+function KitchenPlan({
+  tracks, plan, items, recipes, onItems, finish, onFinish, fromCookDay, now, onEditCookDay, onStart,
+}) {
   const total = Math.max(1, plan.total);
   const blocks = workBlocks(tracks, plan.order);
+  const empty = tracks.length === 0;
+  const by = finish.mode === "by";
+  const toast = useToast();
+  const prefs = usePrefs();
+  const r = planStart({ totalMin: plan.total, finishAt: finishDate(finish.day || now, finish.time), now });
+  // A planned start counts from the plan; starting now (or being late) counts from now.
+  const base = by && !r.late ? r.startAt : now;
+  const endAt = by && !r.late ? finishDate(finish.day || now, finish.time) : r.readyIfNow;
+  const facts = kitchenFacts(plan);
+  const remind = async () => {
+    if (Platform.OS === "web") return toast("תזכורות זמינות באפליקציה בטלפון");
+    const id = await scheduleCookReminder({
+      startAt: r.startAt,
+      finishBy: finish.time,
+      count: tracks.length,
+      prefs,
+      kind: "quick", // separate from the saved cooking day's reminder
+    });
+    toast(id ? `נזכיר לך ב־${clockOf(new Date(r.startAt.getTime() - prefs.reminder.lead * 60000))} להתחיל לבשל` : "לא הצלחנו לקבוע תזכורת. בדקו שההתראות מאושרות");
+  };
+  // A reminder only makes sense while its moment (start minus the lead) is still ahead.
+  const canRemind = !!reminderTime({ startAt: r.startAt, lead: prefs.reminder.lead, now });
+  const waitOf = (b) => plan.waits.find((w) => w.ti === b.ti && w.si >= b.from && w.si <= b.to);
+  // The n-th self-cooking segment of a lane belongs to the n-th passive step in the order.
+  const passiveRes = tracks.map((_, ti) => plan.order.filter((o) => o.ti === ti && o.kind === "passive").map((o) => o.resource));
   return (
     <>
       <ScrollView style={{ flex: 1 }} contentContainerStyle={{ gap: 16, paddingBottom: 16 }}>
         <View style={{ gap: 4 }}>
-          <Text style={styles.planTitle}>
-            {tracks.length} מתכונים במקביל, מוכנים עד {clockAt(startMs, plan.total)}
+          <Text style={styles.planTitle}>מוכן ב־{clock(endAt)}</Text>
+          <Text style={styles.planSub}>
+            מתחילים {clock(base)} · {tracks.length === 1 ? "מתכון אחד" : `${tracks.length} מתכונים`}
           </Text>
           <Text style={styles.sub}>
-            {timeLabel(Math.round(plan.total))} במטבח. עובדים על מתכון אחד עד שהוא נכנס לתנור או
-            לסיר ומתבשל לבד, ורק אז עוברים למתכון הבא. מתחילים מהמתכון הארוך, וכשטיימר מסתיים חוזרים
-            אליו.
+            {[
+              `${timeLabel(facts.hands)} עבודה`,
+              `${timeLabel(facts.passive)} מתבשל לבד`,
+              facts.ovenDishes ? `תנור: ${facts.ovenDishes === 1 ? "מנה אחת" : `${facts.ovenDishes} מנות`}` : null,
+              facts.burners ? (facts.burners === 1 ? "להבה אחת" : `עד ${facts.burners} להבות יחד`) : null,
+            ]
+              .filter(Boolean)
+              .join(" · ")}
           </Text>
         </View>
 
-        <View style={styles.chart}>
-          {tracks.map((t, ti) => (
-            <View key={t.id} style={{ gap: 6 }}>
-              <View style={styles.laneHead}>
-                <Badge n={t.n} color={t.color} size={18} />
-                <Text style={styles.laneName} numberOfLines={1}>
-                  {t.title}
-                </Text>
-                <Text style={styles.laneAmount}>
-                  {Math.abs(t.factor - 1) < 0.01 ? "" : `פי ${formatQty(t.factor)} · `}
-                  {t.servings} מנות
-                </Text>
-              </View>
-              <View style={styles.laneTrack}>
-                {plan.lanes[ti].map((seg, i) => (
-                  <View
-                    key={i}
-                    style={{
-                      position: "absolute",
-                      top: 0,
-                      bottom: 0,
-                      start: `${(seg.start / total) * 100}%`,
-                      width: `${Math.max(1.5, ((seg.end - seg.start) / total) * 100)}%`,
-                      borderRadius: 5,
-                      backgroundColor: t.color,
-                      opacity: seg.kind === "active" ? 1 : 0.35,
-                    }}
-                  />
-                ))}
-              </View>
-            </View>
-          ))}
-          <View style={styles.legend}>
-            <View style={styles.legendItem}>
-              <View style={[styles.legendDot, { opacity: 1 }]} />
-              <Text style={styles.legendText}>עובדים על זה</Text>
-            </View>
-            <View style={styles.legendItem}>
-              <View style={[styles.legendDot, { opacity: 0.35 }]} />
-              <Text style={styles.legendText}>מתבשל לבד</Text>
-            </View>
-          </View>
-        </View>
+        <FinishBy dark value={finish} days={!fromCookDay} totalMin={plan.total} onChange={onFinish} now={now} />
+        {/* Quick cook has no saved day, so offer a one-off reminder for this start time. */}
+        {by && !fromCookDay && !r.late && !empty && prefs.reminder.on && canRemind && (
+          <TouchableOpacity style={styles.remindBtn} activeOpacity={0.8} onPress={remind}>
+            <Ionicons name="notifications-outline" size={16} color={C.cookFg} />
+            <Text style={styles.remindText}>תזכירו לי ב־{clockOf(new Date(r.startAt.getTime() - prefs.reminder.lead * 60000))}</Text>
+          </TouchableOpacity>
+        )}
 
-        <Text style={styles.h2}>סדר העבודה</Text>
-        <View style={{ gap: 12 }}>
-          {blocks.map((b, i) => {
-            const t = tracks[b.ti];
-            const range = b.from === b.to ? `שלב ${b.from + 1}` : `שלבים ${b.from + 1}–${b.to + 1}`;
-            const then = b.wait
-              ? `ואז ${timeLabel(b.wait)} מתבשל לבד, עוברים למתכון הבא`
-              : b.last
-              ? "וסיימנו את המתכון"
-              : "";
-            return (
-              <View key={i} style={styles.orderRow}>
-                <Text style={styles.orderTime}>{clockAt(startMs, b.at)}</Text>
-                <Badge n={t.n} color={t.color} size={18} />
-                <View style={{ flex: 1, gap: 2 }}>
-                  <Text style={styles.orderText} numberOfLines={1}>
-                    <Text style={{ color: t.color }}>{t.short}</Text> · {range}
-                  </Text>
-                  <Text style={styles.orderSub} numberOfLines={2}>
-                    {t.steps[b.from].text}
-                  </Text>
-                  {!!then && <Text style={styles.orderThen}>{then}</Text>}
+        <Text style={styles.h2}>המנות</Text>
+        <DishEditor items={items} recipes={recipes} onChange={onItems} />
+        {fromCookDay && (
+          <Text style={styles.sub}>
+            השינויים כאן לבישול הזה בלבד. לשינוי החלוקה לשבוע:{" "}
+            <Text style={styles.link} accessibilityRole="link" onPress={onEditCookDay}>
+              עריכת יום הבישול
+            </Text>
+          </Text>
+        )}
+
+        {!empty && (
+          <>
+            <View style={styles.chart}>
+              {tracks.map((t, ti) => {
+                let pi = -1;
+                return (
+                  <View key={t.id} style={{ gap: 6 }}>
+                    <View style={styles.laneHead}>
+                      <Badge n={t.n} color={t.color} size={18} />
+                      <Text style={styles.laneName} numberOfLines={1}>
+                        {t.title}
+                      </Text>
+                      <Text style={styles.laneAmount}>
+                        {Math.abs(t.factor - 1) < 0.01 ? "" : `פי ${formatQty(t.factor)} · `}
+                        {t.servings} מנות
+                      </Text>
+                    </View>
+                    <View style={styles.laneTrack}>
+                      {plan.lanes[ti].map((seg, i) => {
+                        if (seg.kind === "passive") pi += 1;
+                        const res = seg.kind === "passive" ? passiveRes[ti][pi] : null;
+                        return (
+                          <View
+                            key={i}
+                            style={{
+                              position: "absolute",
+                              top: 0,
+                              bottom: 0,
+                              start: `${(seg.start / total) * 100}%`,
+                              width: `${Math.max(1.5, ((seg.end - seg.start) / total) * 100)}%`,
+                              borderRadius: 5,
+                              backgroundColor: t.color,
+                              opacity: seg.kind === "active" ? 1 : 0.35,
+                              justifyContent: "center",
+                              alignItems: "flex-start",
+                              paddingStart: 2,
+                              overflow: "hidden",
+                            }}
+                          >
+                            {res && (
+                              <MaterialCommunityIcons
+                                name={res === "oven" ? "toaster-oven" : "stove"}
+                                size={10}
+                                color={C.cookBg}
+                              />
+                            )}
+                          </View>
+                        );
+                      })}
+                    </View>
+                  </View>
+                );
+              })}
+              <View style={styles.legend}>
+                <View style={styles.legendItem}>
+                  <View style={[styles.legendDot, { opacity: 1 }]} />
+                  <Text style={styles.legendText}>עובדים על זה</Text>
+                </View>
+                <View style={styles.legendItem}>
+                  <View style={[styles.legendDot, { opacity: 0.35 }]} />
+                  <Text style={styles.legendText}>מתבשל לבד</Text>
                 </View>
               </View>
-            );
-          })}
-        </View>
+            </View>
+
+            <Text style={styles.h2}>סדר העבודה</Text>
+            <View style={{ gap: 12 }}>
+              {blocks.map((b, i) => {
+                const t = tracks[b.ti];
+                const range = b.from === b.to ? `שלב ${b.from + 1}` : `שלבים ${b.from + 1}–${b.to + 1}`;
+                const then = b.wait
+                  ? `ואז ${timeLabel(b.wait)} מתבשל לבד, עוברים למתכון הבא`
+                  : b.last
+                  ? "וסיימנו את המתכון"
+                  : "";
+                const w = waitOf(b);
+                return (
+                  <View key={i} style={styles.orderRow}>
+                    <Text style={styles.orderTime}>{clockAt(base, b.at)}</Text>
+                    <Badge n={t.n} color={t.color} size={18} />
+                    <View style={{ flex: 1, gap: 2 }}>
+                      <Text style={styles.orderText} numberOfLines={1}>
+                        <Text style={{ color: t.color }}>{t.short}</Text> · {range}
+                      </Text>
+                      <Text style={styles.orderSub} numberOfLines={2}>
+                        {t.steps[b.from].text}
+                      </Text>
+                      {!!w && <Text style={styles.orderWait}>{w.resource === "oven" ? "מחכים לתנור" : "מחכים ללהבה"}</Text>}
+                      {!!then && <Text style={styles.orderThen}>{then}</Text>}
+                    </View>
+                  </View>
+                );
+              })}
+            </View>
+          </>
+        )}
       </ScrollView>
-      <TouchableOpacity activeOpacity={0.9} style={styles.cta} onPress={onStart}>
-        <Ionicons name="flame" size={20} color={C.cookBg} />
-        <Text style={styles.ctaText}>מתחילים לבשל</Text>
+      <TouchableOpacity
+        activeOpacity={0.9}
+        accessibilityRole="button"
+        accessibilityState={{ disabled: empty }}
+        style={[styles.cta, empty && { opacity: 0.4 }]}
+        onPress={empty ? undefined : onStart}
+      >
+        {!empty && <Ionicons name="flame" size={20} color={C.cookBg} />}
+        <Text style={styles.ctaText}>{empty ? "בחרו לפחות מתכון אחד" : "מתחילים לבשל"}</Text>
       </TouchableOpacity>
     </>
   );
@@ -159,14 +273,35 @@ const statusOf = (s, now, isCurrent) => {
   return { text: isCurrent ? "עכשיו" : "בתור", dir: "rtl" };
 };
 
+// What holds the oven ("oven") or a burner: the soonest end of its running timers
+// (ms from now), or null when every holder is paused.
+function holdEnd(tracks, run, resource, now) {
+  const ends = run
+    .filter((s, ti) => s.phase === "waiting" && tracks[ti].steps[s.i].resource === resource)
+    .map((s) => timerLeft(s, now));
+  return ends.length ? Math.min(...ends) : null;
+}
+
 // ---- Option A: one step at a time -------------------------------------------
-function Guided({ tracks, run, now, current, onPick, onDone, onSkip, onPause, onPrev, canPrev }) {
+function Guided({ tracks, run, now, current, kitchen, onPick, onDone, onSkip, onPause, onPrev, canPrev }) {
   const upNext = current >= 0 ? upcoming(tracks, run, current, now) : [];
   const waiting = run
     .map((s, ti) => ({ s, ti }))
     .filter((x) => x.s.phase === "waiting" || x.s.phase === "paused")
     .sort((a, b) => timerLeft(a.s, now) - timerLeft(b.s, now));
   const t = current >= 0 ? tracks[current] : null;
+  // Nothing to do because the oven or burners are full: say until when.
+  let busy = null;
+  if (!t) {
+    const stuck = run.map((_, ti) => ({ ti, resource: blockedBy(tracks, run, ti, kitchen) })).find((x) => x.resource);
+    if (stuck) {
+      const ends = run
+        .map((s, ti) => ({ s, ti }))
+        .filter(({ s, ti }) => (s.phase === "waiting" || s.phase === "paused") && tracks[ti].steps[s.i].resource === stuck.resource)
+        .map(({ s }) => timerLeft(s, now));
+      busy = { ...stuck, ms: ends.length ? Math.min(...ends) : 0 };
+    }
+  }
   const step = t ? t.steps[run[current].i] : null;
 
   return (
@@ -261,8 +396,21 @@ function Guided({ tracks, run, now, current, onPick, onDone, onSkip, onPause, on
         </ScrollView>
       ) : (
         <ScrollView style={{ flex: 1 }} contentContainerStyle={{ gap: 14, paddingTop: 10 }}>
-          <Text style={styles.waitTitle}>הכל מתבשל, אפשר לנשום</Text>
-          <Text style={styles.sub}>המתכון הבא מחכה לטיימר שלו. עד אז אפשר לנקות או להכין את השולחן.</Text>
+          {busy ? (
+            <>
+              <Text style={styles.waitTitle}>
+                {busy.resource === "oven" ? "התנור תפוס" : "כל הלהבות תפוסות"} עד {clock(new Date(now + busy.ms))}
+              </Text>
+              <Text style={styles.sub}>
+                {tracks[busy.ti].short} מחכה {busy.resource === "oven" ? "לתנור" : "ללהבה"}. עד אז אפשר לנקות או להכין את השולחן.
+              </Text>
+            </>
+          ) : (
+            <>
+              <Text style={styles.waitTitle}>הכל מתבשל, אפשר לנשום</Text>
+              <Text style={styles.sub}>המתכון הבא מחכה לטיימר שלו. עד אז אפשר לנקות או להכין את השולחן.</Text>
+            </>
+          )}
           {waiting.map(({ s, ti }) => (
             <View key={ti} style={styles.waitRow}>
               <Badge n={tracks[ti].n} color={tracks[ti].color} />
@@ -304,7 +452,7 @@ function Guided({ tracks, run, now, current, onPick, onDone, onSkip, onPause, on
 }
 
 // ---- Option B: every recipe on one board -----------------------------------
-function Board({ tracks, run, now, current, onDone, onSkip, onPause }) {
+function Board({ tracks, run, now, current, kitchen, onDone, onSkip, onPause }) {
   return (
     <ScrollView style={{ flex: 1 }} contentContainerStyle={{ gap: 10, paddingBottom: 16 }}>
       {tracks.map((t, ti) => {
@@ -323,6 +471,9 @@ function Board({ tracks, run, now, current, onDone, onSkip, onPause }) {
         const step = t.steps[s.i];
         const left = timerLeft(s, now);
         const ready = s.phase === "ready";
+        // The oven or burners are full of running timers: no start yet.
+        const blocked = ready ? blockedBy(tracks, run, ti, kitchen) : null;
+        const holdMs = blocked ? holdEnd(tracks, run, blocked, now) : null;
         return (
           <View
             key={t.id}
@@ -369,6 +520,11 @@ function Board({ tracks, run, now, current, onDone, onSkip, onPause }) {
                   <Text style={styles.smallBtnText}>מוכן כבר</Text>
                 </TouchableOpacity>
               </View>
+            ) : blocked ? (
+              <Text style={[styles.waitsYou, { color: t.color }]}>
+                {blocked === "oven" ? "מחכים לתנור" : "מחכים ללהבה"}{" "}
+                {holdMs === null ? "בהשהיה" : `עד ${clock(new Date(now + holdMs))}`}
+              </Text>
             ) : (
               <View style={styles.rowCenter}>
                 <Text style={[styles.waitsYou, { color: t.color }]}>
@@ -390,7 +546,7 @@ function Board({ tracks, run, now, current, onDone, onSkip, onPause }) {
 }
 
 /**
- * Cooking several recipes at once. route.params.picks: { recipeId: meals }, people.
+ * Cooking several recipes at once. route.params: { dishes } or { picks, people }, finishBy, date, fromCookDay.
  * Shows the kitchen plan first, then the guided queue or the recipe board.
  */
 function CookTogetherScreen({ navigation, route }) {
@@ -398,12 +554,21 @@ function CookTogetherScreen({ navigation, route }) {
   const insets = useSafeAreaInsets();
   const toast = useToast();
   const prefs = usePrefs();
-  const { picks = {}, people = 2 } = route.params || {};
-  const signature = useMemo(
-    () => JSON.stringify([Object.entries(picks).sort(), people]),
-    [picks, people]
-  );
-  const [tracks, setTracks] = useState(null);
+  const params = route.params || {};
+  const [recipes, setRecipes] = useState(null);
+  const [items, setItems] = useState(() => itemsFromParams(params));
+  // When to cook: now, or finish by a time (a cooking day passes its date and time).
+  const [finish, setFinish] = useState(() => {
+    const time = normalizeTime(params.finishBy);
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(params.date || "");
+    const day = m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : new Date();
+    return time ? { mode: "by", day, time } : { mode: "now", day, time: "18:00" };
+  });
+  const [clockNow, setClockNow] = useState(() => new Date());
+  // Identifies the dishes this screen was opened with, even after they are edited here.
+  const origin = useMemo(() => itemsSignature(itemsFromParams(params)), []); // eslint-disable-line react-hooks/exhaustive-deps
+  const signature = useMemo(() => itemsSignature(items), [items]);
+  const tracks = useMemo(() => (recipes ? buildTracks(resolveItems(items, recipes)) : null), [items, recipes]);
   const [phase, setPhase] = useState("plan"); // plan | run
   const [run, setRun] = useState(null);
   const [history, setHistory] = useState([]);
@@ -418,20 +583,19 @@ function CookTogetherScreen({ navigation, route }) {
     let alive = true;
     (async () => {
       const rows = (await fetchAllRecipesWithCategories()) || [];
-      const recipes = rows.map(normalizeRecipe);
-      const items = Object.entries(picks)
-        .map(([id, k]) => {
-          const r = recipes.find((x) => x.id === Number(id));
-          return r ? { r, factor: (k * people) / r.servings } : null;
-        })
-        .filter(Boolean);
-      const built = buildTracks(items);
-      if (!alive) return;
-      setTracks(built);
+      const all = rows.map(normalizeRecipe);
       const saved = await loadCookRun();
+      if (!alive) return;
+      setRecipes(all);
       // A session left more than 12 hours ago is stale, not something to resume.
+      // It resumes when it began from these same params (even if its dishes were
+      // edited since); older saves without an origin must match the dishes exactly.
       const fresh = saved && Date.now() - (saved.at || 0) < 12 * 3600 * 1000;
-      if (alive && fresh && saved.signature === signature && saved.run?.length === built.length) {
+      const savedItems = saved?.origin && Array.isArray(saved.items) ? saved.items : items;
+      const same = saved?.origin ? saved.origin === origin : saved?.signature === signature;
+      const built = buildTracks(resolveItems(savedItems, all));
+      if (fresh && same && saved.run?.length === built.length) {
+        setItems(savedItems);
         setRun(saved.run);
         setPhase("run");
       }
@@ -439,16 +603,23 @@ function CookTogetherScreen({ navigation, route }) {
     return () => {
       alive = false;
     };
-  }, [signature]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const plan = useMemo(() => (tracks ? simulate(tracks) : null), [tracks]);
+  // Keep the planned start current while the plan is open.
+  useEffect(() => {
+    if (phase !== "plan") return undefined;
+    const id = setInterval(() => setClockNow(new Date()), 30000);
+    return () => clearInterval(id);
+  }, [phase]);
+
+  const plan = useMemo(() => (tracks ? simulate(tracks, undefined, null, prefs.kitchen) : null), [tracks, prefs.kitchen]);
 
   // Remember the place in the session.
   const persist = useCallback(
     (next) => {
-      saveCookRun(next && !allDone(next) ? { signature, run: next, at: Date.now() } : null).catch(() => {});
+      saveCookRun(next && !allDone(next) ? { origin, items, signature, run: next, at: Date.now() } : null).catch(() => {});
     },
-    [signature]
+    [origin, items, signature]
   );
 
   const update = useCallback(
@@ -482,31 +653,18 @@ function CookTogetherScreen({ navigation, route }) {
     return () => clearInterval(id);
   }, [phase, tracks, update, toast]);
 
-  if (!tracks || !plan) return <View style={styles.root} />;
-
-  if (tracks.length === 0) {
-    return (
-      <View style={[styles.root, { paddingTop: insets.top + 12, justifyContent: "center", alignItems: "center", gap: 14 }]}>
-        <Text style={styles.finishTitle}>אין שלבי הכנה</Text>
-        <Text style={[styles.sub, { textAlign: "center" }]}>
-          למתכונים שנבחרו אין שלבי הכנה, ולכן אין מה להפעיל. אפשר להוסיף שלבים בעריכת המתכון.
-        </Text>
-        <TouchableOpacity style={[styles.cta, { alignSelf: "stretch" }]} onPress={() => navigation.goBack()}>
-          <Text style={styles.ctaText}>חזרה</Text>
-        </TouchableOpacity>
-      </View>
-    );
-  }
+  if (!tracks || !plan || !recipes) return <View style={styles.root} />;
 
   const view_ = view || prefs.cookView;
   const start = () => {
+    cancelCookReminder(params.fromCookDay ? "day" : "quick"); // cooking has begun
     update(startRun(tracks), { record: false });
     setNow(Date.now());
     setPhase("run");
   };
-  const current = run ? currentTrack(tracks, run, preferred) : -1;
+  const current = run ? currentTrack(tracks, run, preferred, prefs.kitchen) : -1;
   const finished = run ? allDone(run) : false;
-  const left = run ? minutesLeft(tracks, run, now) : plan.total;
+  const left = run ? minutesLeft(tracks, run, now, prefs.kitchen) : plan.total;
   const elapsedMin = Math.max(0, Math.round((now - openedAt) / 60000));
 
   const onDone = (ti) => {
@@ -523,7 +681,7 @@ function CookTogetherScreen({ navigation, route }) {
     persist(prev);
   };
   const close = () => navigation.goBack();
-  const finish = () => {
+  const finishCooking = () => {
     persist(null);
     navigation.goBack();
   };
@@ -574,7 +732,21 @@ function CookTogetherScreen({ navigation, route }) {
         </TouchableOpacity>
       </View>
 
-      {phase === "plan" && <KitchenPlan tracks={tracks} plan={plan} startMs={Date.now()} onStart={start} />}
+      {phase === "plan" && (
+        <KitchenPlan
+          tracks={tracks}
+          plan={plan}
+          items={items}
+          recipes={recipes}
+          onItems={setItems}
+          finish={finish}
+          onFinish={setFinish}
+          fromCookDay={!!params.fromCookDay}
+          now={clockNow}
+          onEditCookDay={() => navigation.navigate("Meal Plan", { openCookDay: Date.now() })}
+          onStart={start}
+        />
+      )}
 
       {phase === "run" && finished && (
         <View style={styles.finished}>
@@ -583,7 +755,7 @@ function CookTogetherScreen({ navigation, route }) {
           <Text style={styles.sub}>
             בישלתם {tracks.length} מתכונים תוך {elapsedMin} דקות.
           </Text>
-          <TouchableOpacity style={styles.cta} onPress={finish}>
+          <TouchableOpacity style={styles.cta} onPress={finishCooking}>
             <Text style={styles.ctaText}>סיום</Text>
           </TouchableOpacity>
         </View>
@@ -595,6 +767,7 @@ function CookTogetherScreen({ navigation, route }) {
           run={run}
           now={now}
           current={current}
+          kitchen={prefs.kitchen}
           onPick={setPreferred}
           onDone={onDone}
           onSkip={onSkip}
@@ -609,6 +782,7 @@ function CookTogetherScreen({ navigation, route }) {
           run={run}
           now={now}
           current={current}
+          kitchen={prefs.kitchen}
           onDone={onDone}
           onSkip={onSkip}
           onPause={onPause}
@@ -621,6 +795,18 @@ function CookTogetherScreen({ navigation, route }) {
 export default CookTogetherScreen;
 
 const styles = StyleSheet.create({
+  remindBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    alignSelf: "flex-start",
+    gap: 6,
+    paddingVertical: 8,
+    paddingHorizontal: 14,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.25)",
+  },
+  remindText: { fontFamily: F.medium, fontSize: 13, color: C.cookFg },
   root: { flex: 1, backgroundColor: C.cookBg, paddingHorizontal: 20, gap: 12 },
   header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
   time: { flex: 1, fontFamily: F.medium, fontSize: 14, color: MUTED },
@@ -629,6 +815,7 @@ const styles = StyleSheet.create({
   switchText: { fontFamily: F.semi, fontSize: 14, color: C.cookFg },
   closeBtn: { width: 44, height: 44, borderRadius: 22, backgroundColor: SOFT, alignItems: "center", justifyContent: "center" },
   sub: { fontFamily: F.body, fontSize: 13, lineHeight: 19, color: MUTED },
+  planSub: { fontFamily: F.medium, fontSize: 14, lineHeight: 20, color: C.cookFg },
   planTitle: { fontFamily: F.display900, fontSize: 26, lineHeight: 32, color: C.cookFg },
   chart: { backgroundColor: "rgba(255,255,255,0.06)", borderRadius: 18, padding: 14, gap: 12 },
   laneHead: { flexDirection: "row", alignItems: "center", gap: 8 },
@@ -645,6 +832,8 @@ const styles = StyleSheet.create({
   orderTime: { width: 44, fontFamily: F.bold, fontSize: 14, color: C.cookFg, writingDirection: "ltr", textAlign: "left" },
   orderText: { fontFamily: F.semi, fontSize: 14, lineHeight: 20, color: C.cookFg },
   orderSub: { fontFamily: F.body, fontSize: 13, lineHeight: 19, color: MUTED },
+  orderWait: { fontFamily: F.medium, fontSize: 12, color: "#f0b86e" },
+  link: { fontFamily: F.semi, color: C.cookFg, textDecorationLine: "underline" },
   orderThen: { fontFamily: F.body, fontSize: 12, lineHeight: 17, color: MUTED, fontStyle: "italic" },
   cta: {
     height: 60,

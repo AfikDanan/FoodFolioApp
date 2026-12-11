@@ -70,4 +70,19 @@ describe("parts of a dish", () => {
     expect(text).toContain("לבצק:\n• 2 כוסות קמח");
     expect(text).toContain("לקרם:\n• 250 מ\"ל שמנת מתוקה");
   });
+  it("puts the ingredients without a part first", () => {
+    const list = [...cake, { name: "תותים", quantity: 5, unit: "יחידה" }];
+    const groups = ingredientGroups(list);
+    expect(groups.map((g) => g.name)).toEqual([null, "לבצק", "לקרם"]);
+    expect(groups[0].items.map((x) => x.index)).toEqual([5]);
+  });
+
+  it("keeps a trailing ungrouped ingredient ungrouped through the edit text", () => {
+    const line = (i) => `${i.quantity} ${i.unit} ${i.name}`;
+    const parse = (l) => ({ name: l.split(" ").slice(2).join(" "), quantity: Number(l.split(" ")[0]), unit: l.split(" ")[1] });
+    const list = [...cake, { name: "תותים", quantity: 5, unit: "יחידה" }];
+    const back = textToIngredients(ingredientsToText(list, line), parse);
+    expect(back.find((i) => i.name === "תותים").group).toBeUndefined();
+    expect(back.filter((i) => i.group === "לקרם").map((i) => i.name)).toEqual(["שמנת מתוקה", "סוכר"]);
+  });
 });
