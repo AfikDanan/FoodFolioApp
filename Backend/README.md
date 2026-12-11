@@ -30,6 +30,8 @@ Instagram and TikTok links (`social.py`): the server has no login on those sites
 
 `POST /substitute` takes `{ingredient, quantity, unit, recipe_title, other_ingredients[]}` and returns `{options: [{name, quantity, unit, note}]}` (at most 3, sized for the recipe amount).
 
+`POST /nutrition` takes `{recipe_title?, servings, ingredients: [{name, quantity, unit}]}` (1-60 ingredients) and returns `{nutrition: {servings, total, per_serving}}`, each holding `{calories, protein_g, carbs_g, fat_g, fiber_g, sugar_g, sat_fat_g, sodium_mg}`. The model estimates edible grams and nutrients per ingredient; the server sums them, so values are estimates, not nutrition advice.
+
 Errors are `{"error": {"code", "message"}}`: `bad_request` 400, `rate_limited` 429, `not_a_recipe` 422,
 `caption_needed` 422,
 `fetch_failed` 502, `upstream_error` 502, `internal_error` 500.

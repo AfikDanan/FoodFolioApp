@@ -140,6 +140,7 @@ async function migrateSchema() {
     await addColumnIfMissing("recipes", "fridge_days", "INTEGER");
     await addColumnIfMissing("recipes", "est_idx", "TEXT");
     await addColumnIfMissing("recipes", "source_url", "TEXT");
+    await addColumnIfMissing("recipes", "nutrition", "TEXT");
     await db.runAsync(
       "CREATE TABLE IF NOT EXISTS app_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);"
     );
@@ -186,6 +187,12 @@ async function fetchRecipeById(id) {
   } catch (error) {
     console.error("Error fetching recipe with ID:", id, error);
   }
+}
+
+// Cache the nutrition estimate (a JSON string) on the recipe.
+async function saveRecipeNutrition(id, json) {
+  db = await getDb();
+  await db.runAsync("UPDATE recipes SET nutrition = ? WHERE id = ?;", [json, id]);
 }
 
 //update recipe
@@ -294,7 +301,7 @@ const insertRecipeWithCategories = async (recipe) => {
 
     // Insert recipe into recipes table
     const result = await db.runAsync(
-      "INSERT INTO recipes (title, ingredients, instructions, image, totalTime, servings, tags, fridge_days, est_idx, source_url) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);",
+      "INSERT INTO recipes (title, ingredients, instructions, image, totalTime, servings, tags, fridge_days, est_idx, source_url, nutrition) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);",
       [
         recipe.title,
         JSON.stringify(recipe.ingredients),
@@ -306,6 +313,7 @@ const insertRecipeWithCategories = async (recipe) => {
         recipe.fridgeDays ?? null,
         JSON.stringify(recipe.estimatedIdx || []),
         recipe.sourceUrl || null,
+        recipe.nutrition ? JSON.stringify(recipe.nutrition) : null,
       ]
     );
 
@@ -598,6 +606,7 @@ export {
   setMeta,
   replaceMealPlan,
   fetchRecipeById,
+  saveRecipeNutrition,
   fetchAllRecipes,
   deleteRecipeById,
   fetchAllCategories,

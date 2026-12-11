@@ -7,6 +7,9 @@ import { normalizeKitchen } from "./kitchen";
 // the household eats. One JSON value, loaded once at start, shared through a hook.
 export const COOK_VIEWS = ["guided", "board"];
 
+// How the recipe page shows nutrition: a line in the header, or a button that opens a card.
+export const NUTRITION_MODES = ["inline", "button"];
+
 export const REMINDER_LEADS = [0, 15, 30, 60];
 
 // Notify when it is time to start cooking: on or off, and how many minutes early.
@@ -26,6 +29,7 @@ export function normalizePrefs(raw) {
     // Oven slots and burners, used to plan cooking several recipes together.
     kitchen: normalizeKitchen(p.kitchen),
     reminder: normalizeReminder(p.reminder),
+    nutritionMode: NUTRITION_MODES.includes(p.nutritionMode) ? p.nutritionMode : "inline",
   };
 }
 

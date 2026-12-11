@@ -9,17 +9,26 @@ from pydantic import BaseModel
 from .config import get_api_key, get_settings
 from .errors import upstream_error
 from .prompts import (
+    NUTRITION_PROMPT,
     SUBSTITUTE_PROMPT,
     SYSTEM_PROMPT,
+    build_nutrition_text,
     build_substitute_text,
     build_user_text,
 )
-from .schemas import ModelRecipe, ModelSubstitutes, SubstituteRequest
+from .schemas import (
+    ModelNutrition,
+    ModelRecipe,
+    ModelSubstitutes,
+    NutritionRequest,
+    SubstituteRequest,
+)
 
 log = logging.getLogger(__name__)
 
 MAX_OUTPUT_TOKENS = 4000  # a long recipe is ~1.5k; this caps runaway cost
 SUBSTITUTE_MAX_OUTPUT_TOKENS = 800
+NUTRITION_MAX_OUTPUT_TOKENS = 2500  # up to 60 items of ~40 tokens
 
 
 @lru_cache(maxsize=1)
@@ -97,4 +106,14 @@ def suggest_substitutes(request: SubstituteRequest) -> ModelSubstitutes:
         content=[{"type": "input_text", "text": build_substitute_text(request)}],
         schema=ModelSubstitutes,
         max_tokens=SUBSTITUTE_MAX_OUTPUT_TOKENS,
+    )
+
+
+def estimate_nutrition(request: NutritionRequest) -> ModelNutrition:
+    """Edible grams and nutrients per ingredient; the service sums them."""
+    return _parse(
+        instructions=NUTRITION_PROMPT,
+        content=[{"type": "input_text", "text": build_nutrition_text(request)}],
+        schema=ModelNutrition,
+        max_tokens=NUTRITION_MAX_OUTPUT_TOKENS,
     )

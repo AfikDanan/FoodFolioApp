@@ -265,3 +265,75 @@ def test_pasted_text_goes_straight_to_the_model(monkeypatch):
     monkeypatch.setattr(service.llm, "extract_recipe", fake_extract)
     service.import_recipe(TextImport(type="text", text="מרכיבים: 2 כוסות קמח. מערבבים ואופים."))
     assert seen["text"].startswith("מרכיבים") and seen["image"] is None
+
+
+def _nutrition_item(**over):
+    from foodfolio.schemas import ModelNutritionItem
+
+    base = dict(
+        name="x", grams=100.0, calories=100.0, protein_g=10.0, carbs_g=20.0, fat_g=5.0,
+        fiber_g=2.0, sugar_g=4.0, sat_fat_g=1.0, sodium_mg=50.0,
+    )  # fmt: skip
+    return ModelNutritionItem(**{**base, **over})
+
+
+def _nutrition_request(servings=2, count=3):
+    from foodfolio.schemas import NutritionIngredient, NutritionRequest
+
+    return NutritionRequest(
+        servings=servings,
+        ingredients=[NutritionIngredient(name="קמח", quantity=1, unit="כוס")] * count,
+    )
+
+
+def _use_nutrition(monkeypatch, *items):
+    from foodfolio.schemas import ModelNutrition
+
+    raw = ModelNutrition(items=list(items))
+    monkeypatch.setattr(service.llm, "estimate_nutrition", lambda request: raw)
+
+
+def test_nutrition_sums_rounds_and_divides_by_servings(monkeypatch):
+    _use_nutrition(
+        monkeypatch,
+        _nutrition_item(calories=100.4, protein_g=10.26, sodium_mg=50.6),
+        _nutrition_item(calories=201.2, protein_g=1.0, sodium_mg=10.0),
+    )
+    out = service.nutrition(_nutrition_request(servings=2))
+    assert out.servings == 2
+    assert out.total.calories == 302 and isinstance(out.total.calories, int)
+    assert out.total.protein_g == 11.3
+    assert out.total.sodium_mg == 61
+    assert out.per_serving.calories == 151
+    assert out.per_serving.protein_g == 5.6
+
+
+def test_nutrition_treats_bad_values_as_zero(monkeypatch):
+    _use_nutrition(
+        monkeypatch,
+        _nutrition_item(calories=float("nan"), protein_g=-5.0, fat_g=float("inf")),
+        _nutrition_item(calories=50000.0, carbs_g=30.0),  # absurd calories count as 0
+        _nutrition_item(calories=80.0, carbs_g=10.0),
+    )
+    out = service.nutrition(_nutrition_request(servings=1))
+    assert out.total.calories == 80
+    assert out.total.protein_g == 20.0  # the negative one is 0
+    assert out.total.fat_g == 10.0  # the infinite one is 0
+    assert out.total.carbs_g == 60.0
+
+
+def test_nutrition_ignores_items_beyond_the_ingredients(monkeypatch):
+    _use_nutrition(
+        monkeypatch,
+        _nutrition_item(calories=100.0),
+        _nutrition_item(calories=900.0),  # the model added an item nobody asked for
+    )
+    out = service.nutrition(_nutrition_request(servings=1, count=1))
+    assert out.total.calories == 100
+
+
+def test_nutrition_with_no_items_is_an_upstream_error(monkeypatch):
+    _use_nutrition(monkeypatch)
+    with pytest.raises(ApiError) as exc:
+        service.nutrition(_nutrition_request())
+    assert exc.value.code == "upstream_error"

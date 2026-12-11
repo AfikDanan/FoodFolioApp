@@ -4,6 +4,22 @@ import { fetchAllCategories, insertRecipeWithCategories } from "./database";
 import { slotKey } from "./planner";
 import { savePlan } from "./planStore";
 import { stepsToObject } from "./recipeUtils";
+import { nutritionKey } from "./nutrition";
+
+// Cached estimates (per serving) for a few seeded recipes, so the web preview shows numbers without the API.
+const SEED_NUTRITION = {
+  "פסטה עגבניות ובזיליקום": [600, 22, 101, 12, 6, 8, 4, 420],
+  "שקשוקה ירוקה": [310, 20, 12, 21, 4, 5, 8, 690],
+  "עוף בתנור עם לימון ותפוחי אדמה": [540, 38, 42, 24, 5, 3, 6, 480],
+};
+const NUTRIENTS = ["calories", "protein_g", "carbs_g", "fat_g", "fiber_g", "sugar_g", "sat_fat_g", "sodium_mg"];
+function seedNutrition(title, ingredients, servings) {
+  const v = SEED_NUTRITION[title];
+  if (!v) return undefined;
+  const per = Object.fromEntries(NUTRIENTS.map((k, i) => [k, v[i]]));
+  const total = Object.fromEntries(NUTRIENTS.map((k, i) => [k, v[i] * servings]));
+  return { key: nutritionKey(ingredients, servings), servings, total, per_serving: per };
+}
 
 const UNIT_FIX = { "ק״ג": 'ק"ג' };
 const ing = (name, quantity, unit, department) => ({
@@ -215,6 +231,7 @@ export async function seedSampleData() {
         servings,
         tags,
         fridgeDays,
+        nutrition: seedNutrition(title, ingredients, servings),
         categoryIds: idOf(category) ? [idOf(category)] : [],
       })
     );

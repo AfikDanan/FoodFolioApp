@@ -2,13 +2,14 @@
 
 import base64
 import binascii
+import math
 import re
 from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import urlsplit
 
 from . import llm, pdf
 from .config import get_settings
-from .errors import ApiError, bad_request, caption_needed, not_a_recipe
+from .errors import ApiError, bad_request, caption_needed, not_a_recipe, upstream_error
 from .extract import page_to_model_input
 from .fetch import fetch_html
 from .schemas import (
@@ -17,6 +18,9 @@ from .schemas import (
     ImageImport,
     ImportRequest,
     ModelRecipe,
+    Nutrients,
+    Nutrition,
+    NutritionRequest,
     PdfImport,
     Recipe,
     Substitute,
@@ -232,3 +236,44 @@ def substitute(request: SubstituteRequest) -> list[Substitute]:
             )
         )
     return options[:MAX_SUBSTITUTES]
+
+
+MAX_ITEM_CALORIES = 20_000  # more than this for one ingredient is a model slip
+_NUTRIENT_FIELDS = ("calories", "protein_g", "carbs_g", "fat_g", "fiber_g", "sugar_g", "sat_fat_g")
+
+
+def _value(raw) -> float:
+    """A usable amount: non-finite or negative counts as 0."""
+    return raw if math.isfinite(raw) and raw > 0 else 0.0
+
+
+def _nutrients(sums: dict[str, float], divisor: int = 1) -> Nutrients:
+    def one(field: str) -> float:
+        return sums[field] / divisor
+
+    return Nutrients(
+        calories=round(one("calories")),
+        sodium_mg=round(one("sodium_mg")),
+        **{f: round(one(f), 1) for f in _NUTRIENT_FIELDS if f != "calories"},
+    )
+
+
+def nutrition(request: NutritionRequest) -> Nutrition:
+    """Total and per-serving nutrition: the model estimates items, code does the sums."""
+    raw = llm.estimate_nutrition(request)
+    if not raw.items:
+        raise upstream_error()
+    fields = (*_NUTRIENT_FIELDS, "sodium_mg")
+    sums = dict.fromkeys(fields, 0.0)
+    # one item per input ingredient; extra items would be a model slip
+    for item in raw.items[: len(request.ingredients)]:
+        for field in fields:
+            value = _value(getattr(item, field))
+            if field == "calories" and value > MAX_ITEM_CALORIES:
+                value = 0.0
+            sums[field] += value
+    return Nutrition(
+        servings=request.servings,
+        total=_nutrients(sums),
+        per_serving=_nutrients(sums, request.servings),
+    )

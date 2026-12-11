@@ -120,3 +120,21 @@ def test_screenshots_are_sent_in_order(monkeypatch):
     parts = responses.kwargs["input"][0]["content"]
     assert [p["image_url"][-4:] for p in parts[1:]] == ["QUFB", "QkJC"]
     assert "2 attached photos" in parts[0]["text"]
+
+
+def test_nutrition_request_uses_its_own_prompt_and_budget(monkeypatch):
+    from foodfolio.prompts import NUTRITION_PROMPT
+    from foodfolio.schemas import NutritionIngredient, NutritionRequest
+
+    responses = FakeResponses(FakeResult("parsed"))
+    use_client(monkeypatch, responses)
+    request = NutritionRequest(
+        recipe_title="עוגה",
+        servings=4,
+        ingredients=[NutritionIngredient(name="קמח", quantity=2, unit="כוס")],
+    )
+    assert llm.estimate_nutrition(request) == "parsed"
+    kw = responses.kwargs
+    assert kw["instructions"] == NUTRITION_PROMPT
+    assert kw["max_output_tokens"] == 2500
+    assert "קמח" in kw["input"][0]["content"][0]["text"]

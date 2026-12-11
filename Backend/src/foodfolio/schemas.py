@@ -209,3 +209,52 @@ class Substitute(BaseModel):
     quantity: float
     unit: AppUnit
     note: str
+
+
+# --- Nutrition ---------------------------------------------------------------
+
+
+class NutritionIngredient(BaseModel):
+    name: Annotated[str, Field(min_length=1, max_length=80)]
+    quantity: Annotated[float, Field(gt=0, lt=100_000)]
+    unit: Annotated[str, Field(max_length=20)]
+
+
+class NutritionRequest(BaseModel):
+    recipe_title: Annotated[str, Field(max_length=120)] = ""
+    servings: Annotated[int, Field(ge=1, le=100)]
+    ingredients: Annotated[list[NutritionIngredient], Field(min_length=1, max_length=60)]
+
+
+class ModelNutritionItem(BaseModel):
+    name: str
+    grams: float  # edible weight of the listed amount
+    calories: float
+    protein_g: float
+    carbs_g: float
+    fat_g: float
+    fiber_g: float
+    sugar_g: float
+    sat_fat_g: float
+    sodium_mg: float
+
+
+class ModelNutrition(BaseModel):
+    items: list[ModelNutritionItem]  # one per input ingredient, same order
+
+
+class Nutrients(BaseModel):
+    calories: int
+    protein_g: float
+    carbs_g: float
+    fat_g: float
+    fiber_g: float
+    sugar_g: float
+    sat_fat_g: float
+    sodium_mg: int
+
+
+class Nutrition(BaseModel):
+    servings: int
+    total: Nutrients
+    per_serving: Nutrients
