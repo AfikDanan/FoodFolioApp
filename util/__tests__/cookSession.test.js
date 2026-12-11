@@ -1,5 +1,7 @@
 import {
   allDone,
+  blockedBy,
+  kitchenTotal,
   buildTracks,
   classifyStep,
   completeStep,
@@ -237,5 +239,85 @@ describe("kitchen resources on steps", () => {
   it("gives an oven step the temperature set when the oven was warmed", () => {
     const [t] = buildTracks([{ r: chicken, factor: 1 }]);
     expect(t.steps[2].temp).toBe(200);
+  });
+});
+
+describe("the oven and the burners", () => {
+  const cake = recipe(10, "עוגה", 50, [
+    "מחממים תנור ל־170 מעלות ומשמנים תבנית.",
+    "מערבבים את כל המרכיבים.",
+    "יוצקים לתבנית ואופים 35 דקות.",
+  ]);
+  const veg = recipe(11, "ירקות צלויים", 50, ["מחממים תנור ל־200 מעלות.", "חותכים ירקות.", "צולים 40 דקות."]);
+  const pot = (id) => recipe(20 + id, `מרק ${id}`, 35, ["מבשלים על אש נמוכה 30 דקות."]);
+  // Baking time of each oven step in the plan: [start, end) per track.
+  const ovenSpans = (p) =>
+    p.order.filter((o) => o.resource === "oven" && o.kind === "passive").map((o) => ({ ti: o.ti, start: o.at, end: o.at + 2 + o.minutes }));
+  const overlap = (a, b) => a.start < b.end && b.start < a.end;
+  const roomy = { ovenSlots: 2, burners: 4 };
+  const T0 = 1_000_000;
+
+  it("does not bake at 200° and 170° together", () => {
+    const tracks = buildTracks([{ r: chicken }, { r: cake }]);
+    const [a, b] = ovenSpans(simulate(tracks, undefined, null, roomy));
+    expect(overlap(a, b)).toBe(false);
+  });
+
+  it("shares a 2-slot oven at the same temperature", () => {
+    const tracks = buildTracks([{ r: chicken }, { r: veg }]);
+    const [a, b] = ovenSpans(simulate(tracks, undefined, null, roomy));
+    expect(overlap(a, b)).toBe(true);
+  });
+
+  it("a doubled dish fills the oven", () => {
+    const tracks = buildTracks([{ r: chicken, factor: 2 }, { r: veg }]);
+    const [a, b] = ovenSpans(simulate(tracks, undefined, null, roomy));
+    expect(overlap(a, b)).toBe(false);
+  });
+
+  it("a 1-slot oven bakes one dish at a time", () => {
+    const tracks = buildTracks([{ r: chicken }, { r: veg }]);
+    const [a, b] = ovenSpans(simulate(tracks, undefined, null, { ovenSlots: 1, burners: 4 }));
+    expect(overlap(a, b)).toBe(false);
+  });
+
+  it("five pots on four burners: the fifth waits", () => {
+    const tracks = buildTracks([1, 2, 3, 4, 5].map((i) => ({ r: pot(i) })));
+    const p = simulate(tracks, undefined, null, roomy);
+    expect(p.waits.filter((w) => w.resource === "stove")).toHaveLength(1);
+    const six = simulate(tracks, undefined, null, { ovenSlots: 2, burners: 6 });
+    expect(six.waits).toHaveLength(0);
+    expect(p.total).toBeGreaterThan(six.total);
+  });
+
+  it("still schedules a dish bigger than the oven", () => {
+    const tracks = buildTracks([{ r: chicken, factor: 3 }, { r: veg, factor: 2 }]);
+    const p = simulate(tracks, undefined, null, { ovenSlots: 1, burners: 2 });
+    expect(p.order).toHaveLength(tracks[0].steps.length + tracks[1].steps.length);
+    const [a, b] = ovenSpans(p);
+    expect(overlap(a, b)).toBe(false);
+  });
+
+  it("changes nothing for recipes that use neither", () => {
+    const tracks = buildTracks([{ r: salad }, { r: recipe(30, "טחינה", 10, ["מערבבים טחינה ומים.", "מתבלים."]) }]);
+    const before = simulate(tracks);
+    expect(simulate(tracks, undefined, null, { ovenSlots: 1, burners: 2 })).toEqual(before);
+    expect(before.waits).toEqual([]);
+  });
+
+  it("one kitchen time for every screen", () => {
+    const tracks = buildTracks([{ r: chicken }, { r: cake }]);
+    expect(kitchenTotal(tracks, roomy)).toBe(Math.round(simulate(tracks, undefined, null, roomy).total));
+  });
+
+  it("does not send the cook to a dish whose oven is busy", () => {
+    const tracks = buildTracks([{ r: chicken }, { r: cake }]);
+    let run = startRun(tracks);
+    for (let i = 0; i < 3; i++) run = completeStep(tracks, run, 0, T0); // chicken in at 200°
+    run = completeStep(tracks, run, 1, T0); // cake: oven warmed (counts as no oven use)
+    run = completeStep(tracks, run, 1, T0); // batter mixed; next is baking at 170°
+    expect(blockedBy(tracks, run, 1, roomy)).toBe("oven");
+    expect(currentTrack(tracks, run, null, roomy)).toBe(-1);
+    expect(minutesLeft(tracks, run, T0, roomy)).toBeGreaterThanOrEqual(60 + 35);
   });
 });

@@ -10,7 +10,8 @@ import {
   distribute,
   slotKey,
 } from "../util/planner";
-import { buildTracks, simulate } from "../util/cookSession";
+import { buildTracks, kitchenTotal } from "../util/cookSession";
+import { usePrefs } from "../util/prefs";
 import { dateKey, dayName, longDate, shortDate, timeLabel } from "../util/recipeUtils";
 import { recipeToShoppingItems } from "../util/shopping";
 import { C, F, SCREEN_PAD } from "../constants/theme";
@@ -125,10 +126,12 @@ function BatchCooking({ recipes, meals: dayMeals, session, onSave, onShopping, o
     () => distribute({ picks: picked, cover, meals: chosenMeals }),
     [picks, cover, meals] // eslint-disable-line react-hooks/exhaustive-deps
   );
+  const { kitchen } = usePrefs();
+  // The same kitchen time as the cooking screen and Home; packing is said apart.
   const kitchenMinutes = useMemo(() => {
     const tracks = buildTracks(picked.map((x) => ({ r: x.r, factor: (x.k * people) / x.r.servings })));
-    return tracks.length ? Math.round(simulate(tracks).total) : 0;
-  }, [picks, people]); // eslint-disable-line react-hooks/exhaustive-deps
+    return kitchenTotal(tracks, kitchen);
+  }, [picks, people, kitchen]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const setK = (id, k) => setPicks((p) => ({ ...p, [id]: Math.max(0, k) }));
   const pct = need ? Math.min(100, Math.round((have / need) * 100)) : 0;
@@ -384,7 +387,7 @@ function BatchCooking({ recipes, meals: dayMeals, session, onSave, onShopping, o
           <>
             <View style={styles.stats}>
               {[
-                [timeLabel(kitchenMinutes + 20) || "0", "במטבח"],
+                [timeLabel(kitchenMinutes) || "0", "במטבח"],
                 [String(have), "קופסאות"],
                 [String(picked.length), "מתכונים"],
               ].map(([v, l]) => (
@@ -397,7 +400,7 @@ function BatchCooking({ recipes, meals: dayMeals, session, onSave, onShopping, o
               ))}
             </View>
             <Text style={styles.body}>
-              ✦ מנות שמחזיקות פחות זמן מוגשות ראשונות.
+              ✦ ועוד כ־20 דק׳ לחלוקה לקופסאות. מנות שמחזיקות פחות זמן מוגשות ראשונות.
               {frozen ? ` ${frozen} מהן עוברות למקפיא, עם תזכורת להפשיר ערב קודם.` : ""}
             </Text>
             <Text style={styles.h2}>חלוקה לשבוע</Text>

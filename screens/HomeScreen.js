@@ -11,7 +11,8 @@ import { slotKey } from "../util/planner";
 import { useMeals } from "../util/mealSettings";
 import { loadPlan, savePlan, loadCookSession } from "../util/planStore";
 import { loadShoppingList } from "../util/shopping";
-import { buildTracks, simulate } from "../util/cookSession";
+import { buildTracks, kitchenTotal } from "../util/cookSession";
+import { getPrefs } from "../util/prefs";
 import { dateKey, dayName, greeting, longDate, nextDays, normalizeRecipe, timeLabel } from "../util/recipeUtils";
 import { C, F, SCREEN_PAD } from "../constants/theme";
 
@@ -83,7 +84,7 @@ function HomeScreen({ navigation }) {
     return {
       dishes,
       meals,
-      minutes: tracks.length ? Math.round(simulate(tracks).total) : 0,
+      minutes: kitchenTotal(tracks, getPrefs().kitchen),
       today: session.date === todayKey,
       when: session.date === todayKey ? "היום" : dayName(new Date(session.date + "T00:00:00")),
       tomorrow: session.date === dateKey(week[1]),

@@ -441,7 +441,7 @@ function CookTogetherScreen({ navigation, route }) {
     };
   }, [signature]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const plan = useMemo(() => (tracks ? simulate(tracks) : null), [tracks]);
+  const plan = useMemo(() => (tracks ? simulate(tracks, undefined, null, prefs.kitchen) : null), [tracks, prefs.kitchen]);
 
   // Remember the place in the session.
   const persist = useCallback(
@@ -504,9 +504,9 @@ function CookTogetherScreen({ navigation, route }) {
     setNow(Date.now());
     setPhase("run");
   };
-  const current = run ? currentTrack(tracks, run, preferred) : -1;
+  const current = run ? currentTrack(tracks, run, preferred, prefs.kitchen) : -1;
   const finished = run ? allDone(run) : false;
-  const left = run ? minutesLeft(tracks, run, now) : plan.total;
+  const left = run ? minutesLeft(tracks, run, now, prefs.kitchen) : plan.total;
   const elapsedMin = Math.max(0, Math.round((now - openedAt) / 60000));
 
   const onDone = (ti) => {
