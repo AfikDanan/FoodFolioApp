@@ -94,3 +94,34 @@ it("shows no start line without a finish time", () => {
   open(session());
   expect(screen.queryByText(/כדי לסיים עד/)).toBeNull();
 });
+
+describe("removing every dish on the plan step", () => {
+  const emptied = (extra) => {
+    const onSave = jest.fn();
+    const onCookNow = jest.fn();
+    render(
+      <BatchCooking recipes={recipes} meals={["ערב"]} session={session(extra)} onSave={onSave} onShopping={jest.fn()} onCookNow={onCookNow} toast={jest.fn()} />
+    );
+    fireEvent.press(screen.getByText("3. התוכנית"));
+    fireEvent.press(screen.getByLabelText("הסרת עוף בתנור"));
+    fireEvent.press(screen.getByLabelText("הסרת מרק עדשים"));
+    return { onSave, onCookNow };
+  };
+
+  it("disables both buttons, asks for a recipe and hides the start line", () => {
+    const { onSave, onCookNow } = emptied({ date: dateKey(new Date(2026, 11, 11)), finishBy: "23:00" });
+    expect(screen.getByText("בחרו לפחות מתכון אחד")).toBeTruthy();
+    expect(screen.queryByText(/כדי לסיים עד/)).toBeNull();
+    expect(screen.queryByText("שמירה להיום")).toBeNull();
+    fireEvent.press(screen.getByText("בחרו לפחות מתכון אחד"));
+    fireEvent.press(screen.getByText("לבשל כבר עכשיו"));
+    expect(onSave).not.toHaveBeenCalled();
+    expect(onCookNow).not.toHaveBeenCalled();
+  });
+});
+
+it("cooking now saves without a reminder", () => {
+  const onSave = open(session());
+  fireEvent.press(screen.getByText("לבשל כבר עכשיו"));
+  expect(onSave.mock.calls[0][1]).toEqual({ cookingNow: true });
+});

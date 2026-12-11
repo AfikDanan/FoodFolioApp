@@ -68,7 +68,7 @@ const fridgeLine = (f) =>
  * days it covers, 2. pick from ALL recipes, 3. see the split over the days and
  * either save the plan or start cooking now.
  * Props: recipes (normalized), meals (the person's meals), session (saved one or null),
- * onSave({ plan, prep, session }), onShopping(items, count), onCookNow({ picks, people, finishBy, date, fromCookDay: true }), toast.
+ * onSave({ plan, prep, session }, { cookingNow }), onShopping(items, count), onCookNow({ picks, people, finishBy, date, fromCookDay: true }), toast.
  */
 function BatchCooking({ recipes, meals: dayMeals, session, onSave, onShopping, onCookNow, toast, bottomInset = 0 }) {
   const BATCH_MEALS = BATCH_CANDIDATES.filter((m) => dayMeals.includes(m));
@@ -156,7 +156,7 @@ function BatchCooking({ recipes, meals: dayMeals, session, onSave, onShopping, o
       return rest;
     });
   const cookKey = dateKey(cookDate);
-  const startText = startLine({ totalMin: kitchenMinutes, date: cookKey, finishBy });
+  const startText = picked.length > 0 && startLine({ totalMin: kitchenMinutes, date: cookKey, finishBy });
   const pct = need ? Math.min(100, Math.round((have / need) * 100)) : 0;
   const frozen = slots.filter((s) => s.freeze).length;
   const isToday = dateKey(cookDate) === dateKey(today);
@@ -551,11 +551,12 @@ function BatchCooking({ recipes, meals: dayMeals, session, onSave, onShopping, o
           <View style={{ gap: 8 }}>
             <TouchableOpacity
               activeOpacity={0.9}
-              style={styles.cta}
+              style={[styles.cta, !picked.length && { opacity: 0.4 }]}
+              disabled={!picked.length}
               onPress={() => onSave(build())}
             >
               <Text style={styles.ctaText}>
-                {isToday ? "שמירה להיום" : `שמירה ל${dayName(cookDate)}`}
+                {!picked.length ? "בחרו לפחות מתכון אחד" : isToday ? "שמירה להיום" : `שמירה ל${dayName(cookDate)}`}
               </Text>
             </TouchableOpacity>
             <Text style={styles.ctaNote}>
@@ -563,9 +564,10 @@ function BatchCooking({ recipes, meals: dayMeals, session, onSave, onShopping, o
             </Text>
             <TouchableOpacity
               activeOpacity={0.8}
-              style={styles.ctaGhost}
+              style={[styles.ctaGhost, !picked.length && { opacity: 0.4 }]}
+              disabled={!picked.length}
               onPress={() => {
-                onSave(build());
+                onSave(build(), { cookingNow: true }); // cooking now: no start reminder
                 onCookNow({
                   picks: Object.fromEntries(picked.map((x) => [x.r.id, x.k])),
                   people,
