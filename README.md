@@ -13,6 +13,9 @@ Built with Expo (React Native) and a small serverless backend on AWS that uses a
 - **Ingredient substitutions** suggested for the recipe's amounts.
 - **Meal planner** with auto-fill, batch cooking (cook once, eat for days) and a configurable 2, 3 or 5 meals per day.
 - **Shopping list** grouped by aisle, with merged items, and sharing as a plain checklist for WhatsApp or Notes.
+- **Cooking several recipes together** from one clear plan: start and finish times, hands-on time, and a work order that respects the oven (slots and temperature) and the burners. Swap, remove or add recipes and change servings before you start.
+- **Just cook**: pick a few recipes and start, with no dates and no meals.
+- **Finish by a set time**: choose when food should be ready and the app works out when to start, with an optional reminder (Settings → תזכורות). Oven slots and burners are set per person in Settings → המטבח שלי.
 - **Cooking mode**, recipe sharing (PDF, with a plain-text fallback) and tags such as vegetarian or quick.
 
 ## Architecture
