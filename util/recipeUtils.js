@@ -396,6 +396,9 @@ export function ingredientGroups(ingredients) {
     }
     g.items.push({ ing, index });
   });
+  // Ingredients without a part always come first: written as text they would
+  // otherwise land under the last heading and move into that part on re-read.
+  out.sort((a, b) => (b.name === null) - (a.name === null));
   return out;
 }
 
