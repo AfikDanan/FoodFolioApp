@@ -134,3 +134,23 @@ describe("sessionStartAt", () => {
     expect(sessionStartAt({ date: "2026-12-11", finishBy: null, picks: { 1: 1 }, people: 2 }, [], undefined, now)).toBeNull();
   });
 });
+
+describe("syncDayReminder", () => {
+  const { syncDayReminder } = require("../reminders");
+  const recipes = [{ id: 1, servings: 4, steps: ["קוצצים בצל.", "מבשלים 30 דקות."], time: 40, cat: [], tags: [] }];
+  const session = { date: "2026-12-11", finishBy: "20:00", picks: { 1: 2 }, people: 4 };
+
+  it("schedules the day reminder for a saved session", async () => {
+    const at = await syncDayReminder({ session, recipes, prefs: on, now });
+    expect(at).toBeInstanceOf(Date);
+    expect(scheduled.has("cook-reminder-day")).toBe(true);
+  });
+  it("cooking now cancels the day reminder and schedules nothing", async () => {
+    await syncDayReminder({ session, recipes, prefs: on, now });
+    N.scheduleNotificationAsync.mockClear();
+    const at = await syncDayReminder({ session, recipes, prefs: on, now, cookingNow: true });
+    expect(at).toBeNull();
+    expect(N.scheduleNotificationAsync).not.toHaveBeenCalled();
+    expect(scheduled.size).toBe(0);
+  });
+});

@@ -13,7 +13,7 @@ import { addToShoppingList, recipeToShoppingItems } from "../util/shopping";
 import { generateFill, slotKey } from "../util/planner";
 import { useMeals } from "../util/mealSettings";
 import { getPrefs } from "../util/prefs";
-import { cancelCookReminder, scheduleCookReminder, sessionStartAt } from "../util/reminders";
+import { syncDayReminder } from "../util/reminders";
 import { clockOf } from "../util/kitchen";
 import { loadPlan, savePlan, loadCookSession, saveCookSession } from "../util/planStore";
 import { dateKey, dayName, normalizeRecipe, nextDays, shortDate } from "../util/recipeUtils";
@@ -132,7 +132,7 @@ function MealPlanningScreen({ navigation, route }) {
   };
 
   // Saves the cooking day. Meals an earlier version of it filled are cleared first.
-  const applyBatch = async ({ plan: batchPlan, prep: batchPrep, session: next }) => {
+  const applyBatch = async ({ plan: batchPlan, prep: batchPrep, session: next }, { cookingNow = false } = {}) => {
     const basePlan = { ...plan };
     const basePrep = { ...prep };
     for (const key of session?.slots || []) {
@@ -145,18 +145,9 @@ function MealPlanningScreen({ navigation, route }) {
     setSession(saved);
     setMode("daily");
     toast(`יום הבישול נשמר, ${Object.keys(batchPlan).length} ארוחות שובצו בלוח`);
-    // Remind me when to start, so the food is ready by the finish time.
-    const prefs = getPrefs();
-    const startAt = saved && sessionStartAt(saved, recipes, prefs.kitchen);
-    const id = startAt
-      ? await scheduleCookReminder({
-          startAt,
-          finishBy: saved.finishBy,
-          count: Object.keys(saved.picks).length,
-          prefs,
-        })
-      : await cancelCookReminder();
-    if (id) toast(`נזכיר לך ב־${clockOf(new Date(startAt.getTime() - prefs.reminder.lead * 60000))} להתחיל לבשל`);
+    // Remind me when to start (not when cooking right now: that cancels it).
+    const at = await syncDayReminder({ session: saved, recipes, prefs: getPrefs(), cookingNow });
+    if (at) toast(`נזכיר לך ב־${clockOf(at)} להתחיל לבשל`);
   };
 
   // params: { picks, people, finishBy, date, fromCookDay } from the cooking day.

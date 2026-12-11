@@ -91,3 +91,24 @@ async function scheduleNow({ startAt, finishBy, count, prefs, kind = "day", now 
     return null;
   }
 }
+
+/**
+ * Brings the saved cooking day's reminder in line with the session. Returns the
+ * reminder's start Date, or null when none was scheduled. Cooking right now
+ * only cancels it (the reminder would fire for a run that already started).
+ */
+export async function syncDayReminder({ session, recipes, prefs, cookingNow = false, now = new Date() }) {
+  const startAt = !cookingNow && session ? sessionStartAt(session, recipes, prefs.kitchen, now) : null;
+  if (!startAt) {
+    await cancelCookReminder();
+    return null;
+  }
+  const id = await scheduleCookReminder({
+    startAt,
+    finishBy: session.finishBy,
+    count: Object.keys(session.picks).length,
+    prefs,
+    now,
+  });
+  return id ? new Date(startAt.getTime() - prefs.reminder.lead * 60000) : null;
+}
