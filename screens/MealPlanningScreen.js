@@ -157,16 +157,11 @@ function MealPlanningScreen({ navigation, route }) {
     navigation.navigate("CookTogether", { fromCookDay: true, ...params });
   };
 
-  // Stay on the cooking day so the plan is not lost; the list is one tap away.
-  const batchShopping = async (items, count) => {
+  // The cooking-day sheet stays open (leaving it would unmount BatchCooking and lose the unsaved plan), so the
+  // confirmation has no "לקניות" button; the list is reachable from the tab once the sheet is closed.
+  const batchShopping = async (items) => {
     await addToShoppingList(items);
-    toast(`נוספו מרכיבים ל־${count} מתכונים, מוכפלים לכמות הנדרשת`, {
-      label: "לקניות",
-      onPress: () => {
-        setMode("daily");
-        navigation.navigate("Shopping List");
-      },
-    });
+    toast("המרכיבים נוספו לרשימת הקניות");
   };
 
   const reviewCount = review ? Object.keys(review.suggested).length : 0;

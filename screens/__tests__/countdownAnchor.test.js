@@ -53,3 +53,23 @@ it("re-anchors when the estimate genuinely changes by more than a minute", () =>
   st = stepCountdown(st, { left: 3, now: T0 + 7000 }); // steps skipped
   expect(st.ms).toBe(3 * 60000);
 });
+
+it("never reaches 0:00 while the plan is unfinished, and says so", () => {
+  let st = stepCountdown(null, { left: 1, now: T0 });
+  st = stepCountdown(st, { left: 1, now: T0 + 5 * 60000 }); // overran by minutes, estimate still 1
+  expect(st.ms).toBeGreaterThan(0);
+  expect(st.almost).toBe(true);
+  st = stepCountdown(st, { left: 1, now: T0 + 5 * 60000 + 3000 });
+  expect(st.ms).toBeGreaterThan(0);
+  expect(st.almost).toBe(true);
+});
+
+it("shows 0 only when the plan is really finished", () => {
+  const st = stepCountdown(null, { left: 0, now: T0 });
+  expect(st.ms).toBe(0);
+  expect(st.almost).toBe(false);
+});
+
+it("does not flag almost during a normal countdown", () => {
+  expect(stepCountdown(null, { left: 10, now: T0 }).almost).toBe(false);
+});

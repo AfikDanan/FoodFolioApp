@@ -185,12 +185,13 @@ export function ToastOutlet({ inModal = false }) {
   const tabSpace = useTabBarSpace();
   if (!host || host.message === null) return null;
   if (!inModal && host.hosted > 0) return null;
-  const { message, opacity, hide } = host;
+  if (inModal && host.hosted === 0) return null; // a closing sheet hands the toast to the page outlet at once
+  const { message, opacity, hide, modalBottom } = host;
   return (
     <Animated.View
       pointerEvents={message.action ? "box-none" : "none"}
-      style={[kit.toastWrap, // inside a sheet the toast sits at the top, clear of the sheet's footer buttons; on the page, above the tab bar
-        inModal ? { bottom: undefined, top: insets.top + 8 } : { bottom: tabSpace + 8 },
+      style={[kit.toastWrap, // inside a sheet the toast floats just above the sheet's footer (see useToastBottom); on the page, above the tab bar
+        { bottom: inModal ? modalBottom ?? insets.bottom + 160 : tabSpace + 8 },
         { opacity },
       ]}
     >
@@ -213,7 +214,19 @@ export function ToastOutlet({ inModal = false }) {
   );
 }
 
-// A Modal calls this while it is open so toasts show above it.
+// A sheet's content calls this with the distance from the screen bottom to the top of its footer, so an
+// in-sheet toast sits above the footer buttons (and below the header). Cleared when the content unmounts.
+export function useToastBottom(bottom) {
+  const host = useContext(ToastHostContext);
+  const setBottom = host?.setModalBottom;
+  useEffect(() => {
+    if (!setBottom) return undefined;
+    setBottom(bottom);
+    return () => setBottom(null);
+  }, [setBottom, bottom]);
+}
+
+// A Modal calls this while it is visible so toasts show above it.
 export function useToastInModal(open) {
   const host = useContext(ToastHostContext);
   const hostRef = useRef(host);
@@ -231,6 +244,7 @@ export function useToastInModal(open) {
 export function ToastProvider({ children }) {
   const [message, setMessage] = useState(null);
   const [hosted, setHosted] = useState(0);
+  const [modalBottom, setModalBottom] = useState(null);
   const opacity = useRef(new Animated.Value(0)).current;
   const timer = useRef(null);
 
@@ -255,8 +269,8 @@ export function ToastProvider({ children }) {
   useEffect(() => () => clearTimeout(timer.current), []);
 
   const host = useMemo(
-    () => ({ message, opacity, hide, hosted, hostModal }),
-    [message, opacity, hide, hosted, hostModal]
+    () => ({ message, opacity, hide, hosted, hostModal, modalBottom, setModalBottom }),
+    [message, opacity, hide, hosted, hostModal, modalBottom]
   );
   return (
     <ToastContext.Provider value={show}>

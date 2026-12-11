@@ -175,7 +175,7 @@ export function GlassSheet({ visible, onClose, children, style }) {
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
   const native = Platform.OS !== "web";
-  useToastInModal(mounted); // toasts draw above this Modal
+  useToastInModal(visible); // toasts draw above this Modal only while it is open; during the fade-out the page shows them
 
   useEffect(() => {
     if (visible) {

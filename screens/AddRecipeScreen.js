@@ -376,13 +376,20 @@ function AddRecipeScreen({ navigation, route }) {
       toast("ייבוא מקובץ PDF זמין באפליקציה בטלפון. אפשר להדביק כאן קישור");
       return;
     }
-    let picked;
+    let DocumentPicker;
     try {
       // required here, not at the top: a dev client built without the native module must still open this screen
-      const DocumentPicker = require("expo-document-picker");
+      DocumentPicker = require("expo-document-picker");
+    } catch (e) {
+      console.warn("expo-document-picker is unavailable:", e?.message);
+      toast("ייבוא PDF דורש עדכון של האפליקציה");
+      return;
+    }
+    let picked;
+    try {
       picked = await DocumentPicker.getDocumentAsync({ type: "application/pdf", copyToCacheDirectory: true });
     } catch (e) {
-      console.error("Error picking PDF:", e);
+      console.warn("Error picking PDF:", e);
       toast("לא הצלחנו לפתוח את הקובץ, נסו שוב");
       return;
     }

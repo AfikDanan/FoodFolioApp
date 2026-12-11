@@ -1,7 +1,8 @@
 import React, { useMemo, useState } from "react";
 import { View, Text, TextInput, ScrollView, TouchableOpacity, Pressable, Platform, StyleSheet } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { RecipeImage } from "./UI/kit";
+import { RecipeImage, useToastBottom } from "./UI/kit";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Glass, GlassButton, PressableScale, ltrProps, ltrStyle, rtlProps, rtlStyle } from "./UI/glass";
 import FinishBy from "./FinishBy";
 import RecipePickerSheet from "./RecipePickerSheet";
@@ -220,6 +221,9 @@ function BatchCooking({ recipes, meals: dayMeals, session, onSave, onShopping, o
   const lastCover = cover[cover.length - 1];
   const visibleDays = grid.filter((d) => d >= today);
   const footH = step === 0 ? 96 : step === 1 ? 168 : 250;
+  const insets = useSafeAreaInsets();
+  // an in-sheet toast floats above the footer: sheet gap + sheet padding + footer offset + footer height + margin
+  useToastBottom(Math.max(8, insets.bottom) + 16 + bottomInset + 4 + footH + 8);
 
   const section = (text) => <Text style={styles.sectionLabel}>{text}</Text>;
 
