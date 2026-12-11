@@ -3,6 +3,7 @@ import React, {
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -18,7 +19,7 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { C, F } from "../../constants/theme";
+import { C, F, useTabBarSpace } from "../../constants/theme";
 import getImageSource from "../../util/image";
 import { departments } from "../../constants/recipeConstants";
 import { hasPhoto, tintFor } from "../../util/recipeUtils";
@@ -173,10 +174,77 @@ export function Sheet({ visible, onClose, children, radius = 28 }) {
 const ToastContext = createContext(() => {});
 export const useToast = () => useContext(ToastContext);
 
+// The toast's state, shared so a second outlet can draw it inside a Modal (a Modal covers the page's own outlet).
+const ToastHostContext = createContext(null);
+
+// Draws the current toast. The provider draws one over the page; a GlassSheet draws one inside its Modal and,
+// while it is open, the page's own outlet steps aside so there is a single toast on screen.
+export function ToastOutlet({ inModal = false }) {
+  const host = useContext(ToastHostContext);
+  const insets = useSafeAreaInsets();
+  const tabSpace = useTabBarSpace();
+  if (!host || host.message === null) return null;
+  if (!inModal && host.hosted > 0) return null;
+  if (inModal && host.hosted === 0) return null; // a closing sheet hands the toast to the page outlet at once
+  const { message, opacity, hide, modalBottom } = host;
+  return (
+    <Animated.View
+      pointerEvents={message.action ? "box-none" : "none"}
+      style={[kit.toastWrap, // inside a sheet the toast floats just above the sheet's footer (see useToastBottom); on the page, above the tab bar
+        { bottom: inModal ? modalBottom ?? insets.bottom + 160 : tabSpace + 8 },
+        { opacity },
+      ]}
+    >
+      <View style={[kit.toast, message.action && kit.toastWithAction]}>
+        <Text style={[kit.toastText, message.action && { textAlign: "auto", flexShrink: 1 }]}>{message.text}</Text>
+        {message.action && (
+          <TouchableOpacity
+            style={kit.toastAction}
+            activeOpacity={0.7}
+            onPress={() => {
+              hide();
+              message.action.onPress();
+            }}
+          >
+            <Text style={kit.toastActionText}>{message.action.label}</Text>
+          </TouchableOpacity>
+        )}
+      </View>
+    </Animated.View>
+  );
+}
+
+// A sheet's content calls this with the distance from the screen bottom to the top of its footer, so an
+// in-sheet toast sits above the footer buttons (and below the header). Cleared when the content unmounts.
+export function useToastBottom(bottom) {
+  const host = useContext(ToastHostContext);
+  const setBottom = host?.setModalBottom;
+  useEffect(() => {
+    if (!setBottom) return undefined;
+    setBottom(bottom);
+    return () => setBottom(null);
+  }, [setBottom, bottom]);
+}
+
+// A Modal calls this while it is visible so toasts show above it.
+export function useToastInModal(open) {
+  const host = useContext(ToastHostContext);
+  const hostRef = useRef(host);
+  hostRef.current = host;
+  useEffect(() => {
+    if (!open || !hostRef.current) return undefined;
+    const { hostModal } = hostRef.current;
+    hostModal(1);
+    return () => hostModal(-1);
+  }, [open]);
+}
+
 // toast(text) shows a short note. toast(text, { label, onPress }) adds one button
 // (for example "ביטול" to undo) and stays up longer so there is time to tap it.
 export function ToastProvider({ children }) {
   const [message, setMessage] = useState(null);
+  const [hosted, setHosted] = useState(0);
+  const [modalBottom, setModalBottom] = useState(null);
   const opacity = useRef(new Animated.Value(0)).current;
   const timer = useRef(null);
 
@@ -196,36 +264,20 @@ export function ToastProvider({ children }) {
     },
     [opacity, hide]
   );
+  const hostModal = useCallback((d) => setHosted((n) => Math.max(0, n + d)), []);
 
   useEffect(() => () => clearTimeout(timer.current), []);
 
+  const host = useMemo(
+    () => ({ message, opacity, hide, hosted, hostModal, modalBottom, setModalBottom }),
+    [message, opacity, hide, hosted, hostModal, modalBottom]
+  );
   return (
     <ToastContext.Provider value={show}>
-      {children}
-      {message !== null && (
-        <Animated.View
-          pointerEvents={message.action ? "box-none" : "none"}
-          style={[kit.toastWrap, { opacity }]}
-        >
-          <View style={[kit.toast, message.action && kit.toastWithAction]}>
-            <Text style={[kit.toastText, message.action && { textAlign: "auto", flexShrink: 1 }]}>
-              {message.text}
-            </Text>
-            {message.action && (
-              <TouchableOpacity
-                style={kit.toastAction}
-                activeOpacity={0.7}
-                onPress={() => {
-                  hide();
-                  message.action.onPress();
-                }}
-              >
-                <Text style={kit.toastActionText}>{message.action.label}</Text>
-              </TouchableOpacity>
-            )}
-          </View>
-        </Animated.View>
-      )}
+      <ToastHostContext.Provider value={host}>
+        {children}
+        <ToastOutlet />
+      </ToastHostContext.Provider>
     </ToastContext.Provider>
   );
 }
@@ -406,7 +458,7 @@ export const kit = StyleSheet.create({
   },
   toastWrap: {
     position: "absolute",
-    bottom: 100,
+    bottom: 124, // above the floating tab bar
     left: 0,
     right: 0,
     alignItems: "center",

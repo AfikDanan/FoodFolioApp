@@ -176,6 +176,24 @@ function AddRecipeScreen({ navigation, route }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [route?.params?.at, categoriesLoaded]);
 
+  // Opened from the + menu: jump straight to the chosen way of adding (link | screenshot | manual | pdf).
+  const handledStart = useRef(null);
+  useEffect(() => {
+    const start = route?.params?.start;
+    const stamp = route?.params?.at;
+    if (!start || route?.params?.shared || handledStart.current === stamp) return;
+    if ((start === "screenshot" || start === "pdf") && !categoriesLoaded) return; // import needs the category names
+    handledStart.current = stamp;
+    if (start === "manual") resetToForm("manual");
+    else if (start === "screenshot" || start === "pdf") {
+      setTab(start === "pdf" ? "link" : "photo");
+      // wait for the screen transition so the system picker is not dismissed by it (InteractionManager is gone from RN core)
+      const timer = setTimeout(() => (start === "pdf" ? importPdfFile() : importScreenshots()), PICKER_DELAY);
+      return () => clearTimeout(timer);
+    } else resetToForm("link");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [route?.params?.start, route?.params?.at, categoriesLoaded]);
+
   const canSubmit =
     (tab === "link" && (url.trim().length > 0 || pasted.trim().length >= 20)) ||
     (tab === "photo" && photos.length > 0) ||
@@ -351,6 +369,36 @@ function AddRecipeScreen({ navigation, route }) {
     runImport(() => importFromImages(picked, categories.map((c) => c.name)), link, {
       fromImages: true,
     });
+  };
+
+  // "מקובץ PDF": pick a PDF file and read it with the same import as a PDF shared into the app.
+  const importPdfFile = async () => {
+    setTab("link");
+    // importFromPdf reads a file uri with expo-file-system (no base64/data input), which a browser file cannot give it.
+    if (Platform.OS === "web") {
+      toast("ייבוא מקובץ PDF זמין באפליקציה בטלפון. אפשר להדביק כאן קישור");
+      return;
+    }
+    let DocumentPicker;
+    try {
+      // required here, not at the top: a dev client built without the native module must still open this screen
+      DocumentPicker = require("expo-document-picker");
+    } catch (e) {
+      console.warn("expo-document-picker is unavailable:", e?.message);
+      toast("ייבוא PDF דורש עדכון של האפליקציה");
+      return;
+    }
+    let picked;
+    try {
+      picked = await DocumentPicker.getDocumentAsync({ type: "application/pdf", copyToCacheDirectory: true });
+    } catch (e) {
+      console.warn("Error picking PDF:", e);
+      toast("לא הצלחנו לפתוח את הקובץ, נסו שוב");
+      return;
+    }
+    const uri = picked?.canceled ? null : picked?.assets?.[0]?.uri;
+    if (!uri) return; // cancelled: stay on this screen
+    runImport(() => importFromPdf(uri, categories.map((c) => c.name)));
   };
 
   const resetToForm = (nextTab) => {
@@ -728,6 +776,8 @@ function Cta({ label, onPress, disabled, bottom }) {
     </View>
   );
 }
+
+const PICKER_DELAY = 350; // ms: about one screen transition
 
 export default AddRecipeScreen;
 

@@ -1,6 +1,7 @@
-import React from "react";
-import { View, Text, TouchableOpacity, StyleSheet } from "react-native";
+import React, { useEffect, useRef, useState } from "react";
+import { Animated, Modal, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import { BlurView } from "expo-blur";
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import HomeScreen from "../screens/HomeScreen";
@@ -8,74 +9,182 @@ import AllRecipesScreen from "../screens/AllRecipesScreen";
 import MealPlanningScreen from "../screens/MealPlanningScreen";
 import ShoppingListScreen from "../screens/ShoppingListScreen";
 import { useUncheckedCount } from "../util/shopping";
-import { C, F } from "../constants/theme";
+import { F, G, R, SPRING } from "../constants/theme";
+import { Glass, PressableScale, useReducedMotion, ltrProps, ltrStyle } from "./UI/glass";
 
 const Tab = createBottomTabNavigator();
 
+// Re-exported for compatibility; it lives in the theme so screens need not import this file (which imports them).
+export { TAB_BAR_SPACE } from "../constants/theme";
+
+const BAR_H = 64;
+const SIDE = 16;
+const MENU_W = 270;
+const MENU_H = 4 * 54 + 16; // four rows + padding, used for the corner-anchored scale
+
 const TABS = {
-  "Home Screen": { label: "בית", icon: "home" },
+  "Home Screen": { label: "היום", icon: "home" },
   "All Recipes": { label: "מתכונים", icon: "book" },
   "Meal Plan": { label: "תכנון", icon: "calendar" },
   "Shopping List": { label: "קניות", icon: "cart" },
 };
+// Visual order, right to left (Hebrew): היום first. The row is forced LTR (on native and web) so we list it reversed.
+const ORDER = ["Home Screen", "All Recipes", "Meal Plan", "Shopping List"];
 
-function TabBar({ state, navigation }) {
-  const insets = useSafeAreaInsets();
-  const badge = useUncheckedCount();
+// Entries of the + menu; each opens AddRecipe with the matching `start` mode.
+export const ADD_ITEMS = [
+  { start: "link", title: "מקישור", sub: "אתר, אינסטגרם, טיקטוק", icon: "link-outline", tone: G.menuIcons.link },
+  { start: "screenshot", title: "מצילום מסך", sub: "או תמונה של מתכון", icon: "camera-outline", tone: G.menuIcons.camera },
+  { start: "manual", title: "כתיבה ידנית", icon: "pencil-outline", tone: G.menuIcons.pencil },
+  { start: "pdf", title: "מקובץ PDF", icon: "document-outline", tone: G.menuIcons.file },
+];
+
+// The green glass + circle; shows ✕ while the menu is open.
+function PlusButton({ open, onPress }) {
+  return (
+    <PressableScale onPress={onPress} accessibilityLabel={open ? "סגירה" : "הוספת מתכון"} testID="add-button">
+      <Glass
+        variant={open ? "light" : "tint"}
+        radius={BAR_H / 2}
+        style={{ width: BAR_H, height: BAR_H, alignItems: "center", justifyContent: "center" }}
+      >
+        <Ionicons name={open ? "close" : "add"} size={32} color={open ? G.label : "#fff"} />
+      </Glass>
+    </PressableScale>
+  );
+}
+
+// Anchored glass menu that grows from the + button's corner (scale + fade, spring); scrim dims and blurs the page.
+export function AddMenu({ visible, onClose, navigation, bottom }) {
+  const reduced = useReducedMotion();
+  const p = useRef(new Animated.Value(0)).current;
+  const [mounted, setMounted] = useState(visible);
+  const native = Platform.OS !== "web";
+  const visibleRef = useRef(visible);
+  visibleRef.current = visible;
+  const pending = useRef(null); // the chosen way of adding, navigated to after the fade-out
+
+  useEffect(() => {
+    if (visible) {
+      pending.current = null;
+      setMounted(true);
+      if (reduced) Animated.timing(p, { toValue: 1, duration: SPRING.fade, useNativeDriver: native }).start();
+      else Animated.spring(p, { toValue: 1, ...SPRING.menu, useNativeDriver: native }).start();
+    } else if (mounted) {
+      const done = ({ finished }) => {
+        // an interrupted fade still unmounts unless the menu was reopened meanwhile
+        if (!finished && visibleRef.current) return;
+        setMounted(false);
+        // navigate only once the menu (and its Modal) is gone, so a system picker opened by the next screen is not dismissed with it
+        const start = pending.current;
+        pending.current = null;
+        if (start) navigation.navigate("AddRecipe", { start, at: Date.now() });
+      };
+      if (reduced) {
+        p.setValue(0);
+        done({ finished: true });
+      } else Animated.timing(p, { toValue: 0, duration: SPRING.fade, useNativeDriver: native }).start(done);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible, reduced]);
+
+  const go = (start) => {
+    pending.current = start;
+    onClose();
+  };
+
+  if (!mounted) return null;
+  // scale around the bottom-left corner (where the + sits): translate to cancel the centre-based scale
+  const s = p.interpolate({ inputRange: [0, 1], outputRange: [0.4, 1] });
+  const tx = p.interpolate({ inputRange: [0, 1], outputRange: [-(MENU_W / 2) * 0.6, 0] });
+  const ty = p.interpolate({ inputRange: [0, 1], outputRange: [(MENU_H / 2) * 0.6, 0] });
+  const menuStyle = reduced ? { opacity: p } : { opacity: p, transform: [{ translateX: tx }, { translateY: ty }, { scale: s }] };
 
   return (
-    <View
-      style={[styles.bar, { paddingBottom: Math.max(insets.bottom, 10) }]}
-    >
-      {state.routes.map((route, index) => {
-        if (route.name === "Add") {
-          return (
-            <View key={route.key} style={styles.slot}>
-              <TouchableOpacity
-                activeOpacity={0.85}
-                style={styles.addBtn}
-                onPress={() => navigation.navigate("AddRecipe")}
-              >
-                <Ionicons name="add" size={28} color={C.white} />
-              </TouchableOpacity>
-            </View>
-          );
-        }
-        const focused = state.index === index;
-        const meta = TABS[route.name];
-        const color = focused ? C.ink : C.faint;
-        return (
-          <TouchableOpacity
-            key={route.key}
-            style={styles.slot}
-            activeOpacity={0.7}
-            onPress={() => {
-              const event = navigation.emit({
-                type: "tabPress",
-                target: route.key,
-                canPreventDefault: true,
-              });
-              if (!focused && !event.defaultPrevented) {
-                navigation.navigate(route.name);
-              }
-            }}
-          >
-            <View>
-              <Ionicons
-                name={focused ? meta.icon : `${meta.icon}-outline`}
-                size={24}
-                color={color}
-              />
-              {route.name === "Shopping List" && badge > 0 && (
-                <View style={styles.badge}>
-                  <Text style={styles.badgeText}>{badge}</Text>
+    <Modal transparent visible animationType="none" onRequestClose={onClose} statusBarTranslucent>
+      <Animated.View style={[StyleSheet.absoluteFill, { opacity: p }]}>
+        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="סגירה">
+          <BlurView intensity={20} tint="default" style={StyleSheet.absoluteFill} />
+          <View style={[StyleSheet.absoluteFill, { backgroundColor: G.scrim }]} />
+        </Pressable>
+      </Animated.View>
+      <Animated.View style={[styles.menu, { bottom: bottom + BAR_H + 10 }, menuStyle]} testID="add-menu">
+        <Glass variant="light" radius={R.menu} style={{ width: MENU_W, padding: 8 }}>
+          {ADD_ITEMS.map((it, i) => (
+            <PressableScale key={it.start} onPress={() => go(it.start)} accessibilityLabel={it.title} testID={`add-${it.start}`}>
+              <View dir="rtl" style={[styles.item, i > 0 && styles.itemSep]}>
+                <View style={[styles.itemIcon, { backgroundColor: it.tone.bg }]}>
+                  <Ionicons name={it.icon} size={19} color={it.tone.fg} />
                 </View>
-              )}
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.itemTitle}>{it.title}</Text>
+                  {it.sub ? <Text style={styles.itemSub}>{it.sub}</Text> : null}
+                </View>
+              </View>
+            </PressableScale>
+          ))}
+        </Glass>
+      </Animated.View>
+      <View {...ltrProps} style={[styles.wrap, ltrStyle, { bottom }]} pointerEvents="box-none">
+        <PlusButton open onPress={onClose} />
+      </View>
+    </Modal>
+  );
+}
+
+// One tab in the capsule; the selected one gets a soft inner capsule and the accent colour.
+function TabItem({ name, focused, badge, onPress }) {
+  const meta = TABS[name];
+  const color = focused ? G.accent : "rgba(18,19,16,0.62)";
+  return (
+    <PressableScale onPress={onPress} accessibilityRole="tab" accessibilityState={{ selected: focused }} accessibilityLabel={meta.label}>
+      <View style={[styles.tab, focused && styles.tabOn]}>
+        <View>
+          <Ionicons name={focused ? meta.icon : `${meta.icon}-outline`} size={25} color={color} />
+          {badge > 0 && (
+            <View style={styles.badge}>
+              <Text style={styles.badgeText}>{badge}</Text>
             </View>
-            <Text style={[styles.label, { color }]}>{meta.label}</Text>
-          </TouchableOpacity>
-        );
-      })}
+          )}
+        </View>
+        <Text style={[styles.label, { color }]}>{meta.label}</Text>
+      </View>
+    </PressableScale>
+  );
+}
+
+// Zero-height in-flow root: the capsule and + float over the scenes, so content runs under them.
+function TabBar({ state, navigation }) {
+  const insets = useSafeAreaInsets();
+  const unchecked = useUncheckedCount();
+  const [menu, setMenu] = useState(false);
+  const bottom = insets.bottom + 10;
+  const focusedName = state.routes[state.index]?.name;
+
+  const press = (name) => {
+    const route = state.routes.find((r) => r.name === name);
+    if (!route) return;
+    const event = navigation.emit({ type: "tabPress", target: route.key, canPreventDefault: true });
+    if (focusedName !== name && !event.defaultPrevented) navigation.navigate(name);
+  };
+
+  return (
+    <View style={styles.root} pointerEvents="box-none">
+      <View {...ltrProps} style={[styles.wrap, ltrStyle, { bottom }]} pointerEvents="box-none">
+        <PlusButton open={menu} onPress={() => setMenu(true)} />
+        <Glass variant="light" radius={R.tabBar} style={[styles.bar, ltrStyle]} {...ltrProps}>
+          {[...ORDER].reverse().map((name) => (
+            <TabItem
+              key={name}
+              name={name}
+              focused={focusedName === name}
+              badge={name === "Shopping List" ? unchecked : 0}
+              onPress={() => press(name)}
+            />
+          ))}
+        </Glass>
+      </View>
+      <AddMenu visible={menu} onClose={() => setMenu(false)} navigation={navigation} bottom={bottom} />
     </View>
   );
 }
@@ -90,7 +199,7 @@ function MyTabs() {
       backBehavior="initialRoute"
       initialRouteName="Home Screen"
       tabBar={(props) => <TabBar {...props} />}
-      screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: C.paper } }}
+      screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: G.bg } }}
     >
       <Tab.Screen name="Home Screen" component={HomeScreen} />
       <Tab.Screen name="All Recipes" component={AllRecipesScreen} />
@@ -104,46 +213,30 @@ function MyTabs() {
 export default MyTabs;
 
 const styles = StyleSheet.create({
-  bar: {
-    flexDirection: "row",
-    backgroundColor: "rgba(250,248,243,0.97)",
-    borderTopWidth: 1,
-    borderTopColor: C.line,
-    paddingTop: 8,
-    paddingHorizontal: 10,
-  },
-  slot: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 3,
-    minHeight: 52,
-  },
-  label: { fontFamily: F.semi, fontSize: 11 },
-  addBtn: {
-    width: 52,
-    height: 52,
-    borderRadius: 18,
-    backgroundColor: C.accent,
-    alignItems: "center",
-    justifyContent: "center",
-    shadowColor: C.accent,
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.45,
-    shadowRadius: 9,
-    elevation: 6,
-  },
+  root: { height: 0, overflow: "visible", zIndex: 10 },
+  // LTR row on purpose: + on the left, capsule on the right, whatever the app's RTL setting
+  wrap: { position: "absolute", left: SIDE, right: SIDE, flexDirection: "row", alignItems: "center", gap: 10 },
+  bar: { flex: 1, height: BAR_H, flexDirection: "row", alignItems: "center", justifyContent: "space-around", paddingHorizontal: 6 },
+  tab: { width: 68, height: 54, borderRadius: 27, alignItems: "center", justifyContent: "center", gap: 1 },
+  tabOn: { backgroundColor: "rgba(18,19,16,0.07)" },
+  label: { fontFamily: F.semi, fontSize: 10.5 },
   badge: {
     position: "absolute",
-    top: -4,
-    start: 14,
-    minWidth: 18,
-    height: 18,
+    top: -5,
+    right: -9,
+    minWidth: 17,
+    height: 17,
     borderRadius: 9,
     paddingHorizontal: 4,
-    backgroundColor: C.danger,
+    backgroundColor: "#D8452B",
     alignItems: "center",
     justifyContent: "center",
   },
-  badgeText: { color: C.white, fontFamily: F.bold, fontSize: 11 },
+  badgeText: { color: "#fff", fontFamily: F.bold, fontSize: 11 },
+  menu: { position: "absolute", left: SIDE },
+  item: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 54, paddingHorizontal: 8 },
+  itemSep: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: G.sep },
+  itemIcon: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center" },
+  itemTitle: { fontFamily: F.semi, fontSize: 17, color: G.label, textAlign: "right" },
+  itemSub: { fontFamily: F.body, fontSize: 13, color: G.label2, textAlign: "right" },
 });
