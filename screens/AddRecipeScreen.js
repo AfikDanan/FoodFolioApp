@@ -176,6 +176,20 @@ function AddRecipeScreen({ navigation, route }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [route?.params?.at, categoriesLoaded]);
 
+  // Opened from the + menu: jump straight to the chosen way of adding (link | screenshot | manual | pdf).
+  const handledStart = useRef(null);
+  useEffect(() => {
+    const start = route?.params?.start;
+    const stamp = route?.params?.at;
+    if (!start || route?.params?.shared || handledStart.current === stamp) return;
+    if (start === "screenshot" && !categoriesLoaded) return; // import needs the category names
+    handledStart.current = stamp;
+    if (start === "manual") resetToForm("manual");
+    else if (start === "screenshot") importScreenshots();
+    else resetToForm("link"); // "link", and "pdf" (no document picker in this build: link form takes the share)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [route?.params?.start, route?.params?.at, categoriesLoaded]);
+
   const canSubmit =
     (tab === "link" && (url.trim().length > 0 || pasted.trim().length >= 20)) ||
     (tab === "photo" && photos.length > 0) ||
