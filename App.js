@@ -27,6 +27,7 @@ import EditRecipeScreen from "./screens/EditRecipeScreen";
 import RecipeDetailScreen from "./screens/RecipeDetailScreen";
 import CookingModeScreen from "./screens/CookingModeScreen";
 import CookTogetherScreen from "./screens/CookTogetherScreen";
+import QuickCookScreen from "./screens/QuickCookScreen";
 import AddRecipeScreen from "./screens/AddRecipeScreen";
 import AddCategoryScreen from "./screens/AddCategory/AddCategoryScreen";
 import SettingsScreen from "./screens/SettingsScreen";
@@ -175,6 +176,7 @@ export default function App() {
                 cardStyle: { backgroundColor: C.cookBg },
               }}
             />
+            <Stack.Screen name="QuickCook" component={QuickCookScreen} options={{ headerShown: false }} />
             <Stack.Screen
               name="CookTogether"
               component={CookTogetherScreen}

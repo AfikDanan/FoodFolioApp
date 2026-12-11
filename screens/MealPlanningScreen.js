@@ -166,11 +166,17 @@ function MealPlanningScreen({ navigation, route }) {
               {shortDate(days[0])}–{shortDate(days[6])} · {planned} מתוך {slotsInWeek} ארוחות
             </Text>
           </View>
-          {mode === "daily" && (
-            <TouchableOpacity style={styles.aiBtn} onPress={() => setFillOpen(true)}>
-              <Text style={styles.aiBtnText}>✦ מילוי אוטומטי</Text>
+          <View style={styles.headBtns}>
+            <TouchableOpacity style={styles.quickBtn} onPress={() => navigation.navigate("QuickCook")}>
+              <Ionicons name="flame-outline" size={15} color={C.ink} />
+              <Text style={styles.quickBtnText}>מבשלים עכשיו</Text>
             </TouchableOpacity>
-          )}
+            {mode === "daily" && (
+              <TouchableOpacity style={styles.aiBtn} onPress={() => setFillOpen(true)}>
+                <Text style={styles.aiBtnText}>✦ מילוי אוטומטי</Text>
+              </TouchableOpacity>
+            )}
+          </View>
         </View>
         {canBatch && (
           <Segmented
@@ -355,6 +361,17 @@ const styles = StyleSheet.create({
   titleRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-end" },
   title: { fontFamily: F.display900, fontSize: 30, color: C.ink },
   subtitle: { fontFamily: F.medium, fontSize: 14, color: C.muted },
+  headBtns: { flexDirection: "row", alignItems: "center", gap: 8 },
+  quickBtn: {
+    height: 38,
+    paddingHorizontal: 12,
+    borderRadius: 19,
+    backgroundColor: C.chip,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+  },
+  quickBtnText: { fontFamily: F.semi, fontSize: 13, color: C.ink },
   aiBtn: {
     height: 38,
     paddingHorizontal: 14,

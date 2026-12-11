@@ -276,6 +276,21 @@ function HomeScreen({ navigation }) {
           </TouchableOpacity>
         )}
 
+        {/* Cook right now, no day and no plan. */}
+        <TouchableOpacity
+          activeOpacity={0.85}
+          style={styles.quickCook}
+          accessibilityRole="button"
+          onPress={() => navigation.navigate("QuickCook")}
+        >
+          <Ionicons name="flame" size={20} color={C.accent} />
+          <View style={{ flex: 1 }}>
+            <Text style={styles.quickTitle}>מבשלים עכשיו</Text>
+            <Text style={styles.quickSub}>בוחרים מתכונים ומתחילים, בלי תכנון</Text>
+          </View>
+          <Ionicons name="chevron-back" size={18} color={C.muted} />
+        </TouchableOpacity>
+
         <View style={styles.section}>
           <View style={styles.sectionRow}>
             <Text style={styles.sectionTitle}>
@@ -490,6 +505,19 @@ const styles = StyleSheet.create({
   pips: { flexDirection: "row", gap: 2, height: 10, alignItems: "center" },
   pip: { width: 5, height: 5, borderRadius: 3 },
   soon: { flexDirection: "row", alignItems: "center", gap: 12, backgroundColor: C.accentSoft, borderRadius: 18, padding: 16 },
+  quickCook: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    backgroundColor: C.card,
+    borderWidth: 1,
+    borderColor: C.line,
+    borderRadius: 18,
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+  },
+  quickTitle: { fontFamily: F.semi, fontSize: 15, color: C.ink },
+  quickSub: { fontFamily: F.body, fontSize: 12, color: C.muted2 },
   soonKicker: { fontFamily: F.semi, fontSize: 13, color: C.accent },
   soonTitle: { fontFamily: F.bold, fontSize: 17, color: C.ink },
   soonSub: { fontFamily: F.body, fontSize: 13, lineHeight: 18, color: C.muted2 },
