@@ -35,9 +35,13 @@ export const F = {
   medium: "Heebo_500Medium",
   semi: "Heebo_600SemiBold",
   bold: "Heebo_700Bold",
+  light: "Heebo_300Light",
 };
 
 export const SCREEN_PAD = 20;
+
+// Bottom space screens reserve so content scrolls under the floating tab bar (bar 64 + gap 10 + home indicator).
+export const TAB_BAR_SPACE = 110;
 
 // ---- Liquid Glass design tokens (AFI-10) ----
 // Colours: surfaces, labels, separators and glass fills.
@@ -55,11 +59,14 @@ export const G = {
   scrim: "rgba(20,20,18,0.28)",
   // glass fills (two-stop gradient, top-left to bottom-right) and borders per variant
   light: { fill: ["rgba(255,255,255,0.78)", "rgba(250,250,247,0.55)"], border: "rgba(255,255,255,0.9)", blur: 50, tint: "light" },
+  // sheets are nearly opaque so what is behind them does not show through as a blur
+  sheet: { fill: ["rgba(255,255,255,0.95)", "rgba(250,250,247,0.94)"], border: "rgba(255,255,255,0.9)", blur: 50, tint: "light" },
   clear: { fill: ["rgba(255,255,255,0.42)", "rgba(255,255,255,0.14)"], border: "rgba(255,255,255,0.5)", blur: 30, tint: "light" },
   darkGlass: { fill: ["rgba(255,255,255,0.16)", "rgba(255,255,255,0.05)"], border: "rgba(255,255,255,0.18)", blur: 40, tint: "dark" },
   tint: { fill: ["rgba(64,170,110,0.92)", "rgba(36,128,78,0.86)"], border: "rgba(255,255,255,0.35)", blur: 20, tint: "light" },
   // what Glass falls back to when Reduce Transparency is on
-  solid: { light: "#FBFAF7", clear: "#F1F0EB", dark: "#24231F", tint: "#2E8B57" },
+  // clear and darkGlass sit under white text, so their solid fallbacks are dark
+  solid: { light: "#FBFAF7", sheet: "#FBFAF7", clear: "rgba(30,30,28,0.85)", dark: "#24231F", darkGlass: "#24231F", tint: "#2E8B57" },
   menuIcons: {
     link: { bg: "rgba(46,139,87,0.12)", fg: "#2E8B57" },
     camera: { bg: "rgba(10,132,255,0.12)", fg: "#0A6FD6" },

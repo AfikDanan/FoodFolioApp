@@ -3,6 +3,7 @@ import React, {
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -173,10 +174,58 @@ export function Sheet({ visible, onClose, children, radius = 28 }) {
 const ToastContext = createContext(() => {});
 export const useToast = () => useContext(ToastContext);
 
+// The toast's state, shared so a second outlet can draw it inside a Modal (a Modal covers the page's own outlet).
+const ToastHostContext = createContext(null);
+
+// Draws the current toast. The provider draws one over the page; a GlassSheet draws one inside its Modal and,
+// while it is open, the page's own outlet steps aside so there is a single toast on screen.
+export function ToastOutlet({ inModal = false }) {
+  const host = useContext(ToastHostContext);
+  if (!host || host.message === null) return null;
+  if (!inModal && host.hosted > 0) return null;
+  const { message, opacity, hide } = host;
+  return (
+    <Animated.View
+      pointerEvents={message.action ? "box-none" : "none"}
+      style={[kit.toastWrap, inModal && { bottom: 24 }, { opacity }]}
+    >
+      <View style={[kit.toast, message.action && kit.toastWithAction]}>
+        <Text style={[kit.toastText, message.action && { textAlign: "auto", flexShrink: 1 }]}>{message.text}</Text>
+        {message.action && (
+          <TouchableOpacity
+            style={kit.toastAction}
+            activeOpacity={0.7}
+            onPress={() => {
+              hide();
+              message.action.onPress();
+            }}
+          >
+            <Text style={kit.toastActionText}>{message.action.label}</Text>
+          </TouchableOpacity>
+        )}
+      </View>
+    </Animated.View>
+  );
+}
+
+// A Modal calls this while it is open so toasts show above it.
+export function useToastInModal(open) {
+  const host = useContext(ToastHostContext);
+  const hostRef = useRef(host);
+  hostRef.current = host;
+  useEffect(() => {
+    if (!open || !hostRef.current) return undefined;
+    const { hostModal } = hostRef.current;
+    hostModal(1);
+    return () => hostModal(-1);
+  }, [open]);
+}
+
 // toast(text) shows a short note. toast(text, { label, onPress }) adds one button
 // (for example "ביטול" to undo) and stays up longer so there is time to tap it.
 export function ToastProvider({ children }) {
   const [message, setMessage] = useState(null);
+  const [hosted, setHosted] = useState(0);
   const opacity = useRef(new Animated.Value(0)).current;
   const timer = useRef(null);
 
@@ -196,36 +245,20 @@ export function ToastProvider({ children }) {
     },
     [opacity, hide]
   );
+  const hostModal = useCallback((d) => setHosted((n) => Math.max(0, n + d)), []);
 
   useEffect(() => () => clearTimeout(timer.current), []);
 
+  const host = useMemo(
+    () => ({ message, opacity, hide, hosted, hostModal }),
+    [message, opacity, hide, hosted, hostModal]
+  );
   return (
     <ToastContext.Provider value={show}>
-      {children}
-      {message !== null && (
-        <Animated.View
-          pointerEvents={message.action ? "box-none" : "none"}
-          style={[kit.toastWrap, { opacity }]}
-        >
-          <View style={[kit.toast, message.action && kit.toastWithAction]}>
-            <Text style={[kit.toastText, message.action && { textAlign: "auto", flexShrink: 1 }]}>
-              {message.text}
-            </Text>
-            {message.action && (
-              <TouchableOpacity
-                style={kit.toastAction}
-                activeOpacity={0.7}
-                onPress={() => {
-                  hide();
-                  message.action.onPress();
-                }}
-              >
-                <Text style={kit.toastActionText}>{message.action.label}</Text>
-              </TouchableOpacity>
-            )}
-          </View>
-        </Animated.View>
-      )}
+      <ToastHostContext.Provider value={host}>
+        {children}
+        <ToastOutlet />
+      </ToastHostContext.Provider>
     </ToastContext.Provider>
   );
 }
@@ -406,7 +439,7 @@ export const kit = StyleSheet.create({
   },
   toastWrap: {
     position: "absolute",
-    bottom: 100,
+    bottom: 124, // above the floating tab bar
     left: 0,
     right: 0,
     alignItems: "center",

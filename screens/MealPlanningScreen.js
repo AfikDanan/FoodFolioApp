@@ -6,7 +6,6 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { fetchAllRecipesWithCategories } from "../util/database";
 import { RecipeImage, useToast } from "../components/UI/kit";
 import { GlassButton, GlassSheet, PressableScale } from "../components/UI/glass";
-import { TAB_BAR_SPACE } from "../components/MyTabs";
 import RecipePickerSheet from "../components/RecipePickerSheet";
 import AutoFillSheet, { DEFAULT_FILL_OPTIONS } from "../components/AutoFillSheet";
 import BatchCooking from "../components/BatchCooking";
@@ -18,7 +17,7 @@ import { syncDayReminder } from "../util/reminders";
 import { clockOf } from "../util/kitchen";
 import { loadPlan, savePlan, loadCookSession, saveCookSession } from "../util/planStore";
 import { dateKey, dayName, normalizeRecipe, nextDays, shortDate } from "../util/recipeUtils";
-import { C, F, G, R, T, SCREEN_PAD } from "../constants/theme";
+import { C, F, G, R, T, SCREEN_PAD, TAB_BAR_SPACE } from "../constants/theme";
 
 const dayLabel = (date, index) => (index === 1 ? "מחר" : dayName(date));
 

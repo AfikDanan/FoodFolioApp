@@ -29,7 +29,6 @@ jest.mock("@react-navigation/native", () => {
 });
 jest.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) }));
 jest.mock("../../components/RecipePickerSheet", () => () => null);
-jest.mock("../../components/MyTabs", () => ({ TAB_BAR_SPACE: 110 }));
 
 it("shows the plan-tonight empty state and navigates", async () => {
   const navigation = { navigate: jest.fn() };

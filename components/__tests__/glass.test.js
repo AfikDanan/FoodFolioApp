@@ -8,7 +8,7 @@ jest.mock("react-native-safe-area-context", () => ({
 import React from "react";
 import { AccessibilityInfo, Animated, Text } from "react-native";
 import { render, fireEvent, screen, act } from "@testing-library/react-native";
-import { Glass, PressableScale } from "../UI/glass";
+import { Glass, GlassSheet, PressableScale, splitLayoutStyle } from "../UI/glass";
 import { AddMenu } from "../MyTabs";
 
 const a11y = (flags) => {
@@ -71,4 +71,62 @@ it.each([
   fireEvent.press(screen.getByText(title));
   expect(navigation.navigate).toHaveBeenCalledWith("AddRecipe", { start, at: expect.any(Number) });
   expect(onClose).toHaveBeenCalled();
+});
+
+it("PressableScale puts layout props on the Pressable and looks on the scaled inner view", async () => {
+  a11y({});
+  const { outer, inner } = splitLayoutStyle([
+    { flex: 1, margin: 4, marginStart: 2, alignSelf: "stretch", width: 40, position: "absolute", top: 1 },
+    { backgroundColor: "red", borderRadius: 8, opacity: 0.5, padding: 3 },
+  ]);
+  expect(outer).toEqual({ flex: 1, margin: 4, marginStart: 2, alignSelf: "stretch", width: 40, position: "absolute", top: 1 });
+  expect(inner).toEqual({ backgroundColor: "red", borderRadius: 8, opacity: 0.5, padding: 3 });
+
+  render(
+    <PressableScale accessibilityLabel="x" style={{ flex: 1, backgroundColor: "red" }}>
+      <Text>go</Text>
+    </PressableScale>
+  );
+  await act(async () => {});
+  const flat = (st) => Object.assign({}, ...[st].flat(5).filter(Boolean));
+  expect(flat(screen.getByLabelText("x").props.style)).toEqual({ flex: 1 });
+  const innerStyle = flat(screen.getByTestId("pressable-scale-inner").props.style);
+  expect(innerStyle).toMatchObject({ backgroundColor: "red", flexGrow: 1 });
+  expect(innerStyle.flex).toBeUndefined();
+});
+
+it("GlassSheet unmounts after closing only when the fade finished", async () => {
+  a11y({});
+  const callbacks = [];
+  const stub = () => ({ start: (cb) => cb && callbacks.push(cb), stop: jest.fn() });
+  jest.spyOn(Animated, "timing").mockImplementation(stub);
+  jest.spyOn(Animated, "spring").mockImplementation(stub);
+  const sheet = (visible) => (
+    <GlassSheet visible={visible} onClose={jest.fn()}>
+      <Text>inside</Text>
+    </GlassSheet>
+  );
+  const { rerender } = render(sheet(true));
+  await act(async () => {});
+  expect(screen.getByText("inside")).toBeTruthy();
+  callbacks.length = 0;
+  rerender(sheet(false));
+  await act(async () => {});
+  expect(callbacks.length).toBeGreaterThan(0);
+  act(() => callbacks.forEach((cb) => cb({ finished: false })));
+  expect(screen.queryByText("inside")).toBeTruthy(); // interrupted: stays mounted
+  act(() => callbacks.forEach((cb) => cb({ finished: true })));
+  expect(screen.queryByText("inside")).toBeNull();
+});
+
+it("only the grabber strip of a GlassSheet takes drag gestures", async () => {
+  a11y({});
+  render(
+    <GlassSheet visible onClose={jest.fn()}>
+      <Text>inside</Text>
+    </GlassSheet>
+  );
+  await act(async () => {});
+  expect(screen.getByTestId("sheet-grab").props.onResponderMove).toBeDefined();
+  expect(screen.getByText("inside").props.onResponderMove).toBeUndefined();
 });

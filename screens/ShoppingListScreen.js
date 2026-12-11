@@ -35,7 +35,7 @@ import {
   quantityStep,
   stepQuantity,
 } from "../util/recipeUtils";
-import { C, F, SCREEN_PAD } from "../constants/theme";
+import { C, F, SCREEN_PAD, TAB_BAR_SPACE } from "../constants/theme";
 
 function ShoppingListScreen({ navigation }) {
   const insets = useSafeAreaInsets();
@@ -132,7 +132,7 @@ function ShoppingListScreen({ navigation }) {
     <View style={styles.root}>
       <ScrollView
         style={{ flex: 1 }}
-        contentContainerStyle={[styles.content, { paddingTop: insets.top + 10 }]}
+        contentContainerStyle={[styles.content, { paddingTop: insets.top + 10, paddingBottom: TAB_BAR_SPACE + 16 }]}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >

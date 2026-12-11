@@ -8,7 +8,6 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { fetchAllRecipesWithCategories } from "../util/database";
 import { RecipeImage, useToast } from "../components/UI/kit";
 import { Glass, GlassButton, PressableScale } from "../components/UI/glass";
-import { TAB_BAR_SPACE } from "../components/MyTabs";
 import RecipePickerSheet from "../components/RecipePickerSheet";
 import { slotKey } from "../util/planner";
 import { useMeals } from "../util/mealSettings";
@@ -18,7 +17,7 @@ import { buildTracks, kitchenTotal } from "../util/cookSession";
 import { getPrefs } from "../util/prefs";
 import { startLine } from "../util/kitchen";
 import { dateKey, dayName, greeting, longDate, nextDays, normalizeRecipe, timeLabel } from "../util/recipeUtils";
-import { F, G, R, T } from "../constants/theme";
+import { F, G, R, T, TAB_BAR_SPACE } from "../constants/theme";
 
 const DAY_LETTERS = ["א׳", "ב׳", "ג׳", "ד׳", "ה׳", "ו׳", "ש׳"];
 const PAD = 16;

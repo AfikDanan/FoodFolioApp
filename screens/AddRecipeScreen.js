@@ -14,6 +14,7 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import * as Clipboard from "expo-clipboard";
 import * as ExpoImagePicker from "expo-image-picker";
+import * as DocumentPicker from "expo-document-picker";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   fetchAllCategories,
@@ -182,11 +183,12 @@ function AddRecipeScreen({ navigation, route }) {
     const start = route?.params?.start;
     const stamp = route?.params?.at;
     if (!start || route?.params?.shared || handledStart.current === stamp) return;
-    if (start === "screenshot" && !categoriesLoaded) return; // import needs the category names
+    if ((start === "screenshot" || start === "pdf") && !categoriesLoaded) return; // import needs the category names
     handledStart.current = stamp;
     if (start === "manual") resetToForm("manual");
     else if (start === "screenshot") importScreenshots();
-    else resetToForm("link"); // "link", and "pdf" (no document picker in this build: link form takes the share)
+    else if (start === "pdf") importPdfFile();
+    else resetToForm("link");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [route?.params?.start, route?.params?.at, categoriesLoaded]);
 
@@ -365,6 +367,22 @@ function AddRecipeScreen({ navigation, route }) {
     runImport(() => importFromImages(picked, categories.map((c) => c.name)), link, {
       fromImages: true,
     });
+  };
+
+  // "מקובץ PDF": pick a PDF file and read it with the same import as a PDF shared into the app.
+  const importPdfFile = async () => {
+    setTab("link");
+    let picked;
+    try {
+      picked = await DocumentPicker.getDocumentAsync({ type: "application/pdf", copyToCacheDirectory: true });
+    } catch (e) {
+      console.error("Error picking PDF:", e);
+      toast("לא הצלחנו לפתוח את הקובץ, נסו שוב");
+      return;
+    }
+    const uri = picked?.canceled ? null : picked?.assets?.[0]?.uri;
+    if (!uri) return; // cancelled: stay on this screen
+    runImport(() => importFromPdf(uri, categories.map((c) => c.name)));
   };
 
   const resetToForm = (nextTab) => {

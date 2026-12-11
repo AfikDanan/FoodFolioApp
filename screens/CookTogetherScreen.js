@@ -243,14 +243,15 @@ const HMS = (ms) => {
   const ss = String(s % 60).padStart(2, "0");
   return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${ss}` : `${m}:${ss}`;
 };
-function Countdown({ left, now }) {
-  const anchor = useRef(null);
-  const target = now + left * 60000;
-  if (anchor.current === null || Math.abs(target - anchor.current) > 61000) anchor.current = target;
-  const ms = Math.max(0, anchor.current - now);
+// `run` + `tracks` identify the plan state: the end moment is fixed when it changes, and the seconds then
+// count down from that fixed moment (so they never creep or jump when the estimate rounds to another minute).
+function Countdown({ left, now, run, tracks }) {
+  const anchor = useRef({ run: undefined, tracks: undefined, at: 0 });
+  if (anchor.current.run !== run || anchor.current.tracks !== tracks) anchor.current = { run, tracks, at: now + left * 60000 };
+  const ms = Math.max(0, anchor.current.at - now);
   return (
     <View style={styles.countWrap} accessibilityLabel={`נותרו כ־${Math.max(1, Math.round(left))} דקות`}>
-      <Text style={styles.countSub}>הכל מוכן ב־{clock(new Date(anchor.current))}</Text>
+      <Text style={styles.countSub}>הכל מוכן ב־{clock(new Date(anchor.current.at))}</Text>
       <Text style={styles.countNum}>{HMS(ms)}</Text>
     </View>
   );
@@ -920,7 +921,7 @@ function CookTogetherScreen({ navigation, route }) {
         <View style={{ width: 44 }} />
       </View>
 
-      {phase === "run" && !finished && <Countdown left={left} now={now} />}
+      {phase === "run" && !finished && <Countdown left={left} now={now} run={run} tracks={tracks} />}
 
       {phase === "plan" && (
         <KitchenPlan
@@ -995,8 +996,7 @@ const styles = StyleSheet.create({
   countWrap: { alignItems: "center", marginTop: 4 },
   countSub: { fontFamily: F.semi, fontSize: 14, color: "rgba(255,255,255,0.65)" },
   countNum: {
-    fontFamily: F.body,
-    fontWeight: "300",
+    fontFamily: F.light,
     fontSize: 72,
     lineHeight: 80,
     letterSpacing: -2.5,

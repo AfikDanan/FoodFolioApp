@@ -11,6 +11,7 @@ import {
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { useFonts } from "expo-font";
 import {
+  Heebo_300Light,
   Heebo_400Regular,
   Heebo_500Medium,
   Heebo_600SemiBold,
@@ -114,6 +115,7 @@ export default function App() {
   const [dbInitialized, setDbInitialized] = useState(false);
   const [navReady, setNavReady] = useState(false);
   const [fontsLoaded] = useFonts({
+    Heebo_300Light,
     Heebo_400Regular,
     Heebo_500Medium,
     Heebo_600SemiBold,

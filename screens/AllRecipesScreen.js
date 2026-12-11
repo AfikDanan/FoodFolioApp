@@ -21,7 +21,7 @@ import {
 import { Segmented, Chip, RecipeImage, Checkbox } from "../components/UI/kit";
 import { shareRecipes } from "../util/shareRecipes";
 import getImageSource from "../util/image";
-import { C, F, SCREEN_PAD } from "../constants/theme";
+import { C, F, SCREEN_PAD, TAB_BAR_SPACE } from "../constants/theme";
 import {
   categoryList,
   hasPhoto,
@@ -184,8 +184,8 @@ function AllRecipesScreen({ navigation, route }) {
         style={{ flex: 1 }}
         contentContainerStyle={[
           styles.content,
-          { paddingTop: insets.top + 10 },
-          picked && { paddingBottom: 110 },
+          { paddingTop: insets.top + 10, paddingBottom: TAB_BAR_SPACE + 16 },
+          picked && { paddingBottom: TAB_BAR_SPACE + 90 },
         ]}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
@@ -333,7 +333,7 @@ function AllRecipesScreen({ navigation, route }) {
       </ScrollView>
 
       {!!picked && mode === "all" && (
-        <View style={styles.pickBar}>
+        <View style={[styles.pickBar, { bottom: insets.bottom + 10 + 64 + 8 }]}>
           <TouchableOpacity onPress={pickAllVisible} style={styles.pickAll}>
             <Text style={styles.pickAllText}>{allVisiblePicked ? "ניקוי" : "בחירת הכל"}</Text>
           </TouchableOpacity>

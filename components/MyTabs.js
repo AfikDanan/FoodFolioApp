@@ -10,12 +10,12 @@ import MealPlanningScreen from "../screens/MealPlanningScreen";
 import ShoppingListScreen from "../screens/ShoppingListScreen";
 import { useUncheckedCount } from "../util/shopping";
 import { F, G, R, SPRING } from "../constants/theme";
-import { Glass, PressableScale, useReducedMotion } from "./UI/glass";
+import { Glass, PressableScale, useReducedMotion, ltrProps, ltrStyle } from "./UI/glass";
 
 const Tab = createBottomTabNavigator();
 
-// Bottom space screens should reserve so content scrolls under the floating bar (bar 64 + gap 10 + home indicator).
-export const TAB_BAR_SPACE = 110;
+// Re-exported for compatibility; it lives in the theme so screens need not import this file (which imports them).
+export { TAB_BAR_SPACE } from "../constants/theme";
 
 const BAR_H = 64;
 const SIDE = 16;
@@ -28,7 +28,7 @@ const TABS = {
   "Meal Plan": { label: "תכנון", icon: "calendar" },
   "Shopping List": { label: "קניות", icon: "cart" },
 };
-// Visual order, right to left (Hebrew): היום first. The row is laid out LTR so we list it reversed.
+// Visual order, right to left (Hebrew): היום first. The row is forced LTR (on native and web) so we list it reversed.
 const ORDER = ["Home Screen", "All Recipes", "Meal Plan", "Shopping List"];
 
 // Entries of the + menu; each opens AddRecipe with the matching `start` mode.
@@ -67,7 +67,7 @@ export function AddMenu({ visible, onClose, navigation, bottom }) {
       if (reduced) Animated.timing(p, { toValue: 1, duration: SPRING.fade, useNativeDriver: native }).start();
       else Animated.spring(p, { toValue: 1, ...SPRING.menu, useNativeDriver: native }).start();
     } else if (mounted) {
-      Animated.timing(p, { toValue: 0, duration: SPRING.fade, useNativeDriver: native }).start(() => setMounted(false));
+      Animated.timing(p, { toValue: 0, duration: SPRING.fade, useNativeDriver: native }).start(({ finished }) => finished && setMounted(false));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible, reduced]);
@@ -109,7 +109,7 @@ export function AddMenu({ visible, onClose, navigation, bottom }) {
           ))}
         </Glass>
       </Animated.View>
-      <View dir="ltr" style={[styles.wrap, { bottom }]} pointerEvents="box-none">
+      <View {...ltrProps} style={[styles.wrap, ltrStyle, { bottom }]} pointerEvents="box-none">
         <PlusButton open onPress={onClose} />
       </View>
     </Modal>
@@ -154,9 +154,9 @@ function TabBar({ state, navigation }) {
 
   return (
     <View style={styles.root} pointerEvents="box-none">
-      <View dir="ltr" style={[styles.wrap, { bottom }]} pointerEvents="box-none">
+      <View {...ltrProps} style={[styles.wrap, ltrStyle, { bottom }]} pointerEvents="box-none">
         <PlusButton open={menu} onPress={() => setMenu(true)} />
-        <Glass variant="light" radius={R.tabBar} style={styles.bar} dir="ltr">
+        <Glass variant="light" radius={R.tabBar} style={[styles.bar, ltrStyle]} {...ltrProps}>
           {[...ORDER].reverse().map((name) => (
             <TabItem
               key={name}

@@ -2,7 +2,7 @@ import React, { useMemo, useState } from "react";
 import { View, Text, TextInput, ScrollView, TouchableOpacity, Pressable, Platform, StyleSheet } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { RecipeImage } from "./UI/kit";
-import { Glass, GlassButton, PressableScale } from "./UI/glass";
+import { Glass, GlassButton, PressableScale, ltrProps, ltrStyle, rtlProps, rtlStyle } from "./UI/glass";
 import FinishBy from "./FinishBy";
 import RecipePickerSheet from "./RecipePickerSheet";
 import {
@@ -30,7 +30,7 @@ const WEEKS = 3;
 function Stepper({ value, onDec, onInc, small = false, label }) {
   const h = small ? 32 : 40;
   return (
-    <View dir="ltr" style={[styles.stepper, { height: h, borderRadius: h / 2 }]}>
+    <View {...ltrProps} style={[styles.stepper, ltrStyle, { height: h, borderRadius: h / 2 }]}>
       <PressableScale
         accessibilityLabel={label ? `הפחתת ${label}` : "הפחתה"}
         onPress={onDec}
@@ -224,14 +224,14 @@ function BatchCooking({ recipes, meals: dayMeals, session, onSave, onShopping, o
   const section = (text) => <Text style={styles.sectionLabel}>{text}</Text>;
 
   return (
-    <View dir="rtl" style={{ flex: 1 }}>
+    <View {...rtlProps} style={[{ flex: 1 }, rtlStyle]}>
       <View style={styles.header}>
         {step === 0 ? (
           <GlassButton icon="close" size="md" accessibilityLabel="סגירה" onPress={onClose} />
         ) : (
           <GlassButton icon="chevron-forward" size="md" accessibilityLabel="חזרה" onPress={() => setStep(step - 1)} />
         )}
-        <View style={styles.dots}>
+        <View {...rtlProps} style={[styles.dots, rtlStyle]}>
           {STEPS.map((label, i) => (
             <Pressable
               key={label}
@@ -338,7 +338,7 @@ function BatchCooking({ recipes, meals: dayMeals, session, onSave, onShopping, o
                       onPress={() => setMeals((x) => ({ ...x, [m]: !x[m] }))}
                       style={[styles.mealCap, meals[m] && styles.mealCapOn]}
                     >
-                      <Text style={[styles.mealText, { color: meals[m] ? G.label : G.label3 }]}>{m}</Text>
+                      <Text style={[styles.mealText, { color: meals[m] ? G.white : G.label2 }]}>{m}</Text>
                     </PressableScale>
                   ))}
                 </View>
@@ -638,7 +638,7 @@ const styles = StyleSheet.create({
   stepValue: { fontFamily: F.bold, fontSize: 17, color: G.label, minWidth: 28, textAlign: "center", fontVariant: ["tabular-nums"] },
   mealTrack: { flexDirection: "row", gap: 4, padding: 4, borderRadius: 24, backgroundColor: G.fill },
   mealCap: { height: 34, paddingHorizontal: 16, borderRadius: 17, alignItems: "center", justifyContent: "center" },
-  mealCapOn: { backgroundColor: G.white, ...SOFT_SHADOW },
+  mealCapOn: { backgroundColor: G.label },
   mealText: { fontFamily: F.semi, fontSize: 15 },
   chips: { paddingHorizontal: PAD + 16, gap: 4, alignItems: "center" },
   chip: { height: 38, paddingHorizontal: 16, borderRadius: 19, justifyContent: "center" },

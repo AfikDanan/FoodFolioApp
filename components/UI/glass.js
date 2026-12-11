@@ -14,7 +14,9 @@ import {
 import { BlurView } from "expo-blur";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { F, G, R, SPRING } from "../../constants/theme";
+import { ToastOutlet, useToastInModal } from "./kit";
 
 // Subscribes to one AccessibilityInfo setting (initial value + change events).
 function useA11yFlag(getter, eventName) {
@@ -83,7 +85,28 @@ export function Glass({ variant = "light", radius = R.card, style, children, tes
   );
 }
 
+// Forced left-to-right layout inside the RTL app. React Native ignores `dir` on native (but honours the
+// `direction` style there), while react-native-web warns about a `direction` style and honours `dir`.
+// Spread `ltrProps` on the element and put `ltrStyle` in its style.
+export const ltrProps = Platform.OS === "web" ? { dir: "ltr" } : {};
+export const ltrStyle = Platform.OS === "web" ? null : { direction: "ltr" };
+
+export const rtlProps = Platform.OS === "web" ? { dir: "rtl" } : {};
+export const rtlStyle = Platform.OS === "web" ? null : { direction: "rtl" };
+
+// Style keys that place the control in its parent: they belong on the outer Pressable, so `flex: 1`,
+// margins, widths and absolute positions work. Everything else (looks) stays on the scaled inner view.
+const LAYOUT_KEY = /^(flex|flexGrow|flexShrink|flexBasis|alignSelf|margin.*|width|minWidth|maxWidth|height|minHeight|maxHeight|position|top|left|right|bottom|start|end|zIndex)$/;
+export function splitLayoutStyle(style) {
+  const flat = StyleSheet.flatten(style) || {};
+  const outer = {};
+  const inner = {};
+  Object.keys(flat).forEach((k) => (LAYOUT_KEY.test(k) ? outer : inner)[k] = flat[k]);
+  return { outer, inner };
+}
+
 // Pressable that springs to `scaleTo` on press-in (no scaling when Reduce Motion is on).
+// Layout props of `style` apply to the Pressable; the rest to the Animated.View that fills it.
 export function PressableScale({ onPress, style, scaleTo = 0.96, children, disabled, ...rest }) {
   const reduced = useReducedMotion();
   const scale = useRef(new Animated.Value(1)).current;
@@ -91,16 +114,20 @@ export function PressableScale({ onPress, style, scaleTo = 0.96, children, disab
     if (reduced) return;
     Animated.spring(scale, { toValue: v, ...SPRING.press, useNativeDriver: Platform.OS !== "web" }).start();
   };
+  const { outer, inner } = splitLayoutStyle(style);
   return (
     <Pressable
       accessibilityRole="button"
       {...rest}
+      style={outer}
       disabled={disabled}
       onPress={onPress}
       onPressIn={() => to(scaleTo)}
       onPressOut={() => to(1)}
     >
-      <Animated.View testID="pressable-scale-inner" style={[style, { transform: [{ scale }] }]}>{children}</Animated.View>
+      <Animated.View testID="pressable-scale-inner" style={[{ flexGrow: 1 }, inner, { transform: [{ scale }] }]}>
+        {children}
+      </Animated.View>
     </Pressable>
   );
 }
@@ -133,16 +160,19 @@ export function GlassButton({ icon, label, variant = "light", size = "md", onPre
 // Projects where a release at `v` (px/s) would come to rest (UIScrollView deceleration).
 export const project = (v) => ((v / 1000) * 0.998) / (1 - 0.998);
 
-// Floating bottom sheet (inset 8, radius 44) over a dim scrim: drag follows the finger, release projects velocity to close or snap back.
+// Floating bottom sheet (inset 8, radius 44) over a dim scrim. Only the grabber strip drags it (so scrolling the content never
+// closes it): the sheet follows the finger, release projects velocity to close or snap back.
 export function GlassSheet({ visible, onClose, children, style }) {
   const reduced = useReducedMotion();
-  const H = Dimensions.get("window").height;
+  const insets = useSafeAreaInsets();
+  const { height: H } = Dimensions.get("window");
   const y = useRef(new Animated.Value(H)).current;
   const fade = useRef(new Animated.Value(0)).current;
   const [mounted, setMounted] = useState(visible);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
   const native = Platform.OS !== "web";
+  useToastInModal(mounted); // toasts draw above this Modal
 
   useEffect(() => {
     if (visible) {
@@ -156,7 +186,8 @@ export function GlassSheet({ visible, onClose, children, style }) {
         Animated.timing(fade, { toValue: 1, duration: 220, useNativeDriver: native }).start();
       }
     } else if (mounted) {
-      const done = () => setMounted(false);
+      // unmount only once the fade really finished (a reopen mid-fade stops it with finished=false)
+      const done = ({ finished } = {}) => finished && setMounted(false);
       Animated.timing(fade, { toValue: 0, duration: SPRING.fade, useNativeDriver: native }).start(done);
       if (!reduced) Animated.spring(y, { toValue: H, ...SPRING.sheet, useNativeDriver: native }).start();
     }
@@ -176,27 +207,37 @@ export function GlassSheet({ visible, onClose, children, style }) {
   ).current;
 
   if (!mounted) return null;
+  // float above the home indicator; never taller than the space between the status bar and that gap
+  const gap = Math.max(8, insets.bottom);
   return (
     <Modal transparent visible animationType="none" onRequestClose={onClose} statusBarTranslucent>
       <Animated.View style={[StyleSheet.absoluteFill, { opacity: fade, backgroundColor: G.scrim }]}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="סגירה" />
       </Animated.View>
       <Animated.View
-        style={[styles.sheetWrap, { transform: [{ translateY: reduced ? 0 : y }], opacity: reduced ? fade : 1 }]}
+        style={[styles.sheetWrap, { bottom: gap, transform: [{ translateY: reduced ? 0 : y }], opacity: reduced ? fade : 1 }]}
         pointerEvents="box-none"
-        {...pan.panHandlers}
       >
-        <Glass variant="light" radius={R.sheet} style={[styles.sheet, style]}>
-          <View style={styles.grabber} />
+        <Glass
+          variant="sheet"
+          radius={R.sheet}
+          style={[styles.sheet, style, { maxHeight: H - insets.top - gap - 8 }]}
+        >
+          <View style={styles.grabZone} testID="sheet-grab" {...pan.panHandlers}>
+            <View style={styles.grabber} />
+          </View>
           {children}
         </Glass>
       </Animated.View>
+      <ToastOutlet inModal />
     </Modal>
   );
 }
 
 const styles = StyleSheet.create({
   sheetWrap: { position: "absolute", left: 8, right: 8, bottom: 8 },
-  sheet: { paddingTop: 8, paddingHorizontal: 16, paddingBottom: 16, maxHeight: Dimensions.get("window").height * 0.9 },
-  grabber: { alignSelf: "center", width: 36, height: 5, borderRadius: 3, backgroundColor: "rgba(18,19,16,0.2)", marginBottom: 10 },
+  sheet: { paddingTop: 0, paddingHorizontal: 16, paddingBottom: 16 },
+  // a generous drag strip around the grabber (full width, 28pt tall)
+  grabZone: { height: 28, marginHorizontal: -16, alignItems: "center", justifyContent: "center" },
+  grabber: { width: 36, height: 5, borderRadius: 3, backgroundColor: "rgba(18,19,16,0.2)" },
 });
