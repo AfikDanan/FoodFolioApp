@@ -116,15 +116,16 @@ function KitchenPlan({
     <>
       <ScrollView style={{ flex: 1 }} contentContainerStyle={{ gap: 16, paddingBottom: 16 }}>
         <View style={{ gap: 4 }}>
-          <Text style={styles.planTitle}>
-            {tracks.length === 1 ? "מתכון אחד" : `${tracks.length} מתכונים`} · מתחילים {clock(base)} · מוכן {clock(endAt)}
+          <Text style={styles.planTitle}>מוכן ב־{clock(endAt)}</Text>
+          <Text style={styles.planSub}>
+            מתחילים {clock(base)} · {tracks.length === 1 ? "מתכון אחד" : `${tracks.length} מתכונים`}
           </Text>
           <Text style={styles.sub}>
             {[
               `${timeLabel(facts.hands)} עבודה`,
               `${timeLabel(facts.passive)} מתבשל לבד`,
-              facts.ovenDishes ? `תנור ${facts.ovenDishes} מנות` : null,
-              facts.burners ? `עד ${facts.burners} להבות יחד` : null,
+              facts.ovenDishes ? `תנור: ${facts.ovenDishes === 1 ? "מנה אחת" : `${facts.ovenDishes} מנות`}` : null,
+              facts.burners ? (facts.burners === 1 ? "להבה אחת" : `עד ${facts.burners} להבות יחד`) : null,
             ]
               .filter(Boolean)
               .join(" · ")}
@@ -786,6 +787,7 @@ const styles = StyleSheet.create({
   switchText: { fontFamily: F.semi, fontSize: 14, color: C.cookFg },
   closeBtn: { width: 44, height: 44, borderRadius: 22, backgroundColor: SOFT, alignItems: "center", justifyContent: "center" },
   sub: { fontFamily: F.body, fontSize: 13, lineHeight: 19, color: MUTED },
+  planSub: { fontFamily: F.medium, fontSize: 14, lineHeight: 20, color: C.cookFg },
   planTitle: { fontFamily: F.display900, fontSize: 26, lineHeight: 32, color: C.cookFg },
   chart: { backgroundColor: "rgba(255,255,255,0.06)", borderRadius: 18, padding: 14, gap: 12 },
   laneHead: { flexDirection: "row", alignItems: "center", gap: 8 },

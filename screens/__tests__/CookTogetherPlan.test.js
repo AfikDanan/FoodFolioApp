@@ -64,7 +64,8 @@ const dishes2 = { dishes: [{ id: 1, servings: 4 }, { id: 2, servings: 4 }] };
 
 it("shows the start and finish in the header", async () => {
   const screen = open(dishes2);
-  await waitFor(() => expect(screen.getByText(/^2 מתכונים · מתחילים \d\d:\d\d · מוכן \d\d:\d\d$/)).toBeTruthy());
+  await waitFor(() => expect(screen.getAllByText(/^מוכן ב־\d\d:\d\d$/).length).toBeGreaterThan(0));
+  expect(screen.getByText(/^מתחילים \d\d:\d\d · 2 מתכונים$/)).toBeTruthy();
   expect(screen.getByText("מתחילים לבשל")).toBeTruthy();
 });
 
@@ -73,7 +74,7 @@ it("removing one of two dishes leaves one row and updates the header", async () 
   await waitFor(() => expect(screen.getAllByLabelText("הסרה")).toHaveLength(2));
   fireEvent.press(screen.getAllByLabelText("הסרה")[0]);
   expect(screen.getAllByLabelText("הסרה")).toHaveLength(1);
-  expect(screen.getByText(/^מתכון אחד · מתחילים/)).toBeTruthy();
+  expect(screen.getByText(/ · מתכון אחד$/)).toBeTruthy();
 });
 
 it("with finish 18:00 the start line comes from planStart", async () => {

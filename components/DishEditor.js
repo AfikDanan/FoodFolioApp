@@ -52,18 +52,20 @@ function DishEditor({ items, recipes, onChange }) {
                   <Ionicons name="add" size={16} color={C.cookFg} />
                 </TouchableOpacity>
               </View>
-              <TouchableOpacity style={styles.swap} onPress={() => setPicker({ swapId: it.id })}>
-                <Text style={styles.swapText}>החלפה</Text>
-              </TouchableOpacity>
+              <View style={styles.actions}>
+                <TouchableOpacity style={styles.swap} onPress={() => setPicker({ swapId: it.id })}>
+                  <Text style={styles.swapText}>החלפה</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  accessibilityLabel="הסרה"
+                  style={styles.stepBtn}
+                  onPress={() => onChange(removeItem(items, it.id))}
+                >
+                  <Ionicons name="close" size={18} color={C.cookFg} />
+                </TouchableOpacity>
+              </View>
             </View>
           </View>
-          <TouchableOpacity
-            accessibilityLabel="הסרה"
-            style={styles.stepBtn}
-            onPress={() => onChange(removeItem(items, it.id))}
-          >
-            <Ionicons name="close" size={18} color={C.cookFg} />
-          </TouchableOpacity>
         </View>
       ))}
       <TouchableOpacity style={styles.add} onPress={() => setPicker({ add: true })}>
@@ -95,11 +97,12 @@ const styles = StyleSheet.create({
   },
   thumb: { width: 52, height: 52, borderRadius: 12 },
   title: { fontFamily: F.semi, fontSize: 15, color: C.cookFg },
-  line: { flexDirection: "row", alignItems: "center", gap: 10 },
+  line: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
+  actions: { flexDirection: "row", alignItems: "center", gap: 8 },
   stepper: { flexDirection: "row", alignItems: "center", gap: 6 },
   stepBtn: { width: 44, height: 44, borderRadius: 14, backgroundColor: SOFT, alignItems: "center", justifyContent: "center" },
-  servings: { minWidth: 56, textAlign: "center", fontFamily: F.semi, fontSize: 14, color: C.cookFg },
-  swap: { height: 44, paddingHorizontal: 12, borderRadius: 14, backgroundColor: SOFT, justifyContent: "center" },
+  servings: { minWidth: 48, textAlign: "center", fontFamily: F.semi, fontSize: 14, color: C.cookFg },
+  swap: { height: 44, paddingHorizontal: 10, borderRadius: 14, backgroundColor: SOFT, justifyContent: "center" },
   swapText: { fontFamily: F.semi, fontSize: 13, color: C.cookFg },
   add: { height: 48, borderRadius: 14, borderWidth: 1.5, borderStyle: "dashed", borderColor: MUTED, alignItems: "center", justifyContent: "center" },
   addText: { fontFamily: F.semi, fontSize: 14, color: C.cookFg },

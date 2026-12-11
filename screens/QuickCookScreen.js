@@ -68,7 +68,7 @@ export default function QuickCookScreen({ navigation }) {
     <View style={styles.root}>
       <ScrollView
         style={{ flex: 1 }}
-        contentContainerStyle={[styles.content, { paddingTop: insets.top + 10, paddingBottom: 150 }]}
+        contentContainerStyle={[styles.content, { paddingTop: insets.top + 10, paddingBottom: 24 }]}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
@@ -193,10 +193,6 @@ const styles = StyleSheet.create({
   addBtn: { height: 32, paddingHorizontal: 12, borderRadius: 16, borderWidth: 1, borderColor: C.line4, justifyContent: "center" },
   addBtnText: { fontFamily: F.semi, fontSize: 13, color: C.ink },
   footer: {
-    position: "absolute",
-    left: 0,
-    right: 0,
-    bottom: 0,
     paddingTop: 12,
     paddingHorizontal: SCREEN_PAD,
     gap: 8,

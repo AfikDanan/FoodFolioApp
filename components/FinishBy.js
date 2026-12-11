@@ -16,6 +16,19 @@ const dayChips = (now) =>
     return { d, label: i === 0 ? "היום" : i === 1 ? "מחר" : `יום ${DAYS[d.getDay()]}` };
   });
 
+function Chip({ label, on, onPress, p }) {
+  return (
+    <TouchableOpacity
+      accessibilityRole="button"
+      accessibilityState={{ selected: on }}
+      onPress={onPress}
+      style={[styles.chip, { backgroundColor: on ? p.onBg : p.soft }]}
+    >
+      <Text style={[styles.chipText, { color: on ? p.onFg : p.fg }]}>{label}</Text>
+    </TouchableOpacity>
+  );
+}
+
 /**
  * When to cook: start now, or finish by a time (optionally on another day).
  * value: { mode: "now" | "by", day?: Date, time: "HH:MM" }. dark: for the dark cooking screen.
@@ -28,17 +41,6 @@ function FinishBy({ value, days = false, totalMin, onChange, now = new Date(), d
   const by = value.mode === "by";
   const day = value.day || now;
   const set = (patch) => onChange({ ...value, ...patch });
-
-  const Chip = ({ label, on, onPress }) => (
-    <TouchableOpacity
-      accessibilityRole="button"
-      accessibilityState={{ selected: on }}
-      onPress={onPress}
-      style={[styles.chip, { backgroundColor: on ? p.onBg : p.soft }]}
-    >
-      <Text style={[styles.chipText, { color: on ? p.onFg : p.fg }]}>{label}</Text>
-    </TouchableOpacity>
-  );
 
   let line = null;
   let late = false;
@@ -60,13 +62,13 @@ function FinishBy({ value, days = false, totalMin, onChange, now = new Date(), d
   return (
     <View style={{ gap: 10 }}>
       <View style={styles.wrap}>
-        <Chip label="מתחילים עכשיו" on={!by} onPress={() => set({ mode: "now" })} />
-        <Chip label="לסיים עד" on={by} onPress={() => set({ mode: "by", day: value.day || now })} />
+        <Chip p={p} label="מתחילים עכשיו" on={!by} onPress={() => set({ mode: "now" })} />
+        <Chip p={p} label="לסיים עד" on={by} onPress={() => set({ mode: "by", day: value.day || now })} />
       </View>
       {by && days && (
         <View style={styles.wrap}>
           {dayChips(now).map(({ d, label }) => (
-            <Chip key={label} label={label} on={sameDay(d, day)} onPress={() => set({ day: d })} />
+            <Chip p={p} key={label} label={label} on={sameDay(d, day)} onPress={() => set({ day: d })} />
           ))}
         </View>
       )}
