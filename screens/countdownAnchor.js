@@ -23,12 +23,9 @@ export function stepCountdown(prev, { left, now, ticking = true }) {
 }
 
 function result(at, left, now) {
-  let ms = Math.max(0, at - now);
-  let almost = false;
-  if (left > 0 && ms < ALMOST) {
-    ms = ALMOST; // an overrun never reads 0:00 while the plan is unfinished
-    almost = true;
-    at = now + ALMOST;
-  }
+  // `at` stays unclamped, so `almost` is decided from the true remaining time and is stable across same-time and paused calls
+  const raw = at - now;
+  const almost = left > 0 && raw < ALMOST;
+  const ms = almost ? ALMOST : Math.max(0, raw);
   return { at, left, now, ms, almost };
 }

@@ -185,9 +185,11 @@ function AddRecipeScreen({ navigation, route }) {
     if ((start === "screenshot" || start === "pdf") && !categoriesLoaded) return; // import needs the category names
     handledStart.current = stamp;
     if (start === "manual") resetToForm("manual");
-    else if (start === "screenshot") importScreenshots();
-    else if (start === "pdf") importPdfFile();
-    else resetToForm("link");
+    else if (start === "screenshot" || start === "pdf") {
+      // wait for the screen transition so the system picker is not dismissed by it (InteractionManager is gone from RN core)
+      const timer = setTimeout(() => (start === "pdf" ? importPdfFile() : importScreenshots()), PICKER_DELAY);
+      return () => clearTimeout(timer);
+    } else resetToForm("link");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [route?.params?.start, route?.params?.at, categoriesLoaded]);
 
@@ -773,6 +775,8 @@ function Cta({ label, onPress, disabled, bottom }) {
     </View>
   );
 }
+
+const PICKER_DELAY = 350; // ms: about one screen transition
 
 export default AddRecipeScreen;
 

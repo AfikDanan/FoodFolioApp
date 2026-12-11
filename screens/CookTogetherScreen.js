@@ -251,7 +251,7 @@ function Countdown({ left, now, ticking }) {
   const { at, ms, almost } = state.current;
   return (
     <View style={styles.countWrap} accessibilityLabel={`נותרו כ־${Math.max(1, Math.round(left))} דקות`}>
-      <Text style={styles.countSub}>הכל מוכן ב־{clock(new Date(at))}</Text>
+      <Text style={styles.countSub}>{almost ? "עוד רגע" : `הכל מוכן ב־${clock(new Date(at))}`}</Text>
       <Text style={styles.countNum}>{almost ? "כמעט מוכן" : HMS(ms)}</Text>
     </View>
   );

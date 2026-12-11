@@ -69,8 +69,27 @@ it.each([
   render(<AddMenu visible onClose={onClose} navigation={navigation} bottom={10} />);
   await act(async () => {});
   fireEvent.press(screen.getByText(title));
-  expect(navigation.navigate).toHaveBeenCalledWith("AddRecipe", { start, at: expect.any(Number) });
   expect(onClose).toHaveBeenCalled();
+  expect(navigation.navigate).not.toHaveBeenCalled(); // waits for the menu to finish closing
+});
+
+it.each([["reduced motion", true], ["animated", false]])("add menu navigates only after it has closed (%s)", async (_n, reduce) => {
+  a11y({ motion: reduce });
+  const callbacks = [];
+  jest.spyOn(Animated, "timing").mockImplementation(() => ({ start: (cb) => cb && callbacks.push(cb), stop: jest.fn() }));
+  jest.spyOn(Animated, "spring").mockImplementation(() => ({ start: jest.fn(), stop: jest.fn() }));
+  const navigation = { navigate: jest.fn() };
+  const menu = (visible) => <AddMenu visible={visible} onClose={jest.fn()} navigation={navigation} bottom={10} />;
+  const { rerender } = render(menu(true));
+  await act(async () => {});
+  fireEvent.press(screen.getByText("מקובץ PDF"));
+  rerender(menu(false));
+  await act(async () => {});
+  if (!reduce) {
+    expect(navigation.navigate).not.toHaveBeenCalled();
+    act(() => callbacks.forEach((cb) => cb({ finished: true })));
+  }
+  expect(navigation.navigate).toHaveBeenCalledWith("AddRecipe", { start: "pdf", at: expect.any(Number) });
 });
 
 it("PressableScale puts layout props on the Pressable and looks on the scaled inner view", async () => {

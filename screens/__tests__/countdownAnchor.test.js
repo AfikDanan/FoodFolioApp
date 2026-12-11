@@ -73,3 +73,23 @@ it("shows 0 only when the plan is really finished", () => {
 it("does not flag almost during a normal countdown", () => {
   expect(stepCountdown(null, { left: 10, now: T0 }).almost).toBe(false);
 });
+
+it("stays almost on a same-time re-call and when paused", () => {
+  let st = stepCountdown(null, { left: 1, now: T0 });
+  st = stepCountdown(st, { left: 1, now: T0 + 5 * 60000 });
+  expect(st.almost).toBe(true);
+  const again = stepCountdown(st, { left: 1, now: T0 + 5 * 60000 });
+  expect(again.almost).toBe(true);
+  expect(again.ms).toBe(1000);
+  const paused = stepCountdown(again, { left: 1, now: T0 + 5 * 60000 + 4000, ticking: false });
+  expect(paused.almost).toBe(true);
+  expect(paused.ms).toBe(1000);
+});
+
+it("leaves almost when the estimate grows by more than a minute", () => {
+  let st = stepCountdown(null, { left: 1, now: T0 });
+  st = stepCountdown(st, { left: 1, now: T0 + 5 * 60000 });
+  st = stepCountdown(st, { left: 5, now: T0 + 5 * 60000 + 1000 });
+  expect(st.almost).toBe(false);
+  expect(st.ms).toBe(5 * 60000);
+});

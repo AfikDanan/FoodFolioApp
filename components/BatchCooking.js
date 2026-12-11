@@ -197,13 +197,19 @@ function BatchCooking({ recipes, meals: dayMeals, session, onSave, onShopping, o
     return { plan, prep, session };
   };
 
-  const addCookShopping = () => {
+  const addCookShopping = async () => {
     const items = picked.flatMap((x) =>
       recipeToShoppingItems(x.r.row, (x.k * people) / x.r.servings)
     );
     if (!items.length) return;
+    let ok;
+    try {
+      ok = await onShopping(items, picked.length);
+    } catch {
+      ok = false;
+    }
+    if (ok === false) return; // the caller reported the failure
     setShopped(true);
-    onShopping(items, picked.length);
   };
 
   const next = () => {

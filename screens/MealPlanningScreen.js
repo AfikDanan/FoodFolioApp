@@ -160,8 +160,15 @@ function MealPlanningScreen({ navigation, route }) {
   // The cooking-day sheet stays open (leaving it would unmount BatchCooking and lose the unsaved plan), so the
   // confirmation has no "לקניות" button; the list is reachable from the tab once the sheet is closed.
   const batchShopping = async (items) => {
-    await addToShoppingList(items);
+    // resolves true when the items were added, false (with an error toast) when not
+    try {
+      await addToShoppingList(items);
+    } catch {
+      toast("לא הצלחנו להוסיף לרשימת הקניות");
+      return false;
+    }
     toast("המרכיבים נוספו לרשימת הקניות");
+    return true;
   };
 
   const reviewCount = review ? Object.keys(review.suggested).length : 0;

@@ -60,21 +60,34 @@ export function AddMenu({ visible, onClose, navigation, bottom }) {
   const p = useRef(new Animated.Value(0)).current;
   const [mounted, setMounted] = useState(visible);
   const native = Platform.OS !== "web";
+  const pending = useRef(null); // the chosen way of adding, navigated to after the fade-out
 
   useEffect(() => {
     if (visible) {
+      pending.current = null;
       setMounted(true);
       if (reduced) Animated.timing(p, { toValue: 1, duration: SPRING.fade, useNativeDriver: native }).start();
       else Animated.spring(p, { toValue: 1, ...SPRING.menu, useNativeDriver: native }).start();
     } else if (mounted) {
-      Animated.timing(p, { toValue: 0, duration: SPRING.fade, useNativeDriver: native }).start(({ finished }) => finished && setMounted(false));
+      const done = ({ finished }) => {
+        if (!finished) return;
+        setMounted(false);
+        // navigate only once the menu (and its Modal) is gone, so a system picker opened by the next screen is not dismissed with it
+        const start = pending.current;
+        pending.current = null;
+        if (start) navigation.navigate("AddRecipe", { start, at: Date.now() });
+      };
+      if (reduced) {
+        p.setValue(0);
+        done({ finished: true });
+      } else Animated.timing(p, { toValue: 0, duration: SPRING.fade, useNativeDriver: native }).start(done);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible, reduced]);
 
   const go = (start) => {
+    pending.current = start;
     onClose();
-    navigation.navigate("AddRecipe", { start, at: Date.now() });
   };
 
   if (!mounted) return null;
