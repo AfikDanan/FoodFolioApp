@@ -1,8 +1,9 @@
 import React from "react";
-import { View, Text, TouchableOpacity, StyleSheet } from "react-native";
+import { View, Text, StyleSheet } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { finishDate, planStart, shiftTime } from "../util/kitchen";
-import { C, F } from "../constants/theme";
+import { C, F, G } from "../constants/theme";
+import { PressableScale } from "./UI/glass";
 
 const DAYS = ["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי", "שבת"];
 
@@ -18,14 +19,13 @@ const dayChips = (now) =>
 
 function Chip({ label, on, onPress, p }) {
   return (
-    <TouchableOpacity
-      accessibilityRole="button"
+    <PressableScale
       accessibilityState={{ selected: on }}
       onPress={onPress}
       style={[styles.chip, { backgroundColor: on ? p.onBg : p.soft }]}
     >
       <Text style={[styles.chipText, { color: on ? p.onFg : p.fg }]}>{label}</Text>
-    </TouchableOpacity>
+    </PressableScale>
   );
 }
 
@@ -37,7 +37,7 @@ function Chip({ label, on, onPress, p }) {
 function FinishBy({ value, days = false, totalMin, onChange, now = new Date(), dark = false }) {
   const p = dark
     ? { fg: C.cookFg, muted: "#b9b6ab", soft: "rgba(255,255,255,0.1)", onBg: C.cookFg, onFg: C.cookBg, warn: "#f0b86e" }
-    : { fg: C.ink, muted: C.muted, soft: C.chip, onBg: C.ink, onFg: C.white, warn: C.danger };
+    : { fg: G.label, muted: G.label2, soft: G.fill, onBg: G.label, onFg: G.white, warn: C.danger };
   const by = value.mode === "by";
   const day = value.day || now;
   const set = (patch) => onChange({ ...value, ...patch });
@@ -74,13 +74,13 @@ function FinishBy({ value, days = false, totalMin, onChange, now = new Date(), d
       )}
       {by && (
         <View style={styles.timeRow}>
-          <TouchableOpacity accessibilityLabel="רבע שעה מוקדם יותר" style={[styles.stepBtn, { backgroundColor: p.soft }]} onPress={() => set({ time: shiftTime(value.time, -15) })}>
+          <PressableScale accessibilityLabel="רבע שעה מוקדם יותר" style={[styles.stepBtn, { backgroundColor: p.soft }]} onPress={() => set({ time: shiftTime(value.time, -15) })}>
             <Ionicons name="remove" size={18} color={p.fg} />
-          </TouchableOpacity>
+          </PressableScale>
           <Text style={[styles.time, { color: p.fg }]}>{value.time}</Text>
-          <TouchableOpacity accessibilityLabel="רבע שעה מאוחר יותר" style={[styles.stepBtn, { backgroundColor: p.soft }]} onPress={() => set({ time: shiftTime(value.time, 15) })}>
+          <PressableScale accessibilityLabel="רבע שעה מאוחר יותר" style={[styles.stepBtn, { backgroundColor: p.soft }]} onPress={() => set({ time: shiftTime(value.time, 15) })}>
             <Ionicons name="add" size={18} color={p.fg} />
-          </TouchableOpacity>
+          </PressableScale>
         </View>
       )}
       {line && <Text style={[styles.line, { color: late ? p.warn : p.muted }]}>{line}</Text>}
@@ -92,10 +92,10 @@ export default FinishBy;
 
 const styles = StyleSheet.create({
   wrap: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  chip: { height: 44, paddingHorizontal: 16, borderRadius: 22, justifyContent: "center" },
+  chip: { height: 44, paddingHorizontal: 18, borderRadius: 22, justifyContent: "center" },
   chipText: { fontFamily: F.semi, fontSize: 14 },
   timeRow: { flexDirection: "row", alignItems: "center", gap: 12 },
-  stepBtn: { width: 44, height: 44, borderRadius: 14, alignItems: "center", justifyContent: "center" },
+  stepBtn: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" },
   time: { minWidth: 64, textAlign: "center", fontFamily: F.bold, fontSize: 22, writingDirection: "ltr" },
-  line: { fontFamily: F.medium, fontSize: 13, lineHeight: 19 },
+  line: { fontFamily: F.body, fontSize: 13, lineHeight: 19 },
 });

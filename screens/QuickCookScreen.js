@@ -1,27 +1,37 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { View, Text, TextInput, ScrollView, TouchableOpacity, StyleSheet } from "react-native";
+import { View, Text, TextInput, ScrollView, StyleSheet } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { RecipeImage, RoundButton, Chip } from "../components/UI/kit";
+import { RecipeImage } from "../components/UI/kit";
+import { Glass, GlassButton, PressableScale } from "../components/UI/glass";
 import { fetchAllRecipesWithCategories } from "../util/database";
 import { addItem, removeItem, resolveItems, setServings } from "../util/cookItems";
 import { buildTracks, kitchenTotal } from "../util/cookSession";
 import { usePrefs } from "../util/prefs";
 import { normalizeRecipe, timeLabel } from "../util/recipeUtils";
-import { C, F, SCREEN_PAD } from "../constants/theme";
+import { F, G, R, T, SCREEN_PAD } from "../constants/theme";
 
-// Servings stepper, same look as the cooking day picker.
+// Servings stepper: a quiet glass pair of circles.
 function Stepper({ value, onDec, onInc, label }) {
   return (
     <View style={styles.stepper}>
-      <TouchableOpacity accessibilityLabel={`הפחתת ${label}`} style={[styles.stepBtn, { backgroundColor: C.chip }]} onPress={onDec}>
-        <Ionicons name="remove" size={16} color={C.ink} />
-      </TouchableOpacity>
+      <PressableScale accessibilityLabel={`הפחתת ${label}`} style={[styles.stepBtn, { backgroundColor: G.fill }]} onPress={onDec}>
+        <Ionicons name="remove" size={17} color={G.label} />
+      </PressableScale>
       <Text style={styles.stepValue}>{value}</Text>
-      <TouchableOpacity accessibilityLabel={`הוספת ${label}`} style={[styles.stepBtn, { backgroundColor: C.ink }]} onPress={onInc}>
-        <Ionicons name="add" size={16} color={C.white} />
-      </TouchableOpacity>
+      <PressableScale accessibilityLabel={`הוספת ${label}`} style={[styles.stepBtn, { backgroundColor: G.label }]} onPress={onInc}>
+        <Ionicons name="add" size={17} color={G.white} />
+      </PressableScale>
     </View>
+  );
+}
+
+// Category pill: dark when selected, plain text otherwise.
+function Pill({ label, on, onPress }) {
+  return (
+    <PressableScale onPress={onPress} style={[styles.pill, on && { backgroundColor: G.label }]}>
+      <Text style={[styles.pillText, on && { color: G.white }]}>{label}</Text>
+    </PressableScale>
   );
 }
 
@@ -72,19 +82,19 @@ export default function QuickCookScreen({ navigation }) {
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
-        <RoundButton icon="arrow-forward" onPress={() => navigation.goBack()} style={{ alignSelf: "flex-start" }} />
+        <GlassButton icon="arrow-forward" accessibilityLabel="חזרה" onPress={() => navigation.goBack()} style={{ alignSelf: "flex-start" }} />
         <View style={{ gap: 4 }}>
           <Text style={styles.title}>מבשלים עכשיו</Text>
           <Text style={styles.sub}>בוחרים מתכונים ומתחילים. בלי תאריכים ובלי חלוקה לארוחות.</Text>
         </View>
         <View style={styles.searchBox}>
-          <Ionicons name="search" size={18} color={C.ink} />
+          <Ionicons name="search" size={18} color={G.label2} />
           <TextInput
             style={styles.searchInput}
             value={query}
             onChangeText={setQuery}
             placeholder={`חיפוש ב־${recipes.length} מתכונים`}
-            placeholderTextColor={C.faint}
+            placeholderTextColor={G.label3}
             accessibilityLabel="חיפוש מתכון"
           />
         </View>
@@ -94,9 +104,9 @@ export default function QuickCookScreen({ navigation }) {
           style={styles.bleed}
           contentContainerStyle={{ paddingHorizontal: SCREEN_PAD, gap: 8 }}
         >
-          <Chip label={`הכל ${recipes.length}`} on={!category} onPress={() => setCategory(null)} />
+          <Pill label={`הכל ${recipes.length}`} on={!category} onPress={() => setCategory(null)} />
           {categories.map(([c, k]) => (
-            <Chip key={c} label={`${c} ${k}`} on={category === c} onPress={() => setCategory(c)} />
+            <Pill key={c} label={`${c} ${k}`} on={category === c} onPress={() => setCategory(c)} />
           ))}
         </ScrollView>
         <View style={styles.list}>
@@ -107,7 +117,7 @@ export default function QuickCookScreen({ navigation }) {
             return (
               <View
                 key={r.id}
-                style={[styles.row, i > 0 && styles.divider, it && { backgroundColor: C.accentSofter }, noSteps && { opacity: 0.55 }]}
+                style={[styles.row, i > 0 && styles.divider, it && { backgroundColor: G.accentSoft }, noSteps && { opacity: 0.55 }]}
               >
                 <RecipeImage recipe={r} style={styles.thumb} />
                 <View style={{ flex: 1, gap: 2 }}>
@@ -131,9 +141,9 @@ export default function QuickCookScreen({ navigation }) {
                     <Text style={styles.portions}>{it.servings} מנות</Text>
                   </View>
                 ) : (
-                  <TouchableOpacity style={styles.addBtn} onPress={() => setItems((cur) => addItem(cur, r))}>
+                  <PressableScale style={styles.addBtn} onPress={() => setItems((cur) => addItem(cur, r))}>
                     <Text style={styles.addBtnText}>+ בחירה</Text>
-                  </TouchableOpacity>
+                  </PressableScale>
                 )}
               </View>
             );
@@ -141,66 +151,64 @@ export default function QuickCookScreen({ navigation }) {
         </View>
       </ScrollView>
 
-      <View style={[styles.footer, { paddingBottom: 14 + insets.bottom }]}>
-        {n > 0 && (
-          <Text style={styles.footNote}>
-            {n} {n === 1 ? "מתכון" : "מתכונים"} · כ־{timeLabel(minutes)} במטבח
-          </Text>
-        )}
-        <TouchableOpacity
-          activeOpacity={0.9}
-          disabled={!n}
-          style={[styles.cta, { opacity: n ? 1 : 0.4 }]}
-          onPress={() => navigation.navigate("CookTogether", { dishes: items })}
-        >
-          <Text style={styles.ctaText}>{n ? "לתוכנית" : "בחרו לפחות מתכון אחד"}</Text>
-        </TouchableOpacity>
+      <View style={[styles.footerWrap, { paddingBottom: 10 + insets.bottom }]} pointerEvents="box-none">
+        <Glass variant="light" radius={32} style={styles.footer}>
+          {n > 0 && (
+            <Text style={styles.footNote}>
+              {n} {n === 1 ? "מתכון" : "מתכונים"} · כ־{timeLabel(minutes)} במטבח
+            </Text>
+          )}
+          <PressableScale
+            disabled={!n}
+            accessibilityState={{ disabled: !n }}
+            onPress={() => navigation.navigate("CookTogether", { dishes: items })}
+            style={{ opacity: n ? 1 : 0.4 }}
+          >
+            <Glass variant="tint" radius={26} style={styles.cta}>
+              <Text style={styles.ctaText}>{n ? "לתוכנית" : "בחרו לפחות מתכון אחד"}</Text>
+            </Glass>
+          </PressableScale>
+        </Glass>
       </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: C.paper },
+  root: { flex: 1, backgroundColor: G.bg },
   content: { paddingHorizontal: SCREEN_PAD, gap: 14 },
-  title: { fontFamily: F.display900, fontSize: 30, color: C.ink },
-  sub: { fontFamily: F.body, fontSize: 14, lineHeight: 20, color: C.muted2 },
+  title: { ...T.largeTitle },
+  sub: { ...T.subhead },
   searchBox: {
-    height: 48,
-    borderRadius: 14,
-    backgroundColor: C.card,
-    borderWidth: 1,
-    borderColor: C.line,
+    height: 46,
+    borderRadius: 23,
+    backgroundColor: G.fill,
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
-    paddingHorizontal: 14,
+    paddingHorizontal: 16,
   },
-  searchInput: { flex: 1, fontFamily: F.body, fontSize: 15, color: C.ink, padding: 0, textAlign: "right" },
+  searchInput: { flex: 1, fontFamily: F.body, fontSize: 16, color: G.label, padding: 0, textAlign: "right" },
   bleed: { marginHorizontal: -SCREEN_PAD, flexGrow: 0 },
-  list: { backgroundColor: C.card, borderWidth: 1, borderColor: C.line, borderRadius: 18, overflow: "hidden" },
-  empty: { fontFamily: F.body, fontSize: 14, color: C.muted, padding: 16 },
-  row: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 10, paddingHorizontal: 12 },
-  divider: { borderTopWidth: 1, borderTopColor: C.line2 },
-  thumb: { width: 46, height: 46, borderRadius: 12 },
-  rowTitle: { fontFamily: F.semi, fontSize: 15, lineHeight: 19, color: C.ink },
-  rowMeta: { fontFamily: F.body, fontSize: 12, color: C.muted },
-  noSteps: { fontFamily: F.medium, fontSize: 12, color: C.muted },
+  pill: { height: 40, paddingHorizontal: 18, borderRadius: 20, justifyContent: "center" },
+  pillText: { fontFamily: F.semi, fontSize: 15, color: G.label2 },
+  list: { backgroundColor: G.white, borderRadius: R.card, overflow: "hidden" },
+  empty: { ...T.subhead, padding: 16 },
+  row: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 10, paddingHorizontal: 16 },
+  divider: { borderTopWidth: 1, borderTopColor: G.sep },
+  thumb: { width: 48, height: 48, borderRadius: 16 },
+  rowTitle: { fontFamily: F.semi, fontSize: 17, lineHeight: 22, color: G.label },
+  rowMeta: { ...T.footnote },
+  noSteps: { ...T.footnote },
   stepper: { flexDirection: "row", alignItems: "center", gap: 8 },
-  stepBtn: { width: 32, height: 32, borderRadius: 10, alignItems: "center", justifyContent: "center" },
-  stepValue: { fontFamily: F.bold, fontSize: 17, color: C.ink, minWidth: 16, textAlign: "center" },
-  portions: { fontFamily: F.medium, fontSize: 11, color: C.muted },
-  addBtn: { height: 32, paddingHorizontal: 12, borderRadius: 16, borderWidth: 1, borderColor: C.line4, justifyContent: "center" },
-  addBtnText: { fontFamily: F.semi, fontSize: 13, color: C.ink },
-  footer: {
-    paddingTop: 12,
-    paddingHorizontal: SCREEN_PAD,
-    gap: 8,
-    backgroundColor: C.paper,
-    borderTopWidth: 1,
-    borderTopColor: C.line,
-  },
-  footNote: { fontFamily: F.medium, fontSize: 13, color: C.muted2, textAlign: "center" },
-  cta: { height: 52, borderRadius: 16, backgroundColor: C.accent, alignItems: "center", justifyContent: "center" },
-  ctaText: { fontFamily: F.semi, fontSize: 15, color: C.white },
+  stepBtn: { width: 34, height: 34, borderRadius: 17, alignItems: "center", justifyContent: "center" },
+  stepValue: { fontFamily: F.bold, fontSize: 17, color: G.label, minWidth: 18, textAlign: "center" },
+  portions: { fontFamily: F.medium, fontSize: 11, color: G.label2 },
+  addBtn: { height: 34, paddingHorizontal: 14, borderRadius: 17, backgroundColor: G.accentSoft, justifyContent: "center" },
+  addBtnText: { fontFamily: F.semi, fontSize: 14, color: G.accent },
+  footerWrap: { paddingHorizontal: 12, paddingTop: 6 },
+  footer: { padding: 12, gap: 8 },
+  footNote: { fontFamily: F.semi, fontSize: 14, color: G.label, textAlign: "center" },
+  cta: { height: 52, alignItems: "center", justifyContent: "center" },
+  ctaText: { fontFamily: F.semi, fontSize: 17, color: G.white },
 });

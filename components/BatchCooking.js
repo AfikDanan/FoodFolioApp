@@ -1,8 +1,8 @@
 import React, { useMemo, useState } from "react";
-import { View, Text, TextInput, ScrollView, TouchableOpacity, StyleSheet } from "react-native";
+import { View, Text, TextInput, ScrollView, TouchableOpacity, Pressable, Platform, StyleSheet } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { LinearGradient } from "expo-linear-gradient";
 import { RecipeImage } from "./UI/kit";
+import { Glass, GlassButton, PressableScale } from "./UI/glass";
 import FinishBy from "./FinishBy";
 import RecipePickerSheet from "./RecipePickerSheet";
 import {
@@ -17,51 +17,64 @@ import { normalizeTime, startLine } from "../util/kitchen";
 import { usePrefs } from "../util/prefs";
 import { dateKey, dayName, longDate, shortDate, timeLabel } from "../util/recipeUtils";
 import { recipeToShoppingItems } from "../util/shopping";
-import { C, F, SCREEN_PAD } from "../constants/theme";
+import { C, F, G, R, T } from "../constants/theme";
 
 const STEPS = ["מתי", "מה מבשלים", "התוכנית"];
 const DAY_LETTERS = ["א׳", "ב׳", "ג׳", "ד׳", "ה׳", "ו׳", "ש׳"];
-const COVERED_BG = "#d3e0d2";
+const PAD = 4; // content inset inside the sheet
 // Batch cooking covers the main meals the person actually eats.
 const BATCH_CANDIDATES = ["צהריים", "ערב"];
 const WEEKS = 3;
 
-function Stepper({ value, onDec, onInc, size = 36, radius = 12, label }) {
+// Glass capsule stepper: - value +
+function Stepper({ value, onDec, onInc, small = false, label }) {
+  const h = small ? 32 : 40;
   return (
-    <View style={styles.stepper}>
-      <TouchableOpacity
+    <View dir="ltr" style={[styles.stepper, { height: h, borderRadius: h / 2 }]}>
+      <PressableScale
         accessibilityLabel={label ? `הפחתת ${label}` : "הפחתה"}
-        style={[styles.stepBtn, { width: size, height: size, borderRadius: radius, backgroundColor: C.chip }]}
         onPress={onDec}
+        style={[styles.stepBtn, { width: h, height: h }]}
       >
-        <Ionicons name="remove" size={size / 2} color={C.ink} />
-      </TouchableOpacity>
-      <Text style={styles.stepValue}>{value}</Text>
-      <TouchableOpacity
+        <Ionicons name="remove" size={small ? 16 : 19} color={G.label2} />
+      </PressableScale>
+      <Text style={[styles.stepValue, small && { fontSize: 15 }]}>{value}</Text>
+      <PressableScale
         accessibilityLabel={label ? `הוספת ${label}` : "הוספה"}
-        style={[styles.stepBtn, { width: size, height: size, borderRadius: radius, backgroundColor: C.ink }]}
         onPress={onInc}
+        style={[styles.stepBtn, { width: h, height: h }]}
       >
-        <Ionicons name="add" size={size / 2} color={C.white} />
-      </TouchableOpacity>
+        <Ionicons name="add" size={small ? 16 : 19} color={G.label2} />
+      </PressableScale>
     </View>
   );
 }
 
+// Text tab used for the category filter: selected = dark capsule.
 function Chip({ label, on, onPress }) {
   return (
     <TouchableOpacity
       activeOpacity={0.8}
+      accessibilityState={{ selected: on }}
       onPress={onPress}
-      style={[styles.chip, { backgroundColor: on ? C.ink : C.card, borderColor: on ? C.ink : C.line3 }]}
+      style={[styles.chip, on && { backgroundColor: G.label }]}
     >
-      <Text style={[styles.chipText, { color: on ? C.white : C.ink }]}>{label}</Text>
+      <Text style={[styles.chipText, { color: on ? G.white : G.label2 }]}>{label}</Text>
     </TouchableOpacity>
   );
 }
 
-const fridgeLine = (f) =>
-  f >= 3 ? `נשמר ${f} ימים במקרר` : f > 0 ? "עדיף טרי, יום עד יומיים" : "לא מתאים לבישול מראש";
+// Round check: tinted when on, hollow when off.
+function Check({ on }) {
+  return (
+    <View style={[styles.check, on && styles.checkOn]}>
+      {on && <Ionicons name="checkmark" size={17} color={G.white} />}
+    </View>
+  );
+}
+
+// Fridge life as a quiet footnote, never a coloured tag.
+const fridgeLine = (f) => (f >= 3 ? `${f} ימים במקרר` : f > 0 ? "עדיף טרי" : "לא מתאים לבישול מראש");
 
 /**
  * "יום בישול": 1. pick the day (any day of the next three weeks) and how many
@@ -70,7 +83,7 @@ const fridgeLine = (f) =>
  * Props: recipes (normalized), meals (the person's meals), session (saved one or null),
  * onSave({ plan, prep, session }, { cookingNow }), onShopping(items, count), onCookNow({ picks, people, finishBy, date, fromCookDay: true }), toast.
  */
-function BatchCooking({ recipes, meals: dayMeals, session, onSave, onShopping, onCookNow, toast, bottomInset = 0 }) {
+function BatchCooking({ recipes, meals: dayMeals, session, onSave, onShopping, onCookNow, toast, bottomInset = 0, onClose }) {
   const BATCH_MEALS = BATCH_CANDIDATES.filter((m) => dayMeals.includes(m));
   const today = useMemo(() => {
     const d = new Date();
@@ -157,7 +170,6 @@ function BatchCooking({ recipes, meals: dayMeals, session, onSave, onShopping, o
     });
   const cookKey = dateKey(cookDate);
   const startText = picked.length > 0 && startLine({ totalMin: kitchenMinutes, date: cookKey, finishBy });
-  const pct = need ? Math.min(100, Math.round((have / need) * 100)) : 0;
   const frozen = slots.filter((s) => s.freeze).length;
   const isToday = dateKey(cookDate) === dateKey(today);
   const dayWord = isToday ? "היום" : dayName(cookDate);
@@ -202,91 +214,139 @@ function BatchCooking({ recipes, meals: dayMeals, session, onSave, onShopping, o
     }
   };
 
-  const ctaLabel =
-    step === 0 ? "לבחירת המתכונים" : have ? "לחלוקה לשבוע" : "בחרו לפחות מתכון אחד";
+  const [searchOpen, setSearchOpen] = useState(false);
+  const canGo = (i) => i === 0 || (i === 1 && chosenMeals.length > 0) || (i === 2 && have > 0);
+  const TITLES = ["מתי מבשלים?", "מה מבשלים?", "התוכנית"];
+  const lastCover = cover[cover.length - 1];
+  const visibleDays = grid.filter((d) => d >= today);
+  const footH = step === 0 ? 96 : step === 1 ? 168 : 250;
+
+  const section = (text) => <Text style={styles.sectionLabel}>{text}</Text>;
 
   return (
-    <View style={{ flex: 1 }}>
+    <View dir="rtl" style={{ flex: 1 }}>
+      <View style={styles.header}>
+        {step === 0 ? (
+          <GlassButton icon="close" size="md" accessibilityLabel="סגירה" onPress={onClose} />
+        ) : (
+          <GlassButton icon="chevron-forward" size="md" accessibilityLabel="חזרה" onPress={() => setStep(step - 1)} />
+        )}
+        <View style={styles.dots}>
+          {STEPS.map((label, i) => (
+            <Pressable
+              key={label}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel={`שלב ${i + 1}, ${label}`}
+              accessibilityState={{ selected: i === step }}
+              onPress={() => canGo(i) && setStep(i)}
+            >
+              <View style={[styles.dot, i === step && styles.dotOn]} />
+              <Text style={styles.srOnly}>
+                {i + 1}. {label}
+              </Text>
+            </Pressable>
+          ))}
+        </View>
+        {step === 1 ? (
+          <GlassButton
+            icon="search"
+            size="md"
+            accessibilityLabel="חיפוש"
+            onPress={() => {
+              setSearchOpen(!searchOpen);
+              if (searchOpen) setQuery("");
+            }}
+          />
+        ) : (
+          <View style={{ width: 44 }} />
+        )}
+      </View>
+      <Text style={styles.title} accessibilityRole="header">
+        {TITLES[step]}
+      </Text>
+
       <ScrollView
         style={{ flex: 1 }}
-        contentContainerStyle={[styles.content, { paddingBottom: step === 2 ? 190 : step === 1 ? 190 : 110 }]}
+        contentContainerStyle={[styles.content, { paddingBottom: footH + 24 + bottomInset }]}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
-        <View style={styles.steps}>
-          {STEPS.map((label, i) => (
-            <TouchableOpacity
-              key={label}
-              style={{ flex: 1, gap: 6 }}
-              onPress={() => (i === 0 || (i === 1 && chosenMeals.length) || (i === 2 && have)) && setStep(i)}
-            >
-              <View style={[styles.bar, { backgroundColor: i <= step ? C.accent : C.line3 }]} />
-              <Text style={[styles.stepLabel, { color: i <= step ? C.ink : C.faint }]}>
-                {i + 1}. {label}
-              </Text>
-            </TouchableOpacity>
-          ))}
-        </View>
-
         {step === 0 && (
           <>
-            <Text style={styles.body}>
-              מבשלים פעם אחת, אוכלים כמה ימים. בוחרים באיזה יום מבשלים, וכמה ימים האוכל צריך
-              להספיק.
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              style={styles.bleed}
+              contentContainerStyle={styles.days}
+            >
+              {visibleDays.map((d) => {
+                const key = dateKey(d);
+                const cook = key === dateKey(cookDate);
+                const covered = coverKeys.has(key) && !cook;
+                const isTodayCell = key === dateKey(today);
+                return (
+                  <PressableScale
+                    key={key}
+                    accessibilityLabel={`${dayName(d)} ${shortDate(d)}`}
+                    accessibilityState={{ selected: cook }}
+                    scaleTo={0.94}
+                    onPress={() => setCookDate(d)}
+                    style={[styles.dayCap, covered && styles.dayCapCovered, cook && styles.dayCapOn]}
+                  >
+                    <Text style={[styles.dayLetter, covered && { color: G.accent }, cook && { color: G.white }]}>
+                      {isTodayCell ? "היום" : DAY_LETTERS[d.getDay()]}
+                    </Text>
+                    <Text style={[styles.dayNum, covered && { color: G.accent }, cook && { color: G.white }]}>
+                      {d.getDate()}
+                    </Text>
+                  </PressableScale>
+                );
+              })}
+            </ScrollView>
+            <Text style={styles.footnote}>
+              האוכל מכסה עד {dayName(lastCover).replace("יום ", "")} · {need} ארוחות לבשל
             </Text>
-            <View style={styles.card}>
-              <Text style={styles.fieldLabel}>יום הבישול</Text>
-              <View style={styles.calHead}>
-                {DAY_LETTERS.map((l) => (
-                  <Text key={l} style={styles.calLetter}>
-                    {l}
-                  </Text>
-                ))}
+
+            <View style={styles.group}>
+              <View style={styles.groupRow}>
+                <Text style={styles.rowLabel}>ימים</Text>
+                <Stepper
+                  value={count}
+                  label="ימים"
+                  onDec={() => setCount(Math.max(1, count - 1))}
+                  onInc={() => setCount(Math.min(7, count + 1))}
+                />
               </View>
-              <View style={styles.calGrid}>
-                {grid.map((d) => {
-                  const key = dateKey(d);
-                  const past = d < today;
-                  const cook = key === dateKey(cookDate);
-                  const covered = coverKeys.has(key) && !cook;
-                  const isTodayCell = key === dateKey(today);
-                  return (
-                    <TouchableOpacity
-                      key={key}
-                      disabled={past}
-                      accessibilityLabel={`${dayName(d)} ${shortDate(d)}`}
-                      accessibilityState={{ selected: cook, disabled: past }}
-                      activeOpacity={0.8}
-                      onPress={() => setCookDate(d)}
-                      style={[
-                        styles.calCell,
-                        covered && { backgroundColor: COVERED_BG },
-                        isTodayCell && !cook && styles.calToday,
-                        cook && { backgroundColor: C.ink },
-                      ]}
+              <View style={[styles.groupRow, styles.sep]}>
+                <Text style={styles.rowLabel}>סועדים</Text>
+                <Stepper
+                  value={people}
+                  label="סועדים"
+                  onDec={() => setPeople(Math.max(1, people - 1))}
+                  onInc={() => setPeople(people + 1)}
+                />
+              </View>
+              <View style={[styles.groupRow, styles.sep]}>
+                <Text style={styles.rowLabel}>ארוחות</Text>
+                <View style={styles.mealTrack}>
+                  {BATCH_MEALS.map((m) => (
+                    <PressableScale
+                      key={m}
+                      accessibilityState={{ selected: !!meals[m] }}
+                      scaleTo={0.95}
+                      onPress={() => setMeals((x) => ({ ...x, [m]: !x[m] }))}
+                      style={[styles.mealCap, meals[m] && styles.mealCapOn]}
                     >
-                      <Text
-                        style={[
-                          styles.calNum,
-                          past && { color: C.faint2 },
-                          cook && { color: C.white },
-                        ]}
-                      >
-                        {d.getDate()}
-                      </Text>
-                      {cook && <Ionicons name="flame" size={11} color={C.white} />}
-                    </TouchableOpacity>
-                  );
-                })}
+                      <Text style={[styles.mealText, { color: meals[m] ? G.label : G.label3 }]}>{m}</Text>
+                    </PressableScale>
+                  ))}
+                </View>
               </View>
-              <Text style={styles.calNote}>
-                מבשלים ב{isToday ? "יום " : ""}
-                {longDate(cookDate).split(",")[0]}, והאוכל מכסה {count} {count === 1 ? "יום" : "ימים"}.
-              </Text>
             </View>
 
-            <View style={styles.card}>
-              <Text style={styles.fieldLabel}>מתי רוצים לסיים</Text>
+            {section("מתי רוצים לסיים")}
+            <View style={[styles.group, { padding: 14 }]}>
               <FinishBy
                 value={finishBy ? { mode: "by", time: finishBy } : { mode: "now", time: lastTime }}
                 days={false}
@@ -299,121 +359,76 @@ function BatchCooking({ recipes, meals: dayMeals, session, onSave, onShopping, o
                 }}
               />
             </View>
-
-            <View style={styles.card}>
-              <View style={styles.settingRow}>
-                <Text style={styles.fieldLabel}>כמה ימים מכסים</Text>
-                <Stepper
-                  value={count}
-                  label="ימים"
-                  onDec={() => setCount(Math.max(1, count - 1))}
-                  onInc={() => setCount(Math.min(7, count + 1))}
-                />
-              </View>
-              <View style={{ gap: 8 }}>
-                <Text style={styles.fieldLabel}>ארוחות לכסות</Text>
-                <View style={styles.row6}>
-                  {BATCH_MEALS.map((m) => (
-                    <View key={m} style={{ flex: 1 }}>
-                      <Chip label={m} on={meals[m]} onPress={() => setMeals((x) => ({ ...x, [m]: !x[m] }))} />
-                    </View>
-                  ))}
-                </View>
-              </View>
-              <View style={styles.settingRow}>
-                <Text style={styles.fieldLabel}>סועדים</Text>
-                <Stepper
-                  value={people}
-                  label="סועדים"
-                  onDec={() => setPeople(Math.max(1, people - 1))}
-                  onInc={() => setPeople(people + 1)}
-                />
-              </View>
-            </View>
-
-            <View style={styles.coverage}>
-              <Text style={styles.coverTitle}>{need} ארוחות לבשל</Text>
-              <Text style={styles.coverRange}>
-                {shortDate(cover[0])}–{shortDate(cover[cover.length - 1])} · {chosenMeals.join(" ו")}
-              </Text>
-            </View>
+            <Text style={styles.footnote}>
+              {shortDate(cover[0])}–{shortDate(lastCover)} · {chosenMeals.join(" ו")}
+            </Text>
           </>
         )}
 
         {step === 1 && (
           <>
-            <TouchableOpacity style={styles.summary} onPress={() => setStep(0)}>
-              <Text style={styles.summaryText}>
-                {dayWord} {shortDate(cookDate)} · {count} {count === 1 ? "יום" : "ימים"} · {people} סועדים
-              </Text>
-              <Text style={styles.summaryEdit}>שינוי</Text>
-            </TouchableOpacity>
-            <View style={styles.searchBox}>
-              <Ionicons name="search" size={18} color={C.ink} />
-              <TextInput
-                style={styles.searchInput}
-                value={query}
-                onChangeText={setQuery}
-                placeholder={`חיפוש ב־${recipes.length} מתכונים`}
-                placeholderTextColor={C.faint}
-                accessibilityLabel="חיפוש מתכון"
-              />
-            </View>
+            {searchOpen && (
+              <View style={styles.searchBox}>
+                <Ionicons name="search" size={18} color={G.label2} />
+                <TextInput
+                  autoFocus
+                  style={styles.searchInput}
+                  value={query}
+                  onChangeText={setQuery}
+                  placeholder={`חיפוש ב־${recipes.length} מתכונים`}
+                  placeholderTextColor={G.label3}
+                  accessibilityLabel="חיפוש מתכון"
+                />
+              </View>
+            )}
             <ScrollView
               horizontal
               showsHorizontalScrollIndicator={false}
               style={styles.bleed}
-              contentContainerStyle={{ paddingHorizontal: SCREEN_PAD, gap: 8 }}
+              contentContainerStyle={styles.chips}
             >
-              <Chip label={`הכל ${recipes.length}`} on={!category} onPress={() => setCategory(null)} />
-              {categories.map(([c, n]) => (
-                <Chip key={c} label={`${c} ${n}`} on={category === c} onPress={() => setCategory(c)} />
+              <Chip label="הכל" on={!category} onPress={() => setCategory(null)} />
+              {categories.map(([c]) => (
+                <Chip key={c} label={c} on={category === c} onPress={() => setCategory(c)} />
               ))}
             </ScrollView>
-            <Text style={styles.note}>
-              כל המתכונים שלך נמצאים כאן. מה שנשמר היטב במקרר מופיע ראשון.
-            </Text>
-            <View style={styles.list}>
+            <View style={styles.group}>
               {shown.length === 0 && <Text style={styles.empty}>לא נמצאו מתכונים</Text>}
               {shown.map((r, i) => {
                 const k = picks[r.id] || 0;
-                const f = r.fridge;
                 return (
-                  <View
-                    key={r.id}
-                    style={[styles.listRow, i > 0 && styles.divider, k > 0 && { backgroundColor: C.accentSofter }]}
-                  >
-                    <RecipeImage recipe={r} style={styles.thumb46} />
-                    <View style={{ flex: 1, gap: 2 }}>
-                      <Text style={styles.rowTitle} numberOfLines={1}>
-                        {r.title}
-                      </Text>
-                      <Text style={styles.rowMeta} numberOfLines={1}>
-                        {[r.time ? timeLabel(r.time) : null, r.cat[0]].filter(Boolean).join(" · ")}
-                      </Text>
-                      <View style={styles.fridgeRow}>
-                        <Ionicons name="snow-outline" size={13} color={f >= 3 ? C.muted2 : C.warnText} />
-                        <Text style={[styles.fridge, { color: f >= 3 ? C.muted2 : C.warnText }]}>
-                          {fridgeLine(f)}
+                  <View key={r.id} style={[styles.listRow, i > 0 && styles.sep]}>
+                    <Pressable
+                      accessibilityRole="checkbox"
+                      accessibilityLabel={r.title}
+                      accessibilityState={{ checked: k > 0 }}
+                      style={styles.pickMain}
+                      onPress={() => setK(r.id, k > 0 ? 0 : 2)}
+                    >
+                      <RecipeImage recipe={r} style={styles.thumb} />
+                      <View style={{ flex: 1, gap: 2, minWidth: 0 }}>
+                        <Text style={styles.rowTitle} numberOfLines={1}>
+                          {r.title}
+                        </Text>
+                        <Text style={styles.rowMeta} numberOfLines={1}>
+                          {[r.time ? timeLabel(r.time) : null, fridgeLine(r.fridge)].filter(Boolean).join(" · ")}
                         </Text>
                       </View>
-                    </View>
-                    {k > 0 ? (
-                      <View style={{ alignItems: "center", gap: 3 }}>
+                      <Check on={k > 0} />
+                    </Pressable>
+                    {k > 0 && (
+                      <View style={styles.qtyRow}>
                         <Stepper
+                          small
                           value={k}
-                          size={32}
-                          radius={10}
                           label={r.title}
                           onDec={() => setK(r.id, k - 1)}
                           onInc={() => setK(r.id, k + 1)}
                         />
-                        <Text style={styles.portions}>{k} ארוחות · {k * people} מנות</Text>
+                        <Text style={styles.rowMeta}>
+                          {k} ארוחות · {k * people} מנות
+                        </Text>
                       </View>
-                    ) : (
-                      <TouchableOpacity style={styles.addBtn} onPress={() => setK(r.id, 2)}>
-                        <Text style={styles.addBtnText}>+ בחירה</Text>
-                      </TouchableOpacity>
                     )}
                   </View>
                 );
@@ -424,74 +439,69 @@ function BatchCooking({ recipes, meals: dayMeals, session, onSave, onShopping, o
 
         {step === 2 && (
           <>
-            <View style={styles.stats}>
+            <View style={[styles.group, styles.stats]}>
               {[
                 [timeLabel(kitchenMinutes) || "0", "במטבח"],
                 [String(have), "קופסאות"],
                 [String(picked.length), "מתכונים"],
-              ].map(([v, l]) => (
-                <View key={l} style={styles.stat}>
+              ].map(([v, l], i) => (
+                <View key={l} style={[styles.stat, i > 0 && styles.statSep]}>
                   <Text style={styles.statValue} numberOfLines={1} adjustsFontSizeToFit>
                     {v}
                   </Text>
-                  <Text style={styles.statLabel}>{l}</Text>
+                  <Text style={styles.footnoteSm}>{l}</Text>
                 </View>
               ))}
             </View>
             {startText && <Text style={styles.startLine}>{startText}</Text>}
-            <Text style={styles.body}>
+            <Text style={styles.footnote}>
               ✦ ועוד כ־20 דק׳ לחלוקה לקופסאות. מנות שמחזיקות פחות זמן מוגשות ראשונות.
               {frozen ? ` ${frozen} מהן עוברות למקפיא, עם תזכורת להפשיר ערב קודם.` : ""}
             </Text>
-            <Text style={styles.h2}>המנות</Text>
-            <View style={styles.list}>
+            {section("המנות")}
+            <View style={styles.group}>
               {picked.map((x, i) => (
-                <View key={x.r.id} style={[styles.listRow, i > 0 && styles.divider]}>
-                  <RecipeImage recipe={x.r} style={styles.thumb30} />
-                  <View style={{ flex: 1, gap: 2 }}>
+                <View key={x.r.id} style={[styles.listRow, styles.dishRow, i > 0 && styles.sep]}>
+                  <RecipeImage recipe={x.r} style={styles.thumb} />
+                  <View style={{ flex: 1, gap: 2, minWidth: 0 }}>
                     <Text style={styles.rowTitle} numberOfLines={1}>
                       {x.r.title}
                     </Text>
                     <Text style={styles.rowMeta}>{x.k} ארוחות</Text>
                   </View>
-                  <TouchableOpacity style={styles.addBtn} onPress={() => setSwapId(x.r.id)}>
-                    <Text style={styles.addBtnText}>החלפה</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity accessibilityLabel={`הסרת ${x.r.title}`} style={styles.removeBtn} onPress={() => removeDish(x.r.id)}>
-                    <Ionicons name="close" size={18} color={C.ink} />
-                  </TouchableOpacity>
+                  <PressableScale style={styles.swapCap} onPress={() => setSwapId(x.r.id)}>
+                    <Text style={styles.swapText}>החלפה</Text>
+                  </PressableScale>
+                  <PressableScale
+                    accessibilityLabel={`הסרת ${x.r.title}`}
+                    style={styles.removeBtn}
+                    onPress={() => removeDish(x.r.id)}
+                  >
+                    <Ionicons name="close" size={16} color={G.label2} />
+                  </PressableScale>
                 </View>
               ))}
             </View>
-            <Text style={styles.h2}>חלוקה לשבוע</Text>
+            {section("חלוקה לשבוע")}
             {cover.map((date, i) => (
-              <View key={dateKey(date)} style={styles.distCard}>
+              <View key={dateKey(date)} style={styles.group}>
                 <View style={styles.dayHead}>
-                  <Text style={styles.distDay}>
-                    {i === 0 ? `${dayName(date)} · יום הבישול` : dayName(date)}
-                  </Text>
-                  <Text style={styles.dayDate}>{shortDate(date)}</Text>
+                  <Text style={styles.distDay}>{i === 0 ? `${dayName(date)} · יום הבישול` : dayName(date)}</Text>
+                  <Text style={styles.footnoteSm}>{shortDate(date)}</Text>
                 </View>
                 {slots
                   .filter((s) => s.date === date)
                   .map((s) => (
-                    <View key={s.meal} style={styles.distRow}>
+                    <View key={s.meal} style={[styles.distRow, styles.sep]}>
                       <Text style={styles.mealLabel}>{s.meal}</Text>
                       {s.r ? (
                         <>
-                          <RecipeImage recipe={s.r} style={styles.thumb30} />
-                          <Text style={styles.distTitle} numberOfLines={1}>
-                            {s.r.title}
-                          </Text>
-                          <View style={[styles.tag, { backgroundColor: s.freeze ? C.freezeBg : C.chip }]}>
-                            <Ionicons
-                              name={s.freeze ? "snow-outline" : "cube-outline"}
-                              size={13}
-                              color={s.freeze ? C.freezeFg : C.muted2}
-                            />
-                            <Text style={[styles.tagText, { color: s.freeze ? C.freezeFg : C.muted2 }]}>
-                              {s.freeze ? "מהמקפיא" : "מהמקרר"}
+                          <RecipeImage recipe={s.r} style={styles.thumbSm} />
+                          <View style={{ flex: 1, minWidth: 0 }}>
+                            <Text style={styles.distTitle} numberOfLines={1}>
+                              {s.r.title}
                             </Text>
+                            <Text style={styles.rowMeta}>{s.freeze ? "מהמקפיא" : "מהמקרר"}</Text>
                           </View>
                         </>
                       ) : (
@@ -501,88 +511,80 @@ function BatchCooking({ recipes, meals: dayMeals, session, onSave, onShopping, o
                   ))}
               </View>
             ))}
-            <TouchableOpacity style={styles.secondary} onPress={addCookShopping}>
-              <Ionicons name={shopped ? "checkmark" : "cart-outline"} size={20} color={C.ink} />
-              <Text style={styles.secondaryText}>
+            <PressableScale style={[styles.group, styles.shopRow]} onPress={addCookShopping}>
+              <Ionicons name={shopped ? "checkmark-circle" : "cart-outline"} size={22} color={G.accent} />
+              <Text style={styles.shopText}>
                 {shopped ? "המרכיבים נוספו לקניות, להוסיף שוב" : "הוספת מרכיבים לרשימת הקניות"}
               </Text>
-            </TouchableOpacity>
+            </PressableScale>
           </>
         )}
       </ScrollView>
 
-      <LinearGradient
-        colors={["rgba(245,242,235,0)", C.paper]}
-        locations={[0, 0.25]}
-        style={[styles.ctaWrap, { paddingBottom: 14 + bottomInset }]}
-        pointerEvents="box-none"
-      >
-        {step === 1 && have > 0 && (
-          <View style={styles.tray}>
-            <View style={styles.trayRow}>
-              <Text style={styles.trayText}>
-                {picked.length} {picked.length === 1 ? "מתכון" : "מתכונים"} · {Math.min(have, need)} מתוך {need} ארוחות
-              </Text>
-              {have < need && (
-                <TouchableOpacity
-                  onPress={() => {
-                    setPicks(autoCompletePicks({ recipes, picks, need }));
-                    toast("✦ נבחרו מנות שמחזיקות טוב במקרר");
-                  }}
-                >
-                  <Text style={styles.autoText}>✦ השלמה אוטומטית</Text>
-                </TouchableOpacity>
-              )}
-            </View>
-            <View style={styles.track}>
-              <View style={[styles.fill, { width: `${pct}%` }]} />
-            </View>
-          </View>
-        )}
-        {step < 2 ? (
-          <TouchableOpacity
-            activeOpacity={0.9}
-            style={[styles.cta, { opacity: step === 1 && !have ? 0.4 : 1 }]}
-            onPress={next}
-          >
-            <Text style={styles.ctaText}>{ctaLabel}</Text>
-          </TouchableOpacity>
+      <View style={[styles.footWrap, { bottom: bottomInset + 4 }]} pointerEvents="box-none">
+        {step === 0 ? (
+          <GlassButton variant="tint" size="lg" label="המשך" onPress={next} />
         ) : (
-          <View style={{ gap: 8 }}>
-            <TouchableOpacity
-              activeOpacity={0.9}
-              style={[styles.cta, !picked.length && { opacity: 0.4 }]}
-              disabled={!picked.length}
-              onPress={() => onSave(build())}
-            >
-              <Text style={styles.ctaText}>
-                {!picked.length ? "בחרו לפחות מתכון אחד" : isToday ? "שמירה להיום" : `שמירה ל${dayName(cookDate)}`}
-              </Text>
-            </TouchableOpacity>
-            <Text style={styles.ctaNote}>
-              ביום הבישול יחכה בדף הבית הכפתור ״מתחילים לבשל״.
-            </Text>
-            <TouchableOpacity
-              activeOpacity={0.8}
-              style={[styles.ctaGhost, !picked.length && { opacity: 0.4 }]}
-              disabled={!picked.length}
-              onPress={() => {
-                onSave(build(), { cookingNow: true }); // cooking now: no start reminder
-                onCookNow({
-                  picks: Object.fromEntries(picked.map((x) => [x.r.id, x.k])),
-                  people,
-                  finishBy: normalizeTime(finishBy),
-                  date: cookKey,
-                  fromCookDay: true,
-                });
-              }}
-            >
-              <Ionicons name="flame-outline" size={18} color={C.ink} />
-              <Text style={styles.ctaGhostText}>לבשל כבר עכשיו</Text>
-            </TouchableOpacity>
-          </View>
+          <Glass variant="light" radius={R.sheet - 10} style={styles.foot}>
+            {step === 1 && (
+              <View style={styles.trayRow}>
+                <Text style={styles.trayText}>
+                  {picked.length} {picked.length === 1 ? "מתכון" : "מתכונים"} · {Math.min(have, need)} מתוך {need} ארוחות
+                </Text>
+                {have < need && (
+                  <TouchableOpacity
+                    onPress={() => {
+                      setPicks(autoCompletePicks({ recipes, picks, need }));
+                      toast("✦ נבחרו מנות שמחזיקות טוב במקרר");
+                    }}
+                  >
+                    <Text style={styles.autoText}>השלמה אוטומטית</Text>
+                  </TouchableOpacity>
+                )}
+              </View>
+            )}
+            {step === 1 ? (
+              <GlassButton
+                variant="tint"
+                size="lg"
+                label={have ? "המשך" : "בחרו לפחות מתכון אחד"}
+                style={!have && { opacity: 0.45 }}
+                onPress={next}
+              />
+            ) : (
+              <View style={{ gap: 8 }}>
+                <GlassButton
+                  variant="tint"
+                  size="lg"
+                  label={!picked.length ? "בחרו לפחות מתכון אחד" : isToday ? "שמירה להיום" : `שמירה ל${dayName(cookDate)}`}
+                  disabled={!picked.length}
+                  style={!picked.length && { opacity: 0.45 }}
+                  onPress={() => onSave(build())}
+                />
+                <Text style={styles.ctaNote}>ביום הבישול יחכה בדף הבית הכפתור ״מתחילים לבשל״.</Text>
+                <GlassButton
+                  variant="light"
+                  size="md"
+                  icon="flame-outline"
+                  label="לבשל כבר עכשיו"
+                  disabled={!picked.length}
+                  style={!picked.length && { opacity: 0.45 }}
+                  onPress={() => {
+                    onSave(build(), { cookingNow: true }); // cooking now: no start reminder
+                    onCookNow({
+                      picks: Object.fromEntries(picked.map((x) => [x.r.id, x.k])),
+                      people,
+                      finishBy: normalizeTime(finishBy),
+                      date: cookKey,
+                      fromCookDay: true,
+                    });
+                  }}
+                />
+              </View>
+            )}
+          </Glass>
         )}
-      </LinearGradient>
+      </View>
       <RecipePickerSheet
         visible={swapId != null}
         title="להחליף במתכון"
@@ -596,155 +598,92 @@ function BatchCooking({ recipes, meals: dayMeals, session, onSave, onShopping, o
 
 export default BatchCooking;
 
+const SOFT_SHADOW = Platform.select({
+  web: { boxShadow: "0 2px 8px rgba(0,0,0,0.08)" },
+  default: { shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.08, shadowRadius: 6, elevation: 2 },
+});
+
 const styles = StyleSheet.create({
-  content: { paddingHorizontal: SCREEN_PAD, gap: 14 },
-  steps: { flexDirection: "row", gap: 6 },
-  bar: { height: 4, borderRadius: 2 },
-  stepLabel: { fontFamily: F.semi, fontSize: 12 },
-  body: { fontFamily: F.body, fontSize: 14, lineHeight: 21, color: C.muted2 },
-  card: { backgroundColor: C.card, borderWidth: 1, borderColor: C.line, borderRadius: 18, padding: 14, gap: 14 },
-  fieldLabel: { fontFamily: F.semi, fontSize: 13, color: C.muted2 },
-  row6: { flexDirection: "row", gap: 6 },
-  chip: { height: 36, borderRadius: 12, borderWidth: 1, alignItems: "center", justifyContent: "center" },
-  chipText: { fontFamily: F.semi, fontSize: 13 },
-  stepper: { flexDirection: "row", alignItems: "center", gap: 8 },
+  header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingTop: 4 },
+  dots: { flexDirection: "row", alignItems: "center", gap: 6 },
+  dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: "rgba(18,19,16,0.18)" },
+  srOnly: { position: "absolute", width: 1, height: 1, opacity: 0, overflow: "hidden" },
+  dotOn: { width: 22, backgroundColor: G.accent },
+  title: { ...T.largeTitle, fontSize: 32, marginTop: 14, marginBottom: 10, paddingHorizontal: PAD, textAlign: "right" },
+  content: { paddingHorizontal: PAD, gap: 12 },
+  bleed: { marginHorizontal: -PAD - 16, flexGrow: 0 },
+  days: { paddingHorizontal: PAD + 16, gap: 8, paddingVertical: 2 },
+  dayCap: {
+    width: 62,
+    height: 78,
+    borderRadius: 24,
+    backgroundColor: "rgba(255,255,255,0.7)",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 4,
+  },
+  dayCapCovered: { backgroundColor: "rgba(46,139,87,0.16)" },
+  dayCapOn: { backgroundColor: G.label },
+  dayLetter: { fontFamily: F.semi, fontSize: 13, color: G.label2 },
+  dayNum: { fontFamily: F.display900, fontSize: 26, color: G.label, fontVariant: ["tabular-nums"] },
+  footnote: { ...T.footnote, paddingHorizontal: 4 },
+  footnoteSm: { ...T.footnote, fontSize: 12 },
+  sectionLabel: { ...T.caption, marginTop: 6, paddingHorizontal: 4 },
+  group: { backgroundColor: G.white, borderRadius: R.card, overflow: "hidden" },
+  groupRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingVertical: 10, paddingHorizontal: 16 },
+  sep: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: G.sep },
+  rowLabel: { fontFamily: F.semi, fontSize: 17, color: G.label },
+  stepper: { flexDirection: "row", alignItems: "center", backgroundColor: G.white, borderWidth: 1, borderColor: G.sep, ...SOFT_SHADOW },
   stepBtn: { alignItems: "center", justifyContent: "center" },
-  stepValue: { fontFamily: F.bold, fontSize: 17, color: C.ink, minWidth: 16, textAlign: "center" },
-  coverage: { backgroundColor: C.accentSoft, borderRadius: 18, padding: 14, gap: 8 },
-  coverRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "baseline" },
-  coverTitle: { fontFamily: F.bold, fontSize: 20, color: C.ink },
-  coverRange: { fontFamily: F.medium, fontSize: 13, color: C.muted2 },
-  track: { height: 6, borderRadius: 3, backgroundColor: "rgba(255,255,255,0.2)", overflow: "hidden", alignItems: "flex-start" },
-  fill: { height: 6, borderRadius: 3, backgroundColor: C.accent },
-  autoBtn: {
-    alignSelf: "flex-start",
-    marginTop: 4,
-    height: 34,
-    paddingHorizontal: 14,
-    borderRadius: 17,
-    backgroundColor: C.accent,
-    justifyContent: "center",
-  },
-  autoBtnText: { fontFamily: F.semi, fontSize: 13, color: C.white },
-  startLine: { fontFamily: F.semi, fontSize: 14, color: C.ink },
-  removeBtn: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
-  h2: { fontFamily: F.display700, fontSize: 18, color: C.ink, marginTop: 4 },
-  list: { backgroundColor: C.card, borderWidth: 1, borderColor: C.line, borderRadius: 18, overflow: "hidden" },
-  empty: { fontFamily: F.body, fontSize: 14, color: C.muted, padding: 16 },
-  listRow: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 10, paddingHorizontal: 12 },
-  divider: { borderTopWidth: 1, borderTopColor: C.line2 },
-  thumb46: { width: 46, height: 46, borderRadius: 12 },
-  rowTitle: { fontFamily: F.semi, fontSize: 15, lineHeight: 19, color: C.ink },
-  fridgeRow: { flexDirection: "row", alignItems: "center", gap: 4 },
-  fridge: { fontFamily: F.medium, fontSize: 12 },
-  portions: { fontFamily: F.medium, fontSize: 11, color: C.muted },
-  addBtn: {
-    height: 32,
-    paddingHorizontal: 12,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: C.line4,
-    justifyContent: "center",
-  },
-  addBtnText: { fontFamily: F.semi, fontSize: 13, color: C.ink },
-  distCard: {
-    backgroundColor: C.card,
-    borderRadius: 18,
-    borderWidth: 1,
-    borderColor: C.line,
-    paddingTop: 10,
-    paddingHorizontal: 12,
-    paddingBottom: 8,
-    gap: 6,
-  },
-  dayHead: { flexDirection: "row", alignItems: "baseline", gap: 8 },
-  distDay: { fontFamily: F.display700, fontSize: 16, color: C.ink },
-  dayDate: { fontFamily: F.medium, fontSize: 12, color: C.muted },
-  distRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 3 },
-  mealLabel: { width: 58, fontFamily: F.medium, fontSize: 13, color: C.muted },
-  thumb30: { width: 30, height: 30, borderRadius: 8 },
-  distTitle: { flex: 1, fontFamily: F.semi, fontSize: 14, color: C.ink },
-  tag: { flexDirection: "row", alignItems: "center", gap: 4, height: 24, paddingHorizontal: 8, borderRadius: 12 },
-  tagText: { fontFamily: F.semi, fontSize: 11 },
-  uncovered: { flex: 1, fontFamily: F.medium, fontSize: 14, color: C.warnText },
-  stats: { flexDirection: "row", gap: 8 },
-  stat: { flex: 1, backgroundColor: C.card, borderWidth: 1, borderColor: C.line, borderRadius: 16, padding: 12, gap: 2 },
-  statValue: { fontFamily: F.bold, fontSize: 16, color: C.ink },
-  statLabel: { fontFamily: F.medium, fontSize: 12, color: C.muted },
-  timeCol: { width: 44, alignItems: "center" },
-  time: { fontFamily: F.bold, fontSize: 13, color: C.ink, fontVariant: ["tabular-nums"], writingDirection: "ltr" },
-  connector: { flex: 1, width: 2, marginVertical: 6 },
-  tlTitle: { fontFamily: F.bold, fontSize: 15, color: C.ink },
-  tlText: { fontFamily: F.body, fontSize: 14, lineHeight: 21, color: C.muted2 },
-  secondary: {
-    height: 48,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: C.line4,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-  },
-  secondaryText: { fontFamily: F.semi, fontSize: 15, color: C.ink },
-  ctaWrap: { position: "absolute", left: 0, right: 0, bottom: 0, paddingTop: 28, paddingHorizontal: SCREEN_PAD },
-  cta: { height: 52, borderRadius: 16, backgroundColor: C.accent, alignItems: "center", justifyContent: "center" },
-  ctaText: { fontFamily: F.semi, fontSize: 15, color: C.white },
-  calHead: { flexDirection: "row" },
-  calLetter: { flex: 1, textAlign: "center", fontFamily: F.medium, fontSize: 12, color: C.muted },
-  calGrid: { flexDirection: "row", flexWrap: "wrap" },
-  calCell: {
-    width: `${100 / 7}%`,
-    height: 44,
-    borderRadius: 12,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  calToday: { borderWidth: 1.5, borderColor: C.ink },
-  calNum: { fontFamily: F.semi, fontSize: 14, color: C.ink },
-  calNote: { fontFamily: F.body, fontSize: 13, color: C.muted2 },
-  settingRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  summary: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: C.accentSoft,
-    paddingHorizontal: 16,
-  },
-  summaryText: { fontFamily: F.semi, fontSize: 14, color: C.ink },
-  summaryEdit: { fontFamily: F.semi, fontSize: 14, color: C.accent },
+  stepValue: { fontFamily: F.bold, fontSize: 17, color: G.label, minWidth: 28, textAlign: "center", fontVariant: ["tabular-nums"] },
+  mealTrack: { flexDirection: "row", gap: 4, padding: 4, borderRadius: 24, backgroundColor: G.fill },
+  mealCap: { height: 34, paddingHorizontal: 16, borderRadius: 17, alignItems: "center", justifyContent: "center" },
+  mealCapOn: { backgroundColor: G.white, ...SOFT_SHADOW },
+  mealText: { fontFamily: F.semi, fontSize: 15 },
+  chips: { paddingHorizontal: PAD + 16, gap: 4, alignItems: "center" },
+  chip: { height: 38, paddingHorizontal: 16, borderRadius: 19, justifyContent: "center" },
+  chipText: { fontFamily: F.semi, fontSize: 16 },
   searchBox: {
-    height: 48,
-    borderRadius: 14,
-    backgroundColor: C.card,
-    borderWidth: 1,
-    borderColor: C.line,
+    height: 46,
+    borderRadius: 23,
+    backgroundColor: G.white,
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
-    paddingHorizontal: 14,
+    paddingHorizontal: 16,
   },
-  searchInput: { flex: 1, fontFamily: F.body, fontSize: 15, color: C.ink, padding: 0, textAlign: "right" },
-  bleed: { marginHorizontal: -SCREEN_PAD, flexGrow: 0 },
-  note: { fontFamily: F.body, fontSize: 13, color: C.muted2 },
-  rowMeta: { fontFamily: F.body, fontSize: 12, color: C.muted },
-  tray: { backgroundColor: C.ink, borderRadius: 16, padding: 12, gap: 8, marginBottom: 8 },
-  trayRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
-  trayText: { flex: 1, fontFamily: F.semi, fontSize: 14, color: C.white },
-  autoText: { fontFamily: F.semi, fontSize: 13, color: "#9fd6b4" },
-  ctaNote: { fontFamily: F.body, fontSize: 12, color: C.muted2, textAlign: "center" },
-  ctaGhost: {
-    height: 48,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: C.line4,
-    backgroundColor: C.card,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-  },
-  ctaGhostText: { fontFamily: F.semi, fontSize: 15, color: C.ink },
+  searchInput: { flex: 1, fontFamily: F.body, fontSize: 16, color: G.label, padding: 0, textAlign: "right" },
+  empty: { fontFamily: F.body, fontSize: 15, color: G.label2, padding: 16 },
+  listRow: { paddingVertical: 10, paddingHorizontal: 14, gap: 8 },
+  pickMain: { flexDirection: "row", alignItems: "center", gap: 12 },
+  dishRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+  qtyRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingStart: 52 },
+  thumb: { width: 40, height: 40, borderRadius: 12 },
+  thumbSm: { width: 32, height: 32, borderRadius: 10 },
+  rowTitle: { fontFamily: F.semi, fontSize: 16, lineHeight: 21, color: G.label },
+  rowMeta: { ...T.footnote, fontSize: 13 },
+  check: { width: 28, height: 28, borderRadius: 14, borderWidth: 1.5, borderColor: "rgba(18,19,16,0.18)", alignItems: "center", justifyContent: "center" },
+  checkOn: { backgroundColor: G.accent, borderColor: G.accent },
+  swapCap: { height: 32, paddingHorizontal: 14, borderRadius: 16, backgroundColor: G.fill, justifyContent: "center" },
+  swapText: { fontFamily: F.semi, fontSize: 13, color: G.label },
+  removeBtn: { width: 32, height: 32, borderRadius: 16, backgroundColor: G.fill, alignItems: "center", justifyContent: "center" },
+  stats: { flexDirection: "row" },
+  stat: { flex: 1, alignItems: "center", paddingVertical: 14, gap: 2 },
+  statSep: { borderStartWidth: StyleSheet.hairlineWidth, borderStartColor: G.sep },
+  statValue: { fontFamily: F.display900, fontSize: 18, color: G.label },
+  startLine: { fontFamily: F.semi, fontSize: 15, color: G.label, paddingHorizontal: 4 },
+  dayHead: { flexDirection: "row", alignItems: "baseline", gap: 8, paddingTop: 12, paddingHorizontal: 16, paddingBottom: 8 },
+  distDay: { fontFamily: F.bold, fontSize: 17, color: G.label },
+  distRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 9, paddingHorizontal: 16 },
+  mealLabel: { width: 54, fontFamily: F.medium, fontSize: 14, color: G.label2 },
+  distTitle: { fontFamily: F.semi, fontSize: 15, color: G.label },
+  uncovered: { flex: 1, fontFamily: F.medium, fontSize: 14, color: C.warnText },
+  shopRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 14, paddingHorizontal: 16 },
+  shopText: { fontFamily: F.semi, fontSize: 16, color: G.label },
+  footWrap: { position: "absolute", left: 0, right: 0, bottom: 0 },
+  foot: { padding: 10, gap: 8 },
+  trayRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8, paddingHorizontal: 8, paddingTop: 2 },
+  trayText: { flex: 1, fontFamily: F.bold, fontSize: 15, color: G.label },
+  autoText: { fontFamily: F.semi, fontSize: 14, color: G.accent },
+  ctaNote: { ...T.footnote, fontSize: 12, textAlign: "center" },
 });

@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { View, Text, ScrollView, TouchableOpacity, StyleSheet } from "react-native";
+import { View, Text, ScrollView, TouchableOpacity, Dimensions, StyleSheet } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { LinearGradient } from "expo-linear-gradient";
 import { useFocusEffect } from "@react-navigation/native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { fetchAllRecipesWithCategories } from "../util/database";
-import { Segmented, RecipeImage, useToast } from "../components/UI/kit";
+import { RecipeImage, useToast } from "../components/UI/kit";
+import { GlassButton, GlassSheet, PressableScale } from "../components/UI/glass";
+import { TAB_BAR_SPACE } from "../components/MyTabs";
 import RecipePickerSheet from "../components/RecipePickerSheet";
 import AutoFillSheet, { DEFAULT_FILL_OPTIONS } from "../components/AutoFillSheet";
 import BatchCooking from "../components/BatchCooking";
@@ -17,7 +18,7 @@ import { syncDayReminder } from "../util/reminders";
 import { clockOf } from "../util/kitchen";
 import { loadPlan, savePlan, loadCookSession, saveCookSession } from "../util/planStore";
 import { dateKey, dayName, normalizeRecipe, nextDays, shortDate } from "../util/recipeUtils";
-import { C, F, SCREEN_PAD } from "../constants/theme";
+import { C, F, G, R, T, SCREEN_PAD } from "../constants/theme";
 
 const dayLabel = (date, index) => (index === 1 ? "מחר" : dayName(date));
 
@@ -151,7 +152,10 @@ function MealPlanningScreen({ navigation, route }) {
   };
 
   // params: { picks, people, finishBy, date, fromCookDay } from the cooking day.
-  const cookNow = (params) => navigation.navigate("CookTogether", { fromCookDay: true, ...params });
+  const cookNow = (params) => {
+    setMode("daily");
+    navigation.navigate("CookTogether", { fromCookDay: true, ...params });
+  };
 
   // Stay on the cooking day so the plan is not lost; the list is one tap away.
   const batchShopping = async (items, count) => {
@@ -175,30 +179,147 @@ function MealPlanningScreen({ navigation, route }) {
             </Text>
           </View>
           <View style={styles.headBtns}>
-            <TouchableOpacity style={styles.quickBtn} onPress={() => navigation.navigate("QuickCook")}>
-              <Ionicons name="flame-outline" size={15} color={C.ink} />
-              <Text style={styles.quickBtnText}>מבשלים עכשיו</Text>
-            </TouchableOpacity>
+            <GlassButton size="sm" icon="flame-outline" label="מבשלים עכשיו" onPress={() => navigation.navigate("QuickCook")} />
             {mode === "daily" && (
-              <TouchableOpacity style={styles.aiBtn} onPress={() => setFillOpen(true)}>
-                <Text style={styles.aiBtnText}>✦ מילוי אוטומטי</Text>
-              </TouchableOpacity>
+              <GlassButton size="sm" variant="tint" label="✦ מילוי אוטומטי" onPress={() => setFillOpen(true)} />
             )}
           </View>
         </View>
         {canBatch && (
-          <Segmented
-            value={mode}
-            onChange={setMode}
-            options={[
+          <View style={styles.segTrack}>
+            {[
               { key: "daily", label: "לפי ימים", icon: "calendar-outline" },
               { key: "prep", label: "יום בישול", icon: "flame-outline" },
-            ]}
-          />
+            ].map((o) => {
+              const on = (mode === "prep" ? "prep" : "daily") === o.key;
+              return (
+                <PressableScale
+                  key={o.key}
+                  scaleTo={0.97}
+                  accessibilityState={{ selected: on }}
+                  onPress={() => setMode(o.key)}
+                  style={[styles.seg, on && styles.segOn]}
+                >
+                  <Ionicons name={o.icon} size={16} color={on ? G.label : G.label2} />
+                  <Text style={[styles.segText, { color: on ? G.label : G.label2 }]}>{o.label}</Text>
+                </PressableScale>
+              );
+            })}
+          </View>
         )}
       </View>
 
-      {mode === "prep" && canBatch ? (
+      <ScrollView
+        style={{ flex: 1 }}
+        contentContainerStyle={[styles.content, { paddingBottom: TAB_BAR_SPACE + 80 }]}
+        showsVerticalScrollIndicator={false}
+      >
+        {review && (
+          <View style={styles.banner}>
+            <Text style={styles.bannerText}>
+              ✦ שובצו {reviewCount} ארוחות מתוך המתכונים שלך. המסומנות במסגרת הן ההצעות.
+            </Text>
+            <View style={styles.bannerBtns}>
+              <TouchableOpacity style={styles.bLight} onPress={() => setReview(null)}>
+                <Text style={styles.bLightText}>אישור</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.bOutline} onPress={retry}>
+                <Text style={styles.bOutlineText}>הצעה אחרת</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.bText} onPress={undo}>
+                <Text style={styles.bTextText}>ביטול</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        )}
+
+        {days.map((date, i) => (
+          <View key={dateKey(date)} style={[styles.dayCard, i === 0 && styles.today]}>
+            <View style={styles.dayHeader}>
+              <Text style={styles.dayName}>{dayLabel(date, i)}</Text>
+              <Text style={styles.dayDate}>{shortDate(date)}</Text>
+              {i === 0 && (
+                <View style={styles.todayBadge}>
+                  <Text style={styles.todayBadgeText}>היום</Text>
+                </View>
+              )}
+              {session?.date === dateKey(date) && (
+                <View style={styles.cookBadge}>
+                  <Ionicons name="flame" size={12} color={C.white} />
+                  <Text style={styles.cookBadgeText}>יום בישול</Text>
+                </View>
+              )}
+            </View>
+            {meals.map((meal) => {
+              const key = slotKey(date, meal);
+              const r = byId(plan[key]);
+              const ai = !!review?.suggested[key];
+              const tag = prep[key];
+              return (
+                <View key={meal} style={styles.slotRow}>
+                  <Text style={styles.mealLabel}>{meal}</Text>
+                  {r ? (
+                    <>
+                      <TouchableOpacity
+                        activeOpacity={0.7}
+                        style={[
+                          styles.filled,
+                          ai && { borderWidth: 1.5, borderColor: G.accent, backgroundColor: G.accentSoft },
+                        ]}
+                        onPress={() => navigation.navigate("RecipeDisplay", { recipeId: r.id })}
+                      >
+                        <RecipeImage recipe={r} style={styles.thumb} />
+                        <View style={{ flex: 1, minWidth: 0 }}>
+                          <Text style={styles.filledTitle} numberOfLines={1}>
+                            {r.title}
+                          </Text>
+                          {!!tag && <Text style={styles.prepText}>{tag === "freeze" ? "מהמקפיא" : "מוכן מראש"}</Text>}
+                        </View>
+                        {ai && <Text style={styles.sparkle}>✦</Text>}
+                      </TouchableOpacity>
+                      <TouchableOpacity style={styles.remove} onPress={() => remove(key)} accessibilityLabel="הסרה">
+                        <Ionicons name="close" size={18} color={G.label3} />
+                      </TouchableOpacity>
+                    </>
+                  ) : (
+                    <TouchableOpacity
+                      activeOpacity={0.7}
+                      style={styles.emptySlot}
+                      onPress={() =>
+                        setPicker({
+                          key,
+                          meal,
+                          label: `${meal} · ${i === 0 ? "היום" : dayName(date)}`,
+                        })
+                      }
+                    >
+                      <Ionicons name="add" size={18} color={G.accent} />
+                      <Text style={styles.emptyText}>הוספה</Text>
+                    </TouchableOpacity>
+                  )}
+                </View>
+              );
+            })}
+          </View>
+        ))}
+      </ScrollView>
+
+      <View style={[styles.ctaWrap, { bottom: TAB_BAR_SPACE - 4 }]} pointerEvents="box-none">
+        <GlassButton
+          variant="tint"
+          size="lg"
+          icon="cart-outline"
+          label={`רשימת קניות מ־${planned} ארוחות`}
+          style={!planned && { opacity: 0.45 }}
+          onPress={buildShoppingList}
+        />
+      </View>
+
+      <GlassSheet
+        visible={mode === "prep" && canBatch}
+        onClose={() => setMode("daily")}
+        style={{ height: Dimensions.get("window").height * 0.9 }}
+      >
         <BatchCooking
           recipes={recipes}
           session={session}
@@ -207,139 +328,9 @@ function MealPlanningScreen({ navigation, route }) {
           onShopping={batchShopping}
           toast={toast}
           meals={meals}
+          onClose={() => setMode("daily")}
         />
-      ) : (
-        <>
-          <ScrollView
-            style={{ flex: 1 }}
-            contentContainerStyle={styles.content}
-            showsVerticalScrollIndicator={false}
-          >
-            {review && (
-              <View style={styles.banner}>
-                <Text style={styles.bannerText}>
-                  ✦ שובצו {reviewCount} ארוחות מתוך המתכונים שלך. המסומנות במסגרת הן ההצעות.
-                </Text>
-                <View style={styles.bannerBtns}>
-                  <TouchableOpacity style={styles.bLight} onPress={() => setReview(null)}>
-                    <Text style={styles.bLightText}>אישור</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity style={styles.bOutline} onPress={retry}>
-                    <Text style={styles.bOutlineText}>הצעה אחרת</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity style={styles.bText} onPress={undo}>
-                    <Text style={styles.bTextText}>ביטול</Text>
-                  </TouchableOpacity>
-                </View>
-              </View>
-            )}
-
-            {days.map((date, i) => (
-              <View key={dateKey(date)} style={[styles.dayCard, i === 0 && styles.today]}>
-                <View style={styles.dayHeader}>
-                  <Text style={styles.dayName}>{dayLabel(date, i)}</Text>
-                  <Text style={styles.dayDate}>{shortDate(date)}</Text>
-                  {i === 0 && (
-                    <View style={styles.todayBadge}>
-                      <Text style={styles.todayBadgeText}>היום</Text>
-                    </View>
-                  )}
-                  {session?.date === dateKey(date) && (
-                    <View style={styles.cookBadge}>
-                      <Ionicons name="flame" size={12} color={C.white} />
-                      <Text style={styles.cookBadgeText}>יום בישול</Text>
-                    </View>
-                  )}
-                </View>
-                {meals.map((meal) => {
-                  const key = slotKey(date, meal);
-                  const r = byId(plan[key]);
-                  const ai = !!review?.suggested[key];
-                  const tag = prep[key];
-                  return (
-                    <View key={meal} style={styles.slotRow}>
-                      <Text style={styles.mealLabel}>{meal}</Text>
-                      {r ? (
-                        <>
-                          <TouchableOpacity
-                            activeOpacity={0.7}
-                            style={[
-                              styles.filled,
-                              {
-                                borderWidth: ai ? 1.5 : 1,
-                                borderColor: ai ? C.accent : "transparent",
-                                backgroundColor: ai ? C.accentSofter : C.paper,
-                              },
-                            ]}
-                            onPress={() => navigation.navigate("RecipeDisplay", { recipeId: r.id })}
-                          >
-                            <RecipeImage recipe={r} style={styles.thumb} />
-                            <Text style={styles.filledTitle} numberOfLines={1}>
-                              {r.title}
-                            </Text>
-                            {ai && <Text style={styles.sparkle}>✦</Text>}
-                            {!!tag && (
-                              <View style={styles.prepTag}>
-                                <Ionicons
-                                  name={tag === "freeze" ? "snow-outline" : "cube-outline"}
-                                  size={14}
-                                  color={tag === "freeze" ? C.freezeFg : C.muted}
-                                />
-                                <Text
-                                  style={[
-                                    styles.prepText,
-                                    { color: tag === "freeze" ? C.freezeFg : C.muted },
-                                  ]}
-                                >
-                                  {tag === "freeze" ? "מקפיא" : "מוכן"}
-                                </Text>
-                              </View>
-                            )}
-                          </TouchableOpacity>
-                          <TouchableOpacity style={styles.remove} onPress={() => remove(key)}>
-                            <Ionicons name="close" size={18} color={C.faint2} />
-                          </TouchableOpacity>
-                        </>
-                      ) : (
-                        <TouchableOpacity
-                          activeOpacity={0.7}
-                          style={styles.emptySlot}
-                          onPress={() =>
-                            setPicker({
-                              key,
-                              meal,
-                              label: `${meal} · ${i === 0 ? "היום" : dayName(date)}`,
-                            })
-                          }
-                        >
-                          <Text style={styles.emptyText}>+ הוספה</Text>
-                        </TouchableOpacity>
-                      )}
-                    </View>
-                  );
-                })}
-                <View style={{ height: 7 }} />
-              </View>
-            ))}
-          </ScrollView>
-
-          <LinearGradient
-            colors={["rgba(245,242,235,0)", C.paper]}
-            locations={[0, 0.3]}
-            style={styles.ctaWrap}
-            pointerEvents="box-none"
-          >
-            <TouchableOpacity
-              activeOpacity={0.9}
-              style={[styles.cta, { opacity: planned ? 1 : 0.4 }]}
-              onPress={buildShoppingList}
-            >
-              <Ionicons name="cart-outline" size={19} color={C.white} />
-              <Text style={styles.ctaText}>רשימת קניות מ־{planned} ארוחות</Text>
-            </TouchableOpacity>
-          </LinearGradient>
-        </>
-      )}
+      </GlassSheet>
 
       <RecipePickerSheet
         visible={!!picker}
@@ -363,33 +354,21 @@ function MealPlanningScreen({ navigation, route }) {
 
 export default MealPlanningScreen;
 
+const SHADOW = { shadowColor: "#000", shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.08, shadowRadius: 3, elevation: 1 };
+
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: C.paper },
+  root: { flex: 1, backgroundColor: G.bg },
   head: { paddingHorizontal: SCREEN_PAD, gap: 14, paddingBottom: 14 },
-  titleRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-end" },
-  title: { fontFamily: F.display900, fontSize: 30, color: C.ink },
-  subtitle: { fontFamily: F.medium, fontSize: 14, color: C.muted },
-  headBtns: { flexDirection: "row", alignItems: "center", gap: 8 },
-  quickBtn: {
-    height: 38,
-    paddingHorizontal: 12,
-    borderRadius: 19,
-    backgroundColor: C.chip,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-  },
-  quickBtnText: { fontFamily: F.semi, fontSize: 13, color: C.ink },
-  aiBtn: {
-    height: 38,
-    paddingHorizontal: 14,
-    borderRadius: 19,
-    backgroundColor: C.accent,
-    justifyContent: "center",
-  },
-  aiBtnText: { fontFamily: F.semi, fontSize: 14, color: C.white },
-  content: { paddingHorizontal: SCREEN_PAD, paddingBottom: 110, gap: 14 },
-  banner: { backgroundColor: C.ink, borderRadius: 16, paddingVertical: 14, paddingHorizontal: 16, gap: 12 },
+  titleRow: { gap: 12 },
+  title: { ...T.largeTitle },
+  subtitle: { ...T.subhead, fontSize: 14 },
+  headBtns: { flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" },
+  segTrack: { flexDirection: "row", padding: 3, borderRadius: 22, backgroundColor: G.fill },
+  seg: { flex: 1, height: 38, borderRadius: 19, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6 },
+  segOn: { backgroundColor: G.white, ...SHADOW },
+  segText: { fontFamily: F.semi, fontSize: 14 },
+  content: { paddingHorizontal: SCREEN_PAD, gap: 14 },
+  banner: { backgroundColor: G.label, borderRadius: R.card, paddingVertical: 14, paddingHorizontal: 16, gap: 12 },
   bannerText: { fontFamily: F.medium, fontSize: 14, lineHeight: 20, color: C.white },
   bannerBtns: { flexDirection: "row", gap: 8 },
   bLight: { height: 34, paddingHorizontal: 14, borderRadius: 17, backgroundColor: C.card, justifyContent: "center" },
@@ -405,67 +384,24 @@ const styles = StyleSheet.create({
   bOutlineText: { fontFamily: F.semi, fontSize: 13, color: C.white },
   bText: { height: 34, paddingHorizontal: 14, justifyContent: "center" },
   bTextText: { fontFamily: F.semi, fontSize: 13, color: "rgba(255,255,255,0.75)" },
-  dayCard: { backgroundColor: C.card, borderRadius: 18, borderWidth: 1, borderColor: C.line, overflow: "hidden" },
-  today: { borderWidth: 1.5, borderColor: C.accent },
-  dayHeader: {
-    flexDirection: "row",
-    alignItems: "baseline",
-    gap: 8,
-    paddingTop: 12,
-    paddingHorizontal: 14,
-    paddingBottom: 6,
-  },
-  dayName: { fontFamily: F.display700, fontSize: 17, color: C.ink },
-  dayDate: { fontFamily: F.medium, fontSize: 13, color: C.muted },
-  todayBadge: { backgroundColor: C.accentSoft, borderRadius: 9, paddingHorizontal: 8, paddingVertical: 2 },
-  todayBadgeText: { fontFamily: F.semi, fontSize: 11, color: C.accent },
-  cookBadge: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    backgroundColor: C.ink,
-    borderRadius: 9,
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-  },
+  dayCard: { backgroundColor: G.white, borderRadius: R.card, overflow: "hidden", paddingBottom: 6 },
+  today: { borderWidth: 1.5, borderColor: G.accent },
+  dayHeader: { flexDirection: "row", alignItems: "baseline", gap: 8, paddingTop: 14, paddingHorizontal: 16, paddingBottom: 6 },
+  dayName: { fontFamily: F.bold, fontSize: 18, color: G.label },
+  dayDate: { ...T.footnote },
+  todayBadge: { backgroundColor: G.accentSoft, borderRadius: 10, paddingHorizontal: 8, paddingVertical: 2 },
+  todayBadgeText: { fontFamily: F.semi, fontSize: 11, color: G.accent },
+  cookBadge: { flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: G.label, borderRadius: 10, paddingHorizontal: 8, paddingVertical: 2 },
   cookBadgeText: { fontFamily: F.semi, fontSize: 11, color: C.white },
-  slotRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 7, paddingStart: 14, paddingEnd: 10 },
-  mealLabel: { width: 58, fontFamily: F.medium, fontSize: 13, color: C.muted },
-  filled: { flex: 1, flexDirection: "row", alignItems: "center", gap: 10, padding: 4, borderRadius: 12, minWidth: 0 },
-  thumb: { width: 34, height: 34, borderRadius: 9 },
-  filledTitle: { flex: 1, fontFamily: F.semi, fontSize: 14, color: C.ink },
-  sparkle: { color: C.accent, fontSize: 13 },
-  prepTag: { flexDirection: "row", alignItems: "center", gap: 3, paddingEnd: 4 },
-  prepText: { fontFamily: F.medium, fontSize: 11 },
-  remove: { width: 30, height: 30, alignItems: "center", justifyContent: "center" },
-  emptySlot: {
-    flex: 1,
-    height: 42,
-    borderRadius: 12,
-    borderWidth: 1.5,
-    borderStyle: "dashed",
-    borderColor: "#ddd7ca",
-    justifyContent: "center",
-    paddingHorizontal: 12,
-  },
-  emptyText: { fontFamily: F.medium, fontSize: 14, color: C.faint },
-  ctaWrap: {
-    position: "absolute",
-    left: 0,
-    right: 0,
-    bottom: 0,
-    paddingTop: 28,
-    paddingHorizontal: SCREEN_PAD,
-    paddingBottom: 14,
-  },
-  cta: {
-    height: 52,
-    borderRadius: 16,
-    backgroundColor: C.ink,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 10,
-  },
-  ctaText: { fontFamily: F.semi, fontSize: 15, color: C.white },
+  slotRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 6, paddingStart: 16, paddingEnd: 10 },
+  mealLabel: { width: 58, fontFamily: F.medium, fontSize: 13, color: G.label2 },
+  filled: { flex: 1, flexDirection: "row", alignItems: "center", gap: 10, padding: 4, borderRadius: 16, minWidth: 0, borderWidth: 1.5, borderColor: "transparent" },
+  thumb: { width: 36, height: 36, borderRadius: 11 },
+  filledTitle: { fontFamily: F.semi, fontSize: 15, color: G.label },
+  sparkle: { color: G.accent, fontSize: 13 },
+  prepText: { ...T.footnote, fontSize: 12 },
+  remove: { width: 36, height: 36, alignItems: "center", justifyContent: "center" },
+  emptySlot: { flex: 1, height: 44, borderRadius: 22, backgroundColor: G.fill, flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 14 },
+  emptyText: { fontFamily: F.semi, fontSize: 14, color: G.accent },
+  ctaWrap: { position: "absolute", left: 0, right: 0, paddingHorizontal: SCREEN_PAD },
 });

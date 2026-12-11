@@ -21,7 +21,8 @@ import { normalizeRecipe } from "../util/recipeUtils";
 import { BURNERS, OVEN_SLOTS } from "../util/kitchen";
 import { ALLERGENS, DIET_STYLES } from "../util/diet";
 import { seedSampleData } from "../util/devSeed";
-import { C, F, SCREEN_PAD } from "../constants/theme";
+import { Glass, PressableScale } from "../components/UI/glass";
+import { C, F, G, R, SCREEN_PAD } from "../constants/theme";
 
 const MEAL_INFO = {
   בוקר: ["ארוחת בוקר", ""],
@@ -120,6 +121,44 @@ function RemovableChip({ label, onRemove }) {
       <Text style={styles.removableText}>{label}</Text>
       <Ionicons name="close" size={16} color={C.white} />
     </TouchableOpacity>
+  );
+}
+
+// ---- Liquid Glass controls for "המטבח שלי" and "תזכורות" ----
+function GlassStepper({ value, min, max, onChange, label }) {
+  return (
+    <Glass variant="light" radius={20} style={styles.gStepper}>
+      <PressableScale accessibilityLabel={`הפחתת ${label}`} style={styles.gStepBtn} onPress={() => onChange(Math.max(min, value - 1))}>
+        <Ionicons name="remove" size={18} color={G.label} />
+      </PressableScale>
+      <Text style={styles.gStepValue}>{value}</Text>
+      <PressableScale accessibilityLabel={`הוספת ${label}`} style={styles.gStepBtn} onPress={() => onChange(Math.min(max, value + 1))}>
+        <Ionicons name="add" size={18} color={G.label} />
+      </PressableScale>
+    </Glass>
+  );
+}
+
+function GlassToggle({ on, onPress, label }) {
+  return (
+    <PressableScale
+      onPress={onPress}
+      accessibilityRole="switch"
+      accessibilityLabel={label}
+      accessibilityState={{ checked: on }}
+      scaleTo={0.94}
+      style={[styles.gToggle, { backgroundColor: on ? G.accent : "rgba(120,120,128,0.32)", alignItems: on ? "flex-end" : "flex-start" }]}
+    >
+      <View style={styles.gKnob} />
+    </PressableScale>
+  );
+}
+
+function LeadPill({ label, on, onPress }) {
+  return (
+    <PressableScale onPress={onPress} style={[styles.leadPill, on && { backgroundColor: G.label }]}>
+      <Text style={[styles.leadText, on && { color: G.white }]}>{label}</Text>
+    </PressableScale>
   );
 }
 
@@ -253,29 +292,31 @@ const SettingsScreen = () => {
       </View>
 
       <View style={styles.section}>
-        <Text style={styles.title}>המטבח שלי</Text>
-        <Text style={styles.sub}>
+        <Text style={styles.gTitle}>המטבח שלי</Text>
+        <Text style={styles.gSub}>
           כדי שתוכנית הבישול תתאים למטבח: כמה מנות נכנסות לתנור יחד, וכמה להבות יש.
         </Text>
-        <View style={styles.card}>
-          <View style={styles.row}>
+        <View style={styles.gCard}>
+          <View style={styles.gRow}>
             <View style={{ flex: 1, gap: 1 }}>
-              <Text style={styles.rowLabel}>מקומות בתנור</Text>
-              <Text style={styles.rowSub}>תבנית גדולה או כמות כפולה תופסת שניים</Text>
+              <Text style={styles.gLabel}>מקומות בתנור</Text>
+              <Text style={styles.gRowSub}>תבנית גדולה או כמות כפולה תופסת שניים</Text>
             </View>
-            <Stepper
+            <GlassStepper
+              label="מקומות בתנור"
               value={prefs.kitchen.ovenSlots}
               min={OVEN_SLOTS[0]}
               max={OVEN_SLOTS[1]}
               onChange={async (ovenSlots) => { await saveKitchen({ ovenSlots }); resyncReminder(); }}
             />
           </View>
-          <View style={[styles.row, styles.divider]}>
+          <View style={[styles.gRow, styles.gDivider]}>
             <View style={{ flex: 1, gap: 1 }}>
-              <Text style={styles.rowLabel}>להבות בכיריים</Text>
-              <Text style={styles.rowSub}>כמה סירים ומחבתות על האש בבת אחת</Text>
+              <Text style={styles.gLabel}>להבות בכיריים</Text>
+              <Text style={styles.gRowSub}>כמה סירים ומחבתות על האש בבת אחת</Text>
             </View>
-            <Stepper
+            <GlassStepper
+              label="להבות"
               value={prefs.kitchen.burners}
               min={BURNERS[0]}
               max={BURNERS[1]}
@@ -286,23 +327,22 @@ const SettingsScreen = () => {
       </View>
 
       <View style={styles.section}>
-        <Text style={styles.title}>תזכורות</Text>
-        <View style={styles.card}>
-          <TouchableOpacity activeOpacity={0.7} style={styles.row} onPress={changeReminder({ on: !prefs.reminder.on })}>
+        <Text style={styles.gTitle}>תזכורות</Text>
+        <View style={styles.gCard}>
+          <TouchableOpacity activeOpacity={0.7} style={styles.gRow} onPress={changeReminder({ on: !prefs.reminder.on })}>
             <View style={{ flex: 1, gap: 1 }}>
-              <Text style={styles.rowLabel}>תזכורת לפני שמתחילים לבשל</Text>
-              <Text style={styles.rowSub}>כשקובעים שעת סיום, נזכיר מתי להתחיל</Text>
+              <Text style={styles.gLabel}>תזכורת לפני שמתחילים לבשל</Text>
+              <Text style={styles.gRowSub}>כשקובעים שעת סיום, נזכיר מתי להתחיל</Text>
             </View>
-            <Toggle on={prefs.reminder.on} onPress={changeReminder({ on: !prefs.reminder.on })} />
+            <GlassToggle label="תזכורת לפני שמתחילים לבשל" on={prefs.reminder.on} onPress={changeReminder({ on: !prefs.reminder.on })} />
           </TouchableOpacity>
           {prefs.reminder.on && (
-            <View style={[styles.block, styles.divider]}>
+            <View style={[styles.gBlock, styles.gDivider]}>
               <View style={styles.wrap}>
                 {LEAD_OPTIONS.map((o) => (
-                  <Chip
+                  <LeadPill
                     key={o.lead}
                     label={o.label}
-                    dark
                     on={prefs.reminder.lead === o.lead}
                     onPress={changeReminder({ lead: o.lead })}
                   />
@@ -513,6 +553,21 @@ const styles = StyleSheet.create({
     padding: 12,
     alignItems: "flex-start",
   },
+  gTitle: { fontFamily: F.bold, fontSize: 20, color: G.label },
+  gSub: { fontFamily: F.body, fontSize: 15, lineHeight: 21, color: G.label2 },
+  gCard: { backgroundColor: G.white, borderRadius: R.card, paddingHorizontal: 4 },
+  gRow: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 14, paddingHorizontal: 14 },
+  gBlock: { paddingVertical: 14, paddingHorizontal: 14 },
+  gDivider: { borderTopWidth: 1, borderTopColor: G.sep },
+  gLabel: { fontFamily: F.semi, fontSize: 17, color: G.label },
+  gRowSub: { fontFamily: F.body, fontSize: 13, lineHeight: 18, color: G.label2 },
+  gStepper: { flexDirection: "row", alignItems: "center", height: 40, paddingHorizontal: 2 },
+  gStepBtn: { width: 38, height: 38, alignItems: "center", justifyContent: "center" },
+  gStepValue: { fontFamily: F.bold, fontSize: 17, color: G.label, minWidth: 22, textAlign: "center", fontVariant: ["tabular-nums"] },
+  gToggle: { width: 51, height: 31, borderRadius: 16, justifyContent: "center", paddingHorizontal: 2 },
+  gKnob: { width: 27, height: 27, borderRadius: 14, backgroundColor: "#fff", shadowColor: "#000", shadowOpacity: 0.25, shadowRadius: 3, shadowOffset: { width: 0, height: 2 }, elevation: 2 },
+  leadPill: { height: 38, paddingHorizontal: 16, borderRadius: 19, backgroundColor: G.fill, justifyContent: "center" },
+  leadText: { fontFamily: F.semi, fontSize: 15, color: G.label },
   noticeText: { flex: 1, fontFamily: F.body, fontSize: 13, lineHeight: 19, color: C.warnFg },
 });
 
