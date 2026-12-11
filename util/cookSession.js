@@ -4,6 +4,7 @@
 // No React and no database, so it can be tested on its own.
 import { parseIngredients } from "./recipeUtils";
 import { stepIngredientsFor, stepStages } from "./stepQuantities";
+import { dishOvenUnits, stepResource, stepTemp } from "./kitchen";
 
 // One color per recipe, readable on the dark cooking background.
 export const TRACK_COLORS = ["#f0c15a", "#8ab8f0", "#5cc487", "#f2a48f", "#c9a7e8", "#7fd1c7"];
@@ -56,11 +57,16 @@ const HANDS_ON_WORDS =
  * recipe's total time.
  */
 export function classifyStep(text) {
+  // What the step holds in the kitchen (oven, a burner) and at what heat.
+  return { ...stepTiming(text), resource: stepResource(text), temp: stepTemp(text) };
+}
+
+function stepTiming(text) {
   const s = String(text || "");
   // Overnight waits (soaking, chilling) happen outside today's cooking: only the
   // few minutes of setting them up count.
   if (/לילה/.test(s) && /משרים|להשרות|מקררים|במקרר|מתפיחים|מרינד|מעמידים|משהים/.test(s)) {
-    return { kind: "active", minutes: 3, stated: true };
+    return { kind: "active", minutes: 3, stated: true, overnight: true };
   }
   const minutes = stepMinutes(s);
   if (minutes !== null) {
@@ -92,6 +98,16 @@ export function buildTracks(items) {
   const heads = usable.map((x) => firstWords(x.r.title, 1));
   return usable.map((x, index) => {
     const steps = x.r.steps.map((text) => ({ text, ...classifyStep(text) }));
+    // Oven slots the dish takes, and the heat set when the oven was warmed up
+    // carries on to the baking steps that do not repeat it.
+    const units = dishOvenUnits(x.r.steps, x.factor || 1);
+    let heat = null;
+    for (const s of steps) {
+      if (s.overnight) s.resource = null;
+      if (s.temp && /תנור/.test(s.text)) heat = s.temp;
+      if (s.resource === "oven" && s.temp == null) s.temp = heat;
+      s.units = s.resource === "oven" ? units : s.resource === "stove" ? 1 : 0;
+    }
     // Fit the guessed hands-on minutes to what the recipe says it takes in total.
     const guessed = steps.filter((s) => !s.stated);
     const fixed = steps.filter((s) => s.stated).reduce((a, s) => a + s.minutes, 0);
@@ -111,7 +127,14 @@ export function buildTracks(items) {
       color: TRACK_COLORS[index % TRACK_COLORS.length],
       factor: x.factor || 1,
       servings: Math.round((x.r.servings || 4) * (x.factor || 1)),
-      steps: steps.map(({ text, kind, minutes }) => ({ text, kind, minutes })),
+      steps: steps.map(({ text, kind, minutes, resource, temp, units: u }) => ({
+        text,
+        kind,
+        minutes,
+        resource,
+        temp,
+        units: u,
+      })),
       ingredients,
       stages: stepStages(x.r.steps, ingredients),
     };

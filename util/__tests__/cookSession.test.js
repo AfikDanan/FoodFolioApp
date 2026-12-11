@@ -218,3 +218,24 @@ describe("a live session", () => {
     expect(minutesLeft(tracks, run, now)).toBe(0);
   });
 });
+
+describe("kitchen resources on steps", () => {
+  it("marks oven and stove steps with their size and temperature", () => {
+    const [t] = buildTracks([{ r: chicken, factor: 1 }]);
+    expect(t.steps[0]).toMatchObject({ resource: null, units: 0 });
+    expect(t.steps[2]).toMatchObject({ resource: "oven", units: 1 });
+    expect(t.steps[0].temp).toBe(200);
+    const [s] = buildTracks([{ r: soup, factor: 1 }]);
+    expect(s.steps[2]).toMatchObject({ resource: "stove", units: 1 });
+  });
+
+  it("a doubled oven dish takes the whole oven", () => {
+    const [t] = buildTracks([{ r: chicken, factor: 2 }]);
+    expect(t.steps[2]).toMatchObject({ resource: "oven", units: 2 });
+  });
+
+  it("gives an oven step the temperature set when the oven was warmed", () => {
+    const [t] = buildTracks([{ r: chicken, factor: 1 }]);
+    expect(t.steps[2].temp).toBe(200);
+  });
+});
