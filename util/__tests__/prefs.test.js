@@ -14,3 +14,17 @@ describe("kitchen settings", () => {
     expect(normalizePrefs({ kitchen: 5 }).kitchen).toEqual({ ovenSlots: 2, burners: 4 });
   });
 });
+
+describe("reminder settings", () => {
+  it("is on, 15 minutes before, by default", () => {
+    expect(normalizePrefs(null).reminder).toEqual({ on: true, lead: 15 });
+  });
+  it("keeps the allowed leads and can be turned off", () => {
+    expect(normalizePrefs({ reminder: { on: false, lead: 60 } }).reminder).toEqual({ on: false, lead: 60 });
+    expect(normalizePrefs({ reminder: { lead: 0 } }).reminder).toEqual({ on: true, lead: 0 });
+  });
+  it("rejects a lead that is not on the list", () => {
+    expect(normalizePrefs({ reminder: { lead: 7 } }).reminder.lead).toBe(15);
+    expect(normalizePrefs({ reminder: 5 }).reminder).toEqual({ on: true, lead: 15 });
+  });
+});

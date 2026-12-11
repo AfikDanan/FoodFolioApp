@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { View, Text, ScrollView, TouchableOpacity, StyleSheet, Vibration } from "react-native";
+import { View, Text, ScrollView, TouchableOpacity, StyleSheet, Vibration, Platform } from "react-native";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { useKeepAwake } from "expo-keep-awake";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -8,7 +8,8 @@ import { useToast } from "../components/UI/kit";
 import StepText from "../components/StepText";
 import DishEditor from "../components/DishEditor";
 import FinishBy, { clock } from "../components/FinishBy";
-import { finishDate, normalizeTime, planStart } from "../util/kitchen";
+import { clockOf, finishDate, normalizeTime, planStart } from "../util/kitchen";
+import { scheduleCookReminder } from "../util/reminders";
 import { itemsFromParams, itemsSignature, resolveItems } from "../util/cookItems";
 import { usePrefs } from "../util/prefs";
 import { loadCookRun, saveCookRun } from "../util/planStore";
@@ -91,11 +92,23 @@ function KitchenPlan({
   const blocks = workBlocks(tracks, plan.order);
   const empty = tracks.length === 0;
   const by = finish.mode === "by";
+  const toast = useToast();
+  const prefs = usePrefs();
   const r = planStart({ totalMin: plan.total, finishAt: finishDate(finish.day || now, finish.time), now });
   // A planned start counts from the plan; starting now (or being late) counts from now.
   const base = by && !r.late ? r.startAt : now;
   const endAt = by && !r.late ? finishDate(finish.day || now, finish.time) : r.readyIfNow;
   const facts = kitchenFacts(plan);
+  const remind = async () => {
+    if (Platform.OS === "web") return toast("תזכורות זמינות באפליקציה בטלפון");
+    const id = await scheduleCookReminder({
+      startAt: r.startAt,
+      finishBy: finish.time,
+      count: tracks.length,
+      prefs,
+    });
+    toast(id ? `נזכיר לך ב־${clockOf(new Date(r.startAt.getTime() - prefs.reminder.lead * 60000))} להתחיל לבשל` : "לא הצלחנו לקבוע תזכורת. בדקו שההתראות מאושרות");
+  };
   const waitOf = (b) => plan.waits.find((w) => w.ti === b.ti && w.si >= b.from && w.si <= b.to);
   // The n-th self-cooking segment of a lane belongs to the n-th passive step in the order.
   const passiveRes = tracks.map((_, ti) => plan.order.filter((o) => o.ti === ti && o.kind === "passive").map((o) => o.resource));
@@ -119,6 +132,13 @@ function KitchenPlan({
         </View>
 
         <FinishBy dark value={finish} days={!fromCookDay} totalMin={plan.total} onChange={onFinish} now={now} />
+        {/* Quick cook has no saved day, so offer a one-off reminder for this start time. */}
+        {by && !fromCookDay && !r.late && !empty && prefs.reminder.on && (
+          <TouchableOpacity style={styles.remindBtn} activeOpacity={0.8} onPress={remind}>
+            <Ionicons name="notifications-outline" size={16} color={C.cookFg} />
+            <Text style={styles.remindText}>תזכירו לי ב־{clockOf(new Date(r.startAt.getTime() - prefs.reminder.lead * 60000))}</Text>
+          </TouchableOpacity>
+        )}
 
         <Text style={styles.h2}>המנות</Text>
         <DishEditor items={items} recipes={recipes} onChange={onItems} />
@@ -746,6 +766,18 @@ function CookTogetherScreen({ navigation, route }) {
 export default CookTogetherScreen;
 
 const styles = StyleSheet.create({
+  remindBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    alignSelf: "flex-start",
+    gap: 6,
+    paddingVertical: 8,
+    paddingHorizontal: 14,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.25)",
+  },
+  remindText: { fontFamily: F.medium, fontSize: 13, color: C.cookFg },
   root: { flex: 1, backgroundColor: C.cookBg, paddingHorizontal: 20, gap: 12 },
   header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
   time: { flex: 1, fontFamily: F.medium, fontSize: 14, color: MUTED },

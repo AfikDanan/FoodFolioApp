@@ -7,6 +7,14 @@ import { normalizeKitchen } from "./kitchen";
 // the household eats. One JSON value, loaded once at start, shared through a hook.
 export const COOK_VIEWS = ["guided", "board"];
 
+export const REMINDER_LEADS = [0, 15, 30, 60];
+
+// Notify when it is time to start cooking: on or off, and how many minutes early.
+function normalizeReminder(raw) {
+  const r = raw && typeof raw === "object" ? raw : {};
+  return { on: r.on !== false, lead: REMINDER_LEADS.includes(r.lead) ? r.lead : 15 };
+}
+
 export function normalizePrefs(raw) {
   const p = raw && typeof raw === "object" ? raw : {};
   return {
@@ -17,6 +25,7 @@ export function normalizePrefs(raw) {
     diet: normalizeDiet(p.diet),
     // Oven slots and burners, used to plan cooking several recipes together.
     kitchen: normalizeKitchen(p.kitchen),
+    reminder: normalizeReminder(p.reminder),
   };
 }
 
@@ -45,6 +54,8 @@ export async function savePrefs(patch) {
 }
 
 export const saveKitchen = (patch) => savePrefs({ kitchen: { ...current.kitchen, ...patch } });
+
+export const saveReminder = (patch) => savePrefs({ reminder: { ...current.reminder, ...patch } });
 
 export const saveDiet = (patch) => savePrefs({ diet: { ...current.diet, ...patch } });
 

@@ -22,6 +22,7 @@ import { splitShared } from "./util/share";
 import { loadShoppingList } from "./util/shopping";
 import { loadMeals } from "./util/mealSettings";
 import { loadPrefs } from "./util/prefs";
+import * as Notifications from "expo-notifications";
 import { I18nManager } from "react-native";
 import EditRecipeScreen from "./screens/EditRecipeScreen";
 import RecipeDetailScreen from "./screens/RecipeDetailScreen";
@@ -45,6 +46,18 @@ const RtlRoot = Platform.OS === "web" ? (props) => (
 if (Platform.OS === "web") {
   document.documentElement.setAttribute("dir", "rtl");
   document.documentElement.setAttribute("lang", "he");
+}
+
+// Show the cooking reminder even while the app is open (no-op on web).
+if (Platform.OS !== "web") {
+  Notifications.setNotificationHandler({
+    handleNotification: async () => ({
+      shouldShowBanner: true,
+      shouldShowList: true,
+      shouldPlaySound: false,
+      shouldSetBadge: false,
+    }),
+  });
 }
 
 const Stack = createStackNavigator();

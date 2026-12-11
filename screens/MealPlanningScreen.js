@@ -12,6 +12,9 @@ import BatchCooking from "../components/BatchCooking";
 import { addToShoppingList, recipeToShoppingItems } from "../util/shopping";
 import { generateFill, slotKey } from "../util/planner";
 import { useMeals } from "../util/mealSettings";
+import { getPrefs } from "../util/prefs";
+import { cancelCookReminder, scheduleCookReminder, sessionStartAt } from "../util/reminders";
+import { clockOf } from "../util/kitchen";
 import { loadPlan, savePlan, loadCookSession, saveCookSession } from "../util/planStore";
 import { dateKey, dayName, normalizeRecipe, nextDays, shortDate } from "../util/recipeUtils";
 import { C, F, SCREEN_PAD } from "../constants/theme";
@@ -138,9 +141,22 @@ function MealPlanningScreen({ navigation, route }) {
     }
     commit({ ...basePlan, ...batchPlan }, { ...basePrep, ...batchPrep });
     setReview(null); // the batch replaces any pending suggestions
-    setSession(await saveCookSession(next));
+    const saved = await saveCookSession(next);
+    setSession(saved);
     setMode("daily");
     toast(`יום הבישול נשמר, ${Object.keys(batchPlan).length} ארוחות שובצו בלוח`);
+    // Remind me when to start, so the food is ready by the finish time.
+    const prefs = getPrefs();
+    const startAt = saved && sessionStartAt(saved, recipes, prefs.kitchen);
+    const id = startAt
+      ? await scheduleCookReminder({
+          startAt,
+          finishBy: saved.finishBy,
+          count: Object.keys(saved.picks).length,
+          prefs,
+        })
+      : await cancelCookReminder();
+    if (id) toast(`נזכיר לך ב־${clockOf(new Date(startAt.getTime() - prefs.reminder.lead * 60000))} להתחיל לבשל`);
   };
 
   // params: { picks, people, finishBy, date, fromCookDay } from the cooking day.

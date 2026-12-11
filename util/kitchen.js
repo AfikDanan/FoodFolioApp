@@ -97,7 +97,7 @@ export function planStart({ totalMin, finishAt, now }) {
 /** A valid "HH:MM" or null. */
 export const normalizeTime = (v) => (/^([01]\d|2[0-3]):[0-5]\d$/.test(String(v || "")) ? v : null);
 
-const clockOf = (d) => `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+export const clockOf = (d) => `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 
 /**
  * The line that says when to start so the food is ready at `finishBy` on `date`
