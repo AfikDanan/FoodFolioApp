@@ -17,7 +17,7 @@ import { buildTracks, kitchenTotal } from "../util/cookSession";
 import { getPrefs } from "../util/prefs";
 import { startLine } from "../util/kitchen";
 import { dateKey, dayName, greeting, longDate, nextDays, normalizeRecipe, timeLabel } from "../util/recipeUtils";
-import { F, G, R, T, TAB_BAR_SPACE } from "../constants/theme";
+import { F, G, R, T, useTabBarSpace } from "../constants/theme";
 
 const DAY_LETTERS = ["א׳", "ב׳", "ג׳", "ד׳", "ה׳", "ו׳", "ש׳"];
 const PAD = 16;
@@ -27,6 +27,7 @@ const meta = (r) => [r.time ? timeLabel(r.time) : null, r.cat[0]].filter(Boolean
 
 function HomeScreen({ navigation }) {
   const insets = useSafeAreaInsets();
+  const tabSpace = useTabBarSpace();
   const focused = useIsFocused();
   const topInset = Math.max(insets.top, 44);
   const toast = useToast();
@@ -139,7 +140,7 @@ function HomeScreen({ navigation }) {
       {focused && <StatusBar style="light" />}
       <ScrollView
         style={{ flex: 1 }}
-        contentContainerStyle={{ paddingBottom: TAB_BAR_SPACE + 16 }}
+        contentContainerStyle={{ paddingBottom: tabSpace }}
         showsVerticalScrollIndicator={false}
       >
         {/* Full-bleed hero */}

@@ -1,3 +1,5 @@
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+
 export const C = {
   paper: "#f5f2eb",
   card: "#fffdf9",
@@ -43,6 +45,10 @@ export const SCREEN_PAD = 20;
 // Bottom space screens reserve so content scrolls under the floating tab bar (bar 64 + gap 10 + home indicator).
 export const TAB_BAR_SPACE = 110;
 
+// The floating tab bar sits `insets.bottom + 10` above the screen bottom and is 64 tall (see MyTabs): content and floating
+// controls clear it by this much (+16 margin).
+export const useTabBarSpace = () => useSafeAreaInsets().bottom + 10 + 64 + 16;
+
 // ---- Liquid Glass design tokens (AFI-10) ----
 // Colours: surfaces, labels, separators and glass fills.
 export const G = {
@@ -66,7 +72,7 @@ export const G = {
   tint: { fill: ["rgba(64,170,110,0.92)", "rgba(36,128,78,0.86)"], border: "rgba(255,255,255,0.35)", blur: 20, tint: "light" },
   // what Glass falls back to when Reduce Transparency is on
   // clear and darkGlass sit under white text, so their solid fallbacks are dark
-  solid: { light: "#FBFAF7", sheet: "#FBFAF7", clear: "rgba(30,30,28,0.85)", dark: "#24231F", darkGlass: "#24231F", tint: "#2E8B57" },
+  solid: { light: "#FBFAF7", sheet: "#FBFAF7", clear: "#1E1E1C", dark: "#24231F", darkGlass: "#24231F", tint: "#2E8B57" },
   menuIcons: {
     link: { bg: "rgba(46,139,87,0.12)", fg: "#2E8B57" },
     camera: { bg: "rgba(10,132,255,0.12)", fg: "#0A6FD6" },

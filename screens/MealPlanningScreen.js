@@ -17,7 +17,7 @@ import { syncDayReminder } from "../util/reminders";
 import { clockOf } from "../util/kitchen";
 import { loadPlan, savePlan, loadCookSession, saveCookSession } from "../util/planStore";
 import { dateKey, dayName, normalizeRecipe, nextDays, shortDate } from "../util/recipeUtils";
-import { C, F, G, R, T, SCREEN_PAD, TAB_BAR_SPACE } from "../constants/theme";
+import { C, F, G, R, T, SCREEN_PAD, useTabBarSpace } from "../constants/theme";
 
 const dayLabel = (date, index) => (index === 1 ? "מחר" : dayName(date));
 
@@ -30,6 +30,7 @@ const omit = (obj, key) => {
 function MealPlanningScreen({ navigation, route }) {
   const insets = useSafeAreaInsets();
   const toast = useToast();
+  const tabSpace = useTabBarSpace();
   const meals = useMeals();
   const days = useMemo(() => nextDays(7), []);
   const [mode, setMode] = useState("daily");
@@ -161,7 +162,10 @@ function MealPlanningScreen({ navigation, route }) {
     await addToShoppingList(items);
     toast(`נוספו מרכיבים ל־${count} מתכונים, מוכפלים לכמות הנדרשת`, {
       label: "לקניות",
-      onPress: () => navigation.navigate("Shopping List"),
+      onPress: () => {
+        setMode("daily");
+        navigation.navigate("Shopping List");
+      },
     });
   };
 
@@ -210,7 +214,7 @@ function MealPlanningScreen({ navigation, route }) {
 
       <ScrollView
         style={{ flex: 1 }}
-        contentContainerStyle={[styles.content, { paddingBottom: TAB_BAR_SPACE + 80 }]}
+        contentContainerStyle={[styles.content, { paddingBottom: tabSpace + 80 }]}
         showsVerticalScrollIndicator={false}
       >
         {review && (
@@ -303,7 +307,7 @@ function MealPlanningScreen({ navigation, route }) {
         ))}
       </ScrollView>
 
-      <View style={[styles.ctaWrap, { bottom: TAB_BAR_SPACE - 4 }]} pointerEvents="box-none">
+      <View style={[styles.ctaWrap, { bottom: tabSpace }]} pointerEvents="box-none">
         <GlassButton
           variant="tint"
           size="lg"

@@ -14,7 +14,6 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import * as Clipboard from "expo-clipboard";
 import * as ExpoImagePicker from "expo-image-picker";
-import * as DocumentPicker from "expo-document-picker";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   fetchAllCategories,
@@ -372,8 +371,15 @@ function AddRecipeScreen({ navigation, route }) {
   // "מקובץ PDF": pick a PDF file and read it with the same import as a PDF shared into the app.
   const importPdfFile = async () => {
     setTab("link");
+    // importFromPdf reads a file uri with expo-file-system (no base64/data input), which a browser file cannot give it.
+    if (Platform.OS === "web") {
+      toast("ייבוא מקובץ PDF זמין באפליקציה בטלפון. אפשר להדביק כאן קישור");
+      return;
+    }
     let picked;
     try {
+      // required here, not at the top: a dev client built without the native module must still open this screen
+      const DocumentPicker = require("expo-document-picker");
       picked = await DocumentPicker.getDocumentAsync({ type: "application/pdf", copyToCacheDirectory: true });
     } catch (e) {
       console.error("Error picking PDF:", e);

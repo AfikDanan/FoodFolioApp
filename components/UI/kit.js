@@ -19,7 +19,7 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { C, F } from "../../constants/theme";
+import { C, F, useTabBarSpace } from "../../constants/theme";
 import getImageSource from "../../util/image";
 import { departments } from "../../constants/recipeConstants";
 import { hasPhoto, tintFor } from "../../util/recipeUtils";
@@ -181,13 +181,18 @@ const ToastHostContext = createContext(null);
 // while it is open, the page's own outlet steps aside so there is a single toast on screen.
 export function ToastOutlet({ inModal = false }) {
   const host = useContext(ToastHostContext);
+  const insets = useSafeAreaInsets();
+  const tabSpace = useTabBarSpace();
   if (!host || host.message === null) return null;
   if (!inModal && host.hosted > 0) return null;
   const { message, opacity, hide } = host;
   return (
     <Animated.View
       pointerEvents={message.action ? "box-none" : "none"}
-      style={[kit.toastWrap, inModal && { bottom: 24 }, { opacity }]}
+      style={[kit.toastWrap, // inside a sheet the toast sits at the top, clear of the sheet's footer buttons; on the page, above the tab bar
+        inModal ? { bottom: undefined, top: insets.top + 8 } : { bottom: tabSpace + 8 },
+        { opacity },
+      ]}
     >
       <View style={[kit.toast, message.action && kit.toastWithAction]}>
         <Text style={[kit.toastText, message.action && { textAlign: "auto", flexShrink: 1 }]}>{message.text}</Text>

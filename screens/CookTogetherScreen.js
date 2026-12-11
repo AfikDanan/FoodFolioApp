@@ -34,6 +34,7 @@ import {
   workBlocks,
 } from "../util/cookSession";
 import { Glass, GlassButton, PressableScale } from "../components/UI/glass";
+import { stepCountdown } from "./countdownAnchor";
 import { C, F, G, R } from "../constants/theme";
 
 const MUTED = "rgba(255,255,255,0.6)";
@@ -243,15 +244,14 @@ const HMS = (ms) => {
   const ss = String(s % 60).padStart(2, "0");
   return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${ss}` : `${m}:${ss}`;
 };
-// `run` + `tracks` identify the plan state: the end moment is fixed when it changes, and the seconds then
-// count down from that fixed moment (so they never creep or jump when the estimate rounds to another minute).
-function Countdown({ left, now, run, tracks }) {
-  const anchor = useRef({ run: undefined, tracks: undefined, at: 0 });
-  if (anchor.current.run !== run || anchor.current.tracks !== tracks) anchor.current = { run, tracks, at: now + left * 60000 };
-  const ms = Math.max(0, anchor.current.at - now);
+// `ticking` is false while every timer is paused: the countdown then holds (see countdownAnchor).
+function Countdown({ left, now, ticking }) {
+  const state = useRef(null);
+  state.current = stepCountdown(state.current, { left, now, ticking });
+  const { at, ms } = state.current;
   return (
     <View style={styles.countWrap} accessibilityLabel={`נותרו כ־${Math.max(1, Math.round(left))} דקות`}>
-      <Text style={styles.countSub}>הכל מוכן ב־{clock(new Date(anchor.current.at))}</Text>
+      <Text style={styles.countSub}>הכל מוכן ב־{clock(new Date(at))}</Text>
       <Text style={styles.countNum}>{HMS(ms)}</Text>
     </View>
   );
@@ -921,7 +921,7 @@ function CookTogetherScreen({ navigation, route }) {
         <View style={{ width: 44 }} />
       </View>
 
-      {phase === "run" && !finished && <Countdown left={left} now={now} run={run} tracks={tracks} />}
+      {phase === "run" && !finished && <Countdown left={left} now={now} ticking={run.some((s) => s.phase !== "paused" && s.phase !== "done")} />}
 
       {phase === "plan" && (
         <KitchenPlan

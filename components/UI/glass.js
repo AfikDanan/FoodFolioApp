@@ -136,18 +136,21 @@ const SIZES = { sm: 36, md: 44, lg: 52 };
 
 // Glass circle (icon only) or capsule (label, optional icon) button.
 export function GlassButton({ icon, label, variant = "light", size = "md", onPress, style, accessibilityLabel, ...rest }) {
+  const reduced = useReducedTransparency();
   const h = SIZES[size] || SIZES.md;
-  const dark = variant === "dark" || variant === "tint";
+  // the solid fallback of "clear" is dark, so with Reduce Transparency on it takes light content too
+  const dark = variant === "dark" || variant === "tint" || (variant === "clear" && reduced);
   const color = dark ? "#fff" : G.label;
+  const { outer, inner } = splitLayoutStyle(style);
   return (
-    <PressableScale onPress={onPress} accessibilityLabel={accessibilityLabel || label} {...rest}>
+    <PressableScale onPress={onPress} accessibilityLabel={accessibilityLabel || label} style={outer} {...rest}>
       <Glass
         variant={variant}
         radius={h / 2}
         style={[
           { height: h, minWidth: h, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 8 },
           label ? { paddingHorizontal: h * 0.5 } : { width: h },
-          style,
+          inner,
         ]}
       >
         {icon ? <Ionicons name={icon} size={h * 0.45} color={color} /> : null}
