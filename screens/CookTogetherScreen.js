@@ -106,6 +106,7 @@ function KitchenPlan({
       finishBy: finish.time,
       count: tracks.length,
       prefs,
+      kind: "quick", // separate from the saved cooking day's reminder
     });
     toast(id ? `נזכיר לך ב־${clockOf(new Date(r.startAt.getTime() - prefs.reminder.lead * 60000))} להתחיל לבשל` : "לא הצלחנו לקבוע תזכורת. בדקו שההתראות מאושרות");
   };

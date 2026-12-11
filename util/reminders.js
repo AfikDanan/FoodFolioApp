@@ -1,12 +1,20 @@
 import { Platform } from "react-native";
 import * as Notifications from "expo-notifications";
-import { getMeta, setMeta } from "./database";
 import { buildTracks, kitchenTotal } from "./cookSession";
 import { finishDate, normalizeTime, planStart } from "./kitchen";
 
 // A local notification at the time to start cooking. Every native call is
 // wrapped so a failure here never breaks saving a plan.
-const ID_KEY = "cook_reminder_id";
+// Two kinds: the saved cooking day ("day") and the quick-cook button ("quick").
+// Each has one fixed notification identifier, so scheduling again replaces it.
+const identifierOf = (kind) => `cook-reminder-${kind === "quick" ? "quick" : "day"}`;
+// Schedule/cancel calls run one after another, so fast repeats cannot interleave.
+let chain = Promise.resolve();
+const serialized = (fn) => {
+  const run = chain.then(fn, fn);
+  chain = run.catch(() => {});
+  return run;
+};
 const CHANNEL = "cooking";
 
 /** startAt minus `lead` minutes, or null when that moment is not in the future. */
@@ -32,17 +40,15 @@ export function sessionStartAt(session, recipes, kitchen, now = new Date()) {
   }).startAt;
 }
 
-export async function cancelCookReminder() {
+async function cancelNow(kind) {
   try {
-    const id = await getMeta(ID_KEY);
-    if (id) {
-      await setMeta(ID_KEY, "");
-      await Notifications.cancelScheduledNotificationAsync(id);
-    }
+    await Notifications.cancelScheduledNotificationAsync(identifierOf(kind));
   } catch (e) {
     // nothing scheduled, or no native support: fine
   }
 }
+
+export const cancelCookReminder = (kind = "day") => serialized(() => cancelNow(kind));
 
 async function hasPermission() {
   let p = await Notifications.getPermissionsAsync();
@@ -54,8 +60,10 @@ async function hasPermission() {
  * Replaces the cooking reminder. Resolves to the notification id, or null when
  * nothing was scheduled (off, web, time passed, no permission, or an error).
  */
-export async function scheduleCookReminder({ startAt, finishBy, count, prefs, now = new Date() }) {
-  await cancelCookReminder();
+export const scheduleCookReminder = (args) => serialized(() => scheduleNow(args));
+
+async function scheduleNow({ startAt, finishBy, count, prefs, kind = "day", now = new Date() }) {
+  await cancelNow(kind);
   const { on, lead } = prefs?.reminder || {};
   if (!on || Platform.OS === "web") return null;
   const at = reminderTime({ startAt, lead, now });
@@ -68,15 +76,16 @@ export async function scheduleCookReminder({ startAt, finishBy, count, prefs, no
         importance: Notifications.AndroidImportance.DEFAULT,
       });
     }
+    const recipes = count === 1 ? "מתכון אחד" : `${count} מתכונים`;
     const title = lead > 0 ? `בעוד ${lead} דק׳ מתחילים לבשל` : "מתחילים לבשל";
     const body = lead > 0
-      ? `כדי שהכל יהיה מוכן ב־${finishBy} (${count} מתכונים).`
-      : `כדי שהכל יהיה מוכן ב־${finishBy}, הגיע הזמן להתחיל (${count} מתכונים).`;
+      ? `כדי שהכל יהיה מוכן ב־${finishBy} (${recipes}).`
+      : `כדי שהכל יהיה מוכן ב־${finishBy}, הגיע הזמן להתחיל (${recipes}).`;
     const id = await Notifications.scheduleNotificationAsync({
+      identifier: identifierOf(kind),
       content: { title, body },
       trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: at, channelId: CHANNEL },
     });
-    await setMeta(ID_KEY, id);
     return id;
   } catch (e) {
     return null;

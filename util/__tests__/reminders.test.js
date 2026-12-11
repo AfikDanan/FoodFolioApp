@@ -23,13 +23,18 @@ const now = new Date(2026, 11, 11, 12, 0);
 const startAt = new Date(2026, 11, 11, 17, 0);
 const on = { reminder: { on: true, lead: 15 } };
 
-let n;
+// Models the OS: scheduling with an existing identifier replaces it.
+let scheduled;
 beforeEach(async () => {
-  n = 0;
-  await cancelCookReminder(); // drop an id left by the previous test
+  scheduled = new Map();
   jest.clearAllMocks();
   N.getPermissionsAsync.mockResolvedValue({ granted: true, canAskAgain: true });
-  N.scheduleNotificationAsync.mockImplementation(async () => `id${++n}`);
+  N.scheduleNotificationAsync.mockImplementation(async ({ identifier, ...rest }) => {
+    await Promise.resolve();
+    scheduled.set(identifier, rest);
+    return identifier;
+  });
+  N.cancelScheduledNotificationAsync.mockImplementation(async (id) => { scheduled.delete(id); });
 });
 
 describe("reminderTime", () => {
@@ -48,7 +53,7 @@ describe("scheduleCookReminder", () => {
 
   it("schedules a date trigger and keeps the id", async () => {
     const id = await scheduleCookReminder(args);
-    expect(id).toBe("id1");
+    expect(id).toBe("cook-reminder-day");
     const call = N.scheduleNotificationAsync.mock.calls[0][0];
     expect(call.trigger.type).toBe("date");
     expect(call.trigger.date).toEqual(new Date(2026, 11, 11, 16, 45));
@@ -57,13 +62,36 @@ describe("scheduleCookReminder", () => {
   it("cancels the previous reminder before a new one", async () => {
     await scheduleCookReminder(args);
     await scheduleCookReminder(args);
-    expect(N.cancelScheduledNotificationAsync).toHaveBeenCalledWith("id1");
+    expect(N.cancelScheduledNotificationAsync).toHaveBeenCalledWith("cook-reminder-day");
+    expect(scheduled.size).toBe(1);
+  });
+  it("two concurrent schedules leave exactly one notification for the kind", async () => {
+    await Promise.all([scheduleCookReminder(args), scheduleCookReminder(args)]);
+    expect([...scheduled.keys()]).toEqual(["cook-reminder-day"]);
+    await cancelCookReminder();
+    expect(scheduled.size).toBe(0);
+  });
+  it("keeps the day and quick reminders apart", async () => {
+    await scheduleCookReminder(args);
+    await scheduleCookReminder({ ...args, kind: "quick" });
+    expect([...scheduled.keys()].sort()).toEqual(["cook-reminder-day", "cook-reminder-quick"]);
+    await cancelCookReminder("quick");
+    expect([...scheduled.keys()]).toEqual(["cook-reminder-day"]);
+    await scheduleCookReminder({ ...args, kind: "quick" });
+    await cancelCookReminder(); // day only
+    expect([...scheduled.keys()]).toEqual(["cook-reminder-quick"]);
+  });
+  it("says one recipe in the singular", async () => {
+    await scheduleCookReminder({ ...args, count: 1 });
+    expect(scheduled.get("cook-reminder-day").content.body).toContain("(מתכון אחד)");
+    await scheduleCookReminder({ ...args, count: 2 });
+    expect(scheduled.get("cook-reminder-day").content.body).toContain("(2 מתכונים)");
   });
   it("schedules nothing when off, but cancels the old one", async () => {
     await scheduleCookReminder(args);
     const r = await scheduleCookReminder({ ...args, prefs: { reminder: { on: false, lead: 15 } } });
     expect(r).toBeNull();
-    expect(N.cancelScheduledNotificationAsync).toHaveBeenCalledWith("id1");
+    expect(scheduled.size).toBe(0);
     expect(N.scheduleNotificationAsync).toHaveBeenCalledTimes(1);
   });
   it("returns null when the time has passed", async () => {
@@ -79,7 +107,7 @@ describe("scheduleCookReminder", () => {
   it("asks for permission when undetermined", async () => {
     N.getPermissionsAsync.mockResolvedValue({ granted: false, canAskAgain: true });
     N.requestPermissionsAsync.mockResolvedValue({ granted: true });
-    expect(await scheduleCookReminder(args)).toBe("id1");
+    expect(await scheduleCookReminder(args)).toBe("cook-reminder-day");
   });
   it("never throws when the native call fails", async () => {
     N.scheduleNotificationAsync.mockRejectedValue(new Error("boom"));
@@ -94,11 +122,10 @@ describe("scheduleCookReminder", () => {
 });
 
 describe("cancelCookReminder", () => {
-  it("cancels the stored id once", async () => {
+  it("cancels by the fixed identifier", async () => {
     await scheduleCookReminder({ startAt, finishBy: "19:00", count: 1, prefs: on, now });
     await cancelCookReminder();
-    await cancelCookReminder();
-    expect(N.cancelScheduledNotificationAsync).toHaveBeenCalledTimes(1);
+    expect(scheduled.size).toBe(0);
   });
 });
 
