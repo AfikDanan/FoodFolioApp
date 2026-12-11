@@ -9,7 +9,7 @@ import StepText from "../components/StepText";
 import DishEditor from "../components/DishEditor";
 import FinishBy, { clock } from "../components/FinishBy";
 import { clockOf, finishDate, normalizeTime, planStart } from "../util/kitchen";
-import { scheduleCookReminder } from "../util/reminders";
+import { cancelCookReminder, reminderTime, scheduleCookReminder } from "../util/reminders";
 import { itemsFromParams, itemsSignature, resolveItems } from "../util/cookItems";
 import { usePrefs } from "../util/prefs";
 import { loadCookRun, saveCookRun } from "../util/planStore";
@@ -110,6 +110,8 @@ function KitchenPlan({
     });
     toast(id ? `נזכיר לך ב־${clockOf(new Date(r.startAt.getTime() - prefs.reminder.lead * 60000))} להתחיל לבשל` : "לא הצלחנו לקבוע תזכורת. בדקו שההתראות מאושרות");
   };
+  // A reminder only makes sense while its moment (start minus the lead) is still ahead.
+  const canRemind = !!reminderTime({ startAt: r.startAt, lead: prefs.reminder.lead, now });
   const waitOf = (b) => plan.waits.find((w) => w.ti === b.ti && w.si >= b.from && w.si <= b.to);
   // The n-th self-cooking segment of a lane belongs to the n-th passive step in the order.
   const passiveRes = tracks.map((_, ti) => plan.order.filter((o) => o.ti === ti && o.kind === "passive").map((o) => o.resource));
@@ -135,7 +137,7 @@ function KitchenPlan({
 
         <FinishBy dark value={finish} days={!fromCookDay} totalMin={plan.total} onChange={onFinish} now={now} />
         {/* Quick cook has no saved day, so offer a one-off reminder for this start time. */}
-        {by && !fromCookDay && !r.late && !empty && prefs.reminder.on && (
+        {by && !fromCookDay && !r.late && !empty && prefs.reminder.on && canRemind && (
           <TouchableOpacity style={styles.remindBtn} activeOpacity={0.8} onPress={remind}>
             <Ionicons name="notifications-outline" size={16} color={C.cookFg} />
             <Text style={styles.remindText}>תזכירו לי ב־{clockOf(new Date(r.startAt.getTime() - prefs.reminder.lead * 60000))}</Text>
@@ -270,6 +272,15 @@ const statusOf = (s, now, isCurrent) => {
   if (left !== null) return { text: mmss(left), dir: "ltr" };
   return { text: isCurrent ? "עכשיו" : "בתור", dir: "rtl" };
 };
+
+// What holds the oven ("oven") or a burner: the soonest end of its running timers
+// (ms from now), or null when every holder is paused.
+function holdEnd(tracks, run, resource, now) {
+  const ends = run
+    .filter((s, ti) => s.phase === "waiting" && tracks[ti].steps[s.i].resource === resource)
+    .map((s) => timerLeft(s, now));
+  return ends.length ? Math.min(...ends) : null;
+}
 
 // ---- Option A: one step at a time -------------------------------------------
 function Guided({ tracks, run, now, current, kitchen, onPick, onDone, onSkip, onPause, onPrev, canPrev }) {
@@ -441,7 +452,7 @@ function Guided({ tracks, run, now, current, kitchen, onPick, onDone, onSkip, on
 }
 
 // ---- Option B: every recipe on one board -----------------------------------
-function Board({ tracks, run, now, current, onDone, onSkip, onPause }) {
+function Board({ tracks, run, now, current, kitchen, onDone, onSkip, onPause }) {
   return (
     <ScrollView style={{ flex: 1 }} contentContainerStyle={{ gap: 10, paddingBottom: 16 }}>
       {tracks.map((t, ti) => {
@@ -460,6 +471,9 @@ function Board({ tracks, run, now, current, onDone, onSkip, onPause }) {
         const step = t.steps[s.i];
         const left = timerLeft(s, now);
         const ready = s.phase === "ready";
+        // The oven or burners are full of running timers: no start yet.
+        const blocked = ready ? blockedBy(tracks, run, ti, kitchen) : null;
+        const holdMs = blocked ? holdEnd(tracks, run, blocked, now) : null;
         return (
           <View
             key={t.id}
@@ -506,6 +520,11 @@ function Board({ tracks, run, now, current, onDone, onSkip, onPause }) {
                   <Text style={styles.smallBtnText}>מוכן כבר</Text>
                 </TouchableOpacity>
               </View>
+            ) : blocked ? (
+              <Text style={[styles.waitsYou, { color: t.color }]}>
+                {blocked === "oven" ? "מחכים לתנור" : "מחכים ללהבה"}{" "}
+                {holdMs === null ? "בהשהיה" : `עד ${clock(new Date(now + holdMs))}`}
+              </Text>
             ) : (
               <View style={styles.rowCenter}>
                 <Text style={[styles.waitsYou, { color: t.color }]}>
@@ -546,6 +565,8 @@ function CookTogetherScreen({ navigation, route }) {
     return time ? { mode: "by", day, time } : { mode: "now", day, time: "18:00" };
   });
   const [clockNow, setClockNow] = useState(() => new Date());
+  // Identifies the dishes this screen was opened with, even after they are edited here.
+  const origin = useMemo(() => itemsSignature(itemsFromParams(params)), []); // eslint-disable-line react-hooks/exhaustive-deps
   const signature = useMemo(() => itemsSignature(items), [items]);
   const tracks = useMemo(() => (recipes ? buildTracks(resolveItems(items, recipes)) : null), [items, recipes]);
   const [phase, setPhase] = useState("plan"); // plan | run
@@ -567,10 +588,14 @@ function CookTogetherScreen({ navigation, route }) {
       if (!alive) return;
       setRecipes(all);
       // A session left more than 12 hours ago is stale, not something to resume.
-      // It resumes only for the very same dishes and servings.
+      // It resumes when it began from these same params (even if its dishes were
+      // edited since); older saves without an origin must match the dishes exactly.
       const fresh = saved && Date.now() - (saved.at || 0) < 12 * 3600 * 1000;
-      const built = buildTracks(resolveItems(items, all));
-      if (fresh && saved.signature === signature && saved.run?.length === built.length) {
+      const savedItems = saved?.origin && Array.isArray(saved.items) ? saved.items : items;
+      const same = saved?.origin ? saved.origin === origin : saved?.signature === signature;
+      const built = buildTracks(resolveItems(savedItems, all));
+      if (fresh && same && saved.run?.length === built.length) {
+        setItems(savedItems);
         setRun(saved.run);
         setPhase("run");
       }
@@ -592,9 +617,9 @@ function CookTogetherScreen({ navigation, route }) {
   // Remember the place in the session.
   const persist = useCallback(
     (next) => {
-      saveCookRun(next && !allDone(next) ? { signature, run: next, at: Date.now() } : null).catch(() => {});
+      saveCookRun(next && !allDone(next) ? { origin, items, signature, run: next, at: Date.now() } : null).catch(() => {});
     },
-    [signature]
+    [origin, items, signature]
   );
 
   const update = useCallback(
@@ -632,6 +657,7 @@ function CookTogetherScreen({ navigation, route }) {
 
   const view_ = view || prefs.cookView;
   const start = () => {
+    cancelCookReminder(params.fromCookDay ? "day" : "quick"); // cooking has begun
     update(startRun(tracks), { record: false });
     setNow(Date.now());
     setPhase("run");
@@ -756,6 +782,7 @@ function CookTogetherScreen({ navigation, route }) {
           run={run}
           now={now}
           current={current}
+          kitchen={prefs.kitchen}
           onDone={onDone}
           onSkip={onSkip}
           onPause={onPause}

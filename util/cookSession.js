@@ -216,6 +216,9 @@ function fits(step, holds, kitchen) {
   return same.length + 1 <= kitchen.burners;
 }
 
+// Unlike simulate (oven held from setup, active stove steps hold a burner), only
+// running/paused timers hold here: with one cook the active step is the cook's
+// current step, so only timers can block another step.
 /** What running timers hold right now in a live session. */
 function liveHolds(tracks, run, except = -1) {
   const holds = [];
