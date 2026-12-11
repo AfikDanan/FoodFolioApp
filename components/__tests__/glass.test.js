@@ -92,6 +92,23 @@ it.each([["reduced motion", true], ["animated", false]])("add menu navigates onl
   expect(navigation.navigate).toHaveBeenCalledWith("AddRecipe", { start: "pdf", at: expect.any(Number) });
 });
 
+it("add menu still unmounts and navigates when the fade-out was interrupted but the menu stays closed", async () => {
+  a11y({});
+  const callbacks = [];
+  jest.spyOn(Animated, "timing").mockImplementation(() => ({ start: (cb) => cb && callbacks.push(cb), stop: jest.fn() }));
+  jest.spyOn(Animated, "spring").mockImplementation(() => ({ start: jest.fn(), stop: jest.fn() }));
+  const navigation = { navigate: jest.fn() };
+  const menu = (visible) => <AddMenu visible={visible} onClose={jest.fn()} navigation={navigation} bottom={10} />;
+  const { rerender } = render(menu(true));
+  await act(async () => {});
+  fireEvent.press(screen.getByText("מקובץ PDF"));
+  rerender(menu(false));
+  await act(async () => {});
+  act(() => callbacks.forEach((cb) => cb({ finished: false })));
+  expect(screen.queryByTestId("add-menu")).toBeNull();
+  expect(navigation.navigate).toHaveBeenCalledWith("AddRecipe", { start: "pdf", at: expect.any(Number) });
+});
+
 it("PressableScale puts layout props on the Pressable and looks on the scaled inner view", async () => {
   a11y({});
   const { outer, inner } = splitLayoutStyle([

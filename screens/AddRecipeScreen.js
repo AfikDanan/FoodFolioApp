@@ -186,6 +186,7 @@ function AddRecipeScreen({ navigation, route }) {
     handledStart.current = stamp;
     if (start === "manual") resetToForm("manual");
     else if (start === "screenshot" || start === "pdf") {
+      setTab(start === "pdf" ? "link" : "photo");
       // wait for the screen transition so the system picker is not dismissed by it (InteractionManager is gone from RN core)
       const timer = setTimeout(() => (start === "pdf" ? importPdfFile() : importScreenshots()), PICKER_DELAY);
       return () => clearTimeout(timer);

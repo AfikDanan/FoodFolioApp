@@ -60,6 +60,8 @@ export function AddMenu({ visible, onClose, navigation, bottom }) {
   const p = useRef(new Animated.Value(0)).current;
   const [mounted, setMounted] = useState(visible);
   const native = Platform.OS !== "web";
+  const visibleRef = useRef(visible);
+  visibleRef.current = visible;
   const pending = useRef(null); // the chosen way of adding, navigated to after the fade-out
 
   useEffect(() => {
@@ -70,7 +72,8 @@ export function AddMenu({ visible, onClose, navigation, bottom }) {
       else Animated.spring(p, { toValue: 1, ...SPRING.menu, useNativeDriver: native }).start();
     } else if (mounted) {
       const done = ({ finished }) => {
-        if (!finished) return;
+        // an interrupted fade still unmounts unless the menu was reopened meanwhile
+        if (!finished && visibleRef.current) return;
         setMounted(false);
         // navigate only once the menu (and its Modal) is gone, so a system picker opened by the next screen is not dismissed with it
         const start = pending.current;
