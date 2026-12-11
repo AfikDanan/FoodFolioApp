@@ -32,12 +32,12 @@
 | Packing time | Cooking-day plan shows the same kitchen time as everywhere else; packing (20 min) is a separate line, not added to the number. |
 | Editing during cooking | Recipes can be changed only on the plan screen, before "מתחילים לבשל". |
 | Edits from a cooking day | Changes on the kitchen plan apply to this cooking only. The cooking-day plan step (in Meal Plan) is where swaps also update the week. A note on the kitchen plan says so, with a link. |
-| Reminders | No push reminder at start time in this round (needs `expo-notifications`). Follow-up if wanted. |
+| Reminders | Bar approved (2026-12-11): a local notification at the computed start time, with a Settings switch to turn it off and a choice of how early (at start, 15, 30 or 60 min before). Default: on, 15 min before. Adds `expo-notifications` (new build). |
 
 ## Global Constraints
 
 - All UI copy is Hebrew, RTL, in the app's existing voice (short, plain sentences, `·` separators).
-- No new npm dependencies. Icons: `Ionicons`, plus `MaterialCommunityIcons` (`stove`, `toaster-oven`) from `@expo/vector-icons`.
+- No new npm dependencies, except `expo-notifications` for Task 10 (approved by Bar). Icons: `Ionicons`, plus `MaterialCommunityIcons` (`stove`, `toaster-oven`) from `@expo/vector-icons`.
 - Pure logic stays in `util/` with no React and no database imports, unit-tested.
 - With the default kitchen and recipes whose steps use no oven or stove, `simulate()` must return exactly what it returns today (existing `cookSession.test.js` stays green unchanged).
 - Bar's rule for every Linear issue: documented, tested, short code comments, before/after screenshots for UI changes. Screenshots go to `/mnt/project-files/foodfolio-screens/afi-8/` (Expo web build + Playwright, 390×844, deviceScaleFactor 2; the web preview auto-seeds sample recipes via `util/devSeed.js`).
@@ -294,6 +294,28 @@ Changes:
 - [ ] **Step 5:** Screenshots: step 1 with finish time, step 3 with the dish list and start time, Home card with start time, and the 1:13 vs 1:33 bug before/after.
 - [ ] **Step 6: Commit** `feat(cooking-day): finish time, computed start, swap dishes`.
 
+### Task 10: Start-time reminder
+
+**Files:**
+- Create: `util/reminders.js`
+- Modify: `util/prefs.js` (`reminder: { on: true, lead: 15 }`), `screens/SettingsScreen.js`, `screens/MealPlanningScreen.js` (schedule on save), `screens/CookTogetherScreen.js` (quick-cook "תזכירו לי"), `app.json`, `package.json`
+- Test: `util/__tests__/reminders.test.js` (mock `expo-notifications`)
+
+**Interfaces:**
+- Consumes: `planStart` (Task 4), `kitchenTotal` (Task 3)
+- Produces:
+  - `reminderTime({ startAt: Date, lead: number, now: Date }) -> Date | null` (null when already past)
+  - `scheduleCookReminder({ startAt, finishBy, title, prefs }) -> Promise<string | null>` (cancels the previous one first; no-op when off, on web, or permission denied)
+  - `cancelCookReminder() -> Promise<void>`
+  - prefs `reminder: { on: boolean, lead: 0 | 15 | 30 | 60 }`
+
+Copy: title "מתחילים לבשל", body "כדי שהכל יהיה מוכן ב־{finishBy}, הגיע הזמן להתחיל ({n} מתכונים)." With lead > 0: "בעוד {lead} דק׳ מתחילים לבשל".
+
+- [ ] **Step 1: Failing tests:** reminder time = start − lead; null when in the past; scheduling while off calls nothing; a second schedule cancels the first id; `normalizePrefs` defaults `{ on: true, lead: 15 }` and rejects lead 7.
+- [ ] **Step 2–4:** FAIL → implement → PASS.
+- [ ] **Step 5:** Settings screenshot with the reminder switch and lead chips.
+- [ ] **Step 6: Commit** `feat: remind me when to start cooking`.
+
 ### Task 9: Docs, Linear and PR
 
 - [ ] README "Features": add just-cook mode, finish-by planner and kitchen settings.
@@ -306,5 +328,5 @@ Changes:
 ## Open questions for Bar (defaults above are used unless Bar says otherwise)
 
 1. Kitchen defaults: oven 2 slots and 4 burners, adjustable in Settings. OK?
-2. Should "just cook" also be reachable from a recipe page ("לבשל עם עוד מתכונים")? Not in this plan.
+2. (answered: reminders yes, with a setting) Should "just cook" also be reachable from a recipe page ("לבשל עם עוד מתכונים")? Not in this plan.
 3. A reminder notification at the computed start time needs `expo-notifications` (new native dependency, new build). Worth adding next?
