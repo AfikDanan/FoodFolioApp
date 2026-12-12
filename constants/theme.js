@@ -65,6 +65,8 @@ export const G = {
   scrim: "rgba(20,20,18,0.28)",
   // glass fills (two-stop gradient, top-left to bottom-right) and borders per variant
   light: { fill: ["rgba(255,255,255,0.78)", "rgba(250,250,247,0.55)"], border: "rgba(255,255,255,0.9)", blur: 50, tint: "light" },
+  // nav bar and nutrition card: light glass that is much more opaque
+  bar: { fill: ["rgba(255,255,255,0.94)", "rgba(250,250,247,0.9)"], border: "rgba(255,255,255,0.9)", blur: 50, tint: "light" },
   // sheets are nearly opaque so what is behind them does not show through as a blur
   sheet: { fill: ["rgba(255,255,255,0.95)", "rgba(250,250,247,0.94)"], border: "rgba(255,255,255,0.9)", blur: 50, tint: "light" },
   clear: { fill: ["rgba(255,255,255,0.42)", "rgba(255,255,255,0.14)"], border: "rgba(255,255,255,0.5)", blur: 30, tint: "light" },
@@ -72,7 +74,7 @@ export const G = {
   tint: { fill: ["rgba(64,170,110,0.92)", "rgba(36,128,78,0.86)"], border: "rgba(255,255,255,0.35)", blur: 20, tint: "light" },
   // what Glass falls back to when Reduce Transparency is on
   // clear and darkGlass sit under white text, so their solid fallbacks are dark
-  solid: { light: "#FBFAF7", sheet: "#FBFAF7", clear: "#1E1E1C", dark: "#24231F", darkGlass: "#24231F", tint: "#2E8B57" },
+  solid: { light: "#FBFAF7", bar: "#FBFAF7", sheet: "#FBFAF7", clear: "#1E1E1C", dark: "#24231F", darkGlass: "#24231F", tint: "#2E8B57" },
   menuIcons: {
     link: { bg: "rgba(46,139,87,0.12)", fg: "#2E8B57" },
     camera: { bg: "rgba(10,132,255,0.12)", fg: "#0A6FD6" },

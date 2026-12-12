@@ -111,7 +111,7 @@ export function AddMenu({ visible, onClose, navigation, bottom }) {
       {/* full-screen LTR layer: `left` in a native RTL root means "start", so the menu would flip to the right of the + */}
       <View {...ltrProps} style={[StyleSheet.absoluteFill, ltrStyle]} pointerEvents="box-none">
         <Animated.View style={[styles.menu, { bottom: bottom + BAR_H + 10 }, menuStyle]} testID="add-menu">
-          <Glass variant="light" radius={R.menu} style={{ width: MENU_W, padding: 8 }}>
+          <Glass variant="bar" radius={R.menu} style={{ width: MENU_W, padding: 8 }}>
             {ADD_ITEMS.map((it, i) => (
               <PressableScale key={it.start} onPress={() => go(it.start)} accessibilityLabel={it.title} testID={`add-${it.start}`}>
                 <View {...rtlProps} style={[styles.item, i > 0 && styles.itemSep, rtlStyle]}>
@@ -175,7 +175,7 @@ function TabBar({ state, navigation }) {
     <View style={styles.root} pointerEvents="box-none">
       <View {...ltrProps} style={[styles.wrap, ltrStyle, { bottom }]} pointerEvents="box-none">
         <PlusButton open={menu} onPress={() => setMenu(true)} />
-        <Glass variant="light" radius={R.tabBar} style={[styles.bar, ltrStyle]} {...ltrProps}>
+        <Glass variant="bar" radius={R.tabBar} style={[styles.bar, ltrStyle]} {...ltrProps}>
           {[...ORDER].reverse().map((name) => (
             <TabItem
               key={name}

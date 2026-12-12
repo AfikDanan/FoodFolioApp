@@ -28,7 +28,7 @@ export function NutritionButton({ onPress, bottom }) {
     <View {...ltrProps} style={[StyleSheet.absoluteFill, ltrStyle]} pointerEvents="box-none">
       <View style={[styles.fabWrap, { bottom }]} pointerEvents="box-none">
         <PressableScale onPress={onPress} accessibilityLabel="ערכים תזונתיים" testID="nutrition-button">
-          <Glass variant="light" radius={FAB / 2} style={styles.fab}>
+          <Glass variant="bar" radius={FAB / 2} style={styles.fab}>
             <Ionicons name="nutrition-outline" size={28} color={G.accent} />
           </Glass>
         </PressableScale>
@@ -123,7 +123,7 @@ export default function NutritionCard({ visible, onClose, bottom, state, serving
       {/* full-screen LTR layer so card and ✕ sit physically left on native too (text inside stays RTL) */}
       <View {...ltrProps} style={[StyleSheet.absoluteFill, ltrStyle]} pointerEvents="box-none">
         <Animated.View style={[styles.card, { bottom: bottom + FAB + 10 }, cardStyle]} testID="nutrition-card">
-          <Glass variant="light" radius={R.menu} style={{ width, paddingHorizontal: 16, paddingTop: 14, paddingBottom: 6 }}>
+          <Glass variant="bar" radius={R.menu} style={{ width, paddingHorizontal: 16, paddingTop: 14, paddingBottom: 6 }}>
             <View {...rtlProps} style={rtlStyle}>
               <View style={styles.head}>
                 <Text style={styles.cap}>ערכים תזונתיים · הערכה</Text>
@@ -179,7 +179,7 @@ export default function NutritionCard({ visible, onClose, bottom, state, serving
         </Animated.View>
         <View style={[styles.fabWrap, { bottom }]} pointerEvents="box-none">
           <PressableScale onPress={onClose} accessibilityLabel="סגירה" testID="nutrition-close">
-            <Glass variant="light" radius={FAB / 2} style={styles.fab}>
+            <Glass variant="bar" radius={FAB / 2} style={styles.fab}>
               <Ionicons name="close" size={32} color={G.label} />
             </Glass>
           </PressableScale>

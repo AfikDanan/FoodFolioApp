@@ -347,17 +347,20 @@ function HomeScreen({ navigation }) {
           )}
 
           {/* Cook right now, no day and no plan. */}
-          <PressableScale accessibilityRole="button" onPress={() => navigation.navigate("QuickCook")}>
-            <Glass variant="light" radius={R.card} style={styles.quickCook}>
-              <View style={styles.quickIcon}>
-                <Ionicons name="flame" size={20} color="#E07A2E" />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={T.bodyBold}>מבשלים עכשיו</Text>
-                <Text style={styles.rowSub}>בוחרים מתכונים ומתחילים, בלי תכנון</Text>
-              </View>
-              <Ionicons name="chevron-back" size={20} color={G.label3} />
-            </Glass>
+          <PressableScale
+            accessibilityRole="button"
+            testID="home-quick-cook"
+            style={[styles.group, styles.quickCook]}
+            onPress={() => navigation.navigate("QuickCook")}
+          >
+            <View style={styles.quickIcon}>
+              <Ionicons name="flame" size={20} color="#E07A2E" />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={T.bodyBold}>מבשלים עכשיו</Text>
+              <Text style={styles.rowSub}>בוחרים מתכונים ומתחילים, בלי תכנון</Text>
+            </View>
+            <Ionicons name="chevron-back" size={20} color={G.label3} />
           </PressableScale>
 
           {/* Today's meals */}

@@ -1,5 +1,5 @@
 jest.mock("expo-blur", () => ({ BlurView: ({ children }) => children || null }));
-jest.mock("expo-linear-gradient", () => ({ LinearGradient: () => null }));
+jest.mock("expo-linear-gradient", () => ({ LinearGradient: jest.fn(() => null) }));
 jest.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
 jest.mock("react-native-safe-area-context", () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
@@ -256,4 +256,22 @@ it("only the grabber strip of a GlassSheet takes drag gestures", async () => {
   await act(async () => {});
   expect(screen.getByTestId("sheet-grab").props.onResponderMove).toBeDefined();
   expect(screen.getByText("inside").props.onResponderMove).toBeUndefined();
+});
+
+it("variant bar uses the bar fill and solid", async () => {
+  const { G } = require("../../constants/theme");
+  const { LinearGradient } = require("expo-linear-gradient");
+  expect(G.bar.fill).toEqual(["rgba(255,255,255,0.94)", "rgba(250,250,247,0.9)"]);
+  expect(G.solid.bar).toBe("#FBFAF7");
+  a11y({ transparency: false });
+  LinearGradient.mockClear();
+  render(<Glass variant="bar"><Text>x</Text></Glass>);
+  await act(async () => {});
+  expect(LinearGradient.mock.calls.some(([props]) => props.colors === G.bar.fill)).toBe(true);
+  a11y({ transparency: true });
+  render(<Glass testID="gb" variant="bar"><Text>x</Text></Glass>);
+  await act(async () => {});
+  expect(screen.getByTestId("gb").props.style.flat(3)).toEqual(
+    expect.arrayContaining([expect.objectContaining({ backgroundColor: G.solid.bar })])
+  );
 });
