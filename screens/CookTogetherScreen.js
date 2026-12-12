@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Alert, View, Text, ScrollView, TouchableOpacity, StyleSheet, Vibration, Platform } from "react-native";
-import { LinearGradient } from "expo-linear-gradient";
+import { Alert, View, Text, ScrollView, StyleSheet, Vibration, Platform } from "react-native";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { useKeepAwake } from "expo-keep-awake";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -37,19 +36,14 @@ import {
 } from "../util/cookSession";
 import { Glass, GlassButton, PressableScale } from "../components/UI/glass";
 import { stepCountdown } from "./countdownAnchor";
-import { C, F, G, R } from "../constants/theme";
+import Button from "../components/UI/Button";
+import { F, G, R, SHADOWS, withAlpha } from "../constants/theme";
 
-const MUTED = "rgba(255,255,255,0.6)";
-const SOFT = "rgba(255,255,255,0.12)";
-const WHITE = "#fff";
-const AMBER = "#FFB570";
+const MUTED = G.onDarkMuted;
+const SOFT = G.darkLine;
+const WHITE = G.onDark;
+const AMBER = G.cookWarn;
 
-// "#rrggbb" + alpha -> rgba string.
-const hexA = (hex, a) => {
-  const h = String(hex || "#E88C3C").replace("#", "");
-  const n = parseInt(h.length === 3 ? h.replace(/./g, "$&$&") : h, 16);
-  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
-};
 
 // Clock time `minutes` after `base` (a Date).
 const clockAt = (base, minutes) => clock(new Date(base.getTime() + minutes * 60000));
@@ -93,7 +87,7 @@ function Badge({ n, color, size = 20 }) {
         justifyContent: "center",
       }}
     >
-      <Text style={{ fontFamily: F.bold, fontSize: size * 0.6, color: C.cookBg }}>{n}</Text>
+      <Text style={{ fontFamily: F.bold, fontSize: size * 0.6, color: G.cookBg }}>{n}</Text>
     </View>
   );
 }
@@ -117,7 +111,7 @@ function Glow({ color, size, top, left, right, alpha = 0.075, steps = 7 }) {
               borderRadius: d / 2,
               top: (size - d) / 2,
               left: (size - d) / 2,
-              backgroundColor: hexA(color, alpha),
+              backgroundColor: withAlpha(color, alpha),
             }}
           />
         );
@@ -142,7 +136,7 @@ function Ambient({ color, color2 }) {
 }
 
 // A ring that fills with progress (0..1), drawn with two clipped half-rings (no react-native-svg).
-function Ring({ size = 44, width = 4.5, progress = 0, color, track = "rgba(255,255,255,0.18)", children }) {
+function Ring({ size = 44, width = 4.5, progress = 0, color, track = G.darkFill3, children }) {
   const p = Math.max(0, Math.min(1, progress));
   const half = size / 2;
   const arc = (rot) => ({
@@ -174,20 +168,6 @@ function Ring({ size = 44, width = 4.5, progress = 0, color, track = "rgba(255,2
   );
 }
 
-// White capsule button on the dark screen ("סיימתי, הלאה", "מתחילים לבשל").
-function WhiteCapsule({ label, icon, onPress, style, disabled, ...rest }) {
-  return (
-    <View style={[{ flex: 1 }, style]}>
-      <PressableScale onPress={onPress} accessibilityLabel={label} {...rest}>
-        <LinearGradient colors={["#FFFFFF", "#EDEBE6"]} start={{ x: 0, y: 0 }} end={{ x: 0.4, y: 1 }} style={[styles.capsule, disabled && { opacity: 0.4 }]}>
-          {icon ? <Ionicons name={icon} size={20} color={G.dark} /> : null}
-          <Text style={styles.capsuleText}>{label}</Text>
-        </LinearGradient>
-      </PressableScale>
-    </View>
-  );
-}
-
 // Small dark glass round button (pause/play).
 function MiniButton({ icon, label, onPress }) {
   return (
@@ -200,9 +180,7 @@ function MiniButton({ icon, label, onPress }) {
 // Dark glass capsule button with text ("מוכן כבר").
 function MiniCapsule({ label, onPress }) {
   return (
-    <PressableScale onPress={onPress} style={styles.miniCapsule}>
-      <Text style={styles.smallBtnText}>{label}</Text>
-    </PressableScale>
+    <Button size="sm" variant="onDarkSoft" title={label} onPress={onPress} style={styles.miniCapsule} />
   );
 }
 
@@ -212,7 +190,7 @@ function ParallelRow({ track, sub, time, progress, paused, tag, onRing, onSkip }
     <Glass variant="dark" radius={26} style={styles.parRow}>
       {onRing ? (
         <PressableScale onPress={onRing} accessibilityLabel="השהיית הטיימר">
-          <Ring size={44} progress={progress || 0} color={track.color} track={hexA(track.color, 0.25)}>
+          <Ring size={44} progress={progress || 0} color={track.color} track={withAlpha(track.color, 0.25)}>
             <Ionicons name={paused ? "play" : "pause"} size={14} color={WHITE} />
           </Ring>
         </PressableScale>
@@ -375,7 +353,7 @@ function KitchenPlan({
                               <MaterialCommunityIcons
                                 name={res === "oven" ? "toaster-oven" : "stove"}
                                 size={10}
-                                color={C.cookBg}
+                                color={G.cookBg}
                               />
                             )}
                           </View>
@@ -429,13 +407,13 @@ function KitchenPlan({
           </>
         )}
       </ScrollView>
-      <WhiteCapsule
-        label={empty ? "בחרו לפחות מתכון אחד" : "מתחילים לבשל"}
+      <Button
+        variant="onDark"
+        style={styles.capsule}
+        title={empty ? "בחרו לפחות מתכון אחד" : "מתחילים לבשל"}
         icon={empty ? null : "flame"}
         disabled={empty}
-        accessibilityState={{ disabled: empty }}
         onPress={empty ? undefined : onStart}
-        style={{ flex: 0 }}
       />
     </>
   );
@@ -535,7 +513,7 @@ function Guided({ tracks, run, now, current, kitchen, onPick, onDone, onSkip, on
               onPress={() => onPick(ti)}
               style={[
                 styles.chip,
-                { backgroundColor: on ? "rgba(255,255,255,0.14)" : "rgba(255,255,255,0.06)", borderColor: on ? tr.color : "rgba(255,255,255,0.1)" },
+                { backgroundColor: on ? G.darkFill2 : G.darkFillFaint, borderColor: on ? tr.color : G.darkFill },
               ]}
             >
               <View style={styles.chipTop}>
@@ -631,8 +609,10 @@ function Guided({ tracks, run, now, current, kitchen, onPick, onDone, onSkip, on
           </Glass>
         </PressableScale>
         {t && (
-          <WhiteCapsule
-            label={step.kind === "passive" ? `סיימתי, מפעילים טיימר` : "סיימתי, הלאה"}
+          <Button
+            variant="onDark"
+            style={[styles.capsule, { flex: 1 }]}
+            title={step.kind === "passive" ? `סיימתי, מפעילים טיימר` : "סיימתי, הלאה"}
             onPress={() => onDone(current)}
           />
         )}
@@ -705,7 +685,7 @@ function Board({ tracks, run, now, current, kitchen, onDone, onSkip, onPause }) 
             {left !== null ? (
               <View style={styles.rowCenter}>
                 <PressableScale onPress={() => onPause(ti)} accessibilityLabel="השהיית הטיימר">
-                  <Ring size={44} progress={timerProgress(t, s, now)} color={t.color} track={hexA(t.color, 0.25)}>
+                  <Ring size={44} progress={timerProgress(t, s, now)} color={t.color} track={withAlpha(t.color, 0.25)}>
                     <Ionicons name={s.phase === "paused" ? "play" : "pause"} size={14} color={WHITE} />
                   </Ring>
                 </PressableScale>
@@ -725,14 +705,14 @@ function Board({ tracks, run, now, current, kitchen, onDone, onSkip, onPause }) 
                 <Text style={[styles.waitsYou, { color: t.color }]}>
                   {s.fromTimer ? "מחכה לך, הטיימר הסתיים" : "מחכה לך"}
                 </Text>
-                <PressableScale onPress={() => onDone(ti)} accessibilityLabel={step.kind === "passive" ? "סיימתי, מפעילים טיימר" : "סיימתי את השלב"}>
-                  <View style={styles.doneBtn}>
-                    <Ionicons name="checkmark" size={18} color={C.cookBg} />
-                    <Text style={styles.doneBtnText}>
-                      {step.kind === "passive" ? "סיימתי, מפעילים טיימר" : "סיימתי את השלב"}
-                    </Text>
-                  </View>
-                </PressableScale>
+                <Button
+                  variant="onDark"
+                  size="sm"
+                  icon="checkmark"
+                  style={styles.doneBtn}
+                  title={step.kind === "passive" ? "סיימתי, מפעילים טיימר" : "סיימתי את השלב"}
+                  onPress={() => onDone(ti)}
+                />
               </View>
             )}
           </Glass>
@@ -934,7 +914,7 @@ function CookTogetherScreen({ navigation, route }) {
         <View style={styles.header}>
           <GlassButton variant="dark" icon="close" accessibilityLabel="יציאה מהבישול" onPress={() => navigation.goBack()} />
         </View>
-        <Text style={{ fontFamily: F.medium, fontSize: 16, color: "#fff", textAlign: "center", marginTop: 40 }}>
+        <Text style={{ fontFamily: F.medium, fontSize: 16, color: G.white, textAlign: "center", marginTop: 40 }}>
           לא הצלחנו לטעון את המתכונים
         </Text>
       </View>
@@ -977,8 +957,6 @@ function CookTogetherScreen({ navigation, route }) {
     setView(v);
   };
 
-  const glowTrack = (phase === "run" && current >= 0 ? tracks[current] : tracks[0]) || null;
-  const glow2 = tracks.find((t) => t !== glowTrack);
 
   return (
     <View
@@ -987,7 +965,7 @@ function CookTogetherScreen({ navigation, route }) {
         { paddingTop: insets.top + 12, paddingBottom: Math.max(insets.bottom, 16) + 8 },
       ]}
     >
-      <Ambient color={glowTrack?.color || "#E88C3C"} color2={glow2?.color || "#4682E6"} />
+      <Ambient color={G.cookGlowA} color2={G.cookGlowB} />
       <View style={styles.header}>
         <GlassButton variant="dark" icon="close" accessibilityLabel="יציאה מהבישול" onPress={close} />
         {phase === "run" && !finished ? (
@@ -1038,13 +1016,13 @@ function CookTogetherScreen({ navigation, route }) {
       {phase === "run" && finished && (
         <View style={styles.finished}>
           <Glass variant="dark" radius={52} style={styles.finishBadge}>
-            <Ionicons name="checkmark" size={56} color="#5cc487" />
+            <Ionicons name="checkmark" size={56} color={G.cookStep} />
           </Glass>
           <Text style={styles.finishTitle}>הכל מוכן, בתיאבון</Text>
           <Text style={styles.finishSub}>
             בישלתם {tracks.length} מתכונים תוך {elapsedMin} דקות.
           </Text>
-          <WhiteCapsule label="סיום" onPress={finishCooking} style={{ flex: 0, alignSelf: "stretch", marginTop: 18 }} />
+          <Button variant="onDark" title="סיום" onPress={finishCooking} style={[styles.capsule, { alignSelf: "stretch", marginTop: 18 }]} />
         </View>
       )}
 
@@ -1082,15 +1060,15 @@ function CookTogetherScreen({ navigation, route }) {
 export default CookTogetherScreen;
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: G.dark, paddingHorizontal: 16, gap: 12, overflow: "hidden" },
+  root: { flex: 1, backgroundColor: G.cookBg, paddingHorizontal: 16, gap: 12, overflow: "hidden" },
   header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8, minHeight: 44 },
   time: { flex: 1, textAlign: "center", fontFamily: F.semi, fontSize: 15, color: MUTED },
   switch: { padding: 3, height: 44 },
   switchBtn: { height: 38, paddingHorizontal: 18, borderRadius: 19, justifyContent: "center" },
-  switchOn: { backgroundColor: "rgba(255,255,255,0.22)" },
+  switchOn: { backgroundColor: G.darkFillSwitch },
   switchText: { fontFamily: F.semi, fontSize: 14, color: WHITE },
   countWrap: { alignItems: "center", marginTop: 4 },
-  countSub: { fontFamily: F.semi, fontSize: 14, color: "rgba(255,255,255,0.65)" },
+  countSub: { fontFamily: F.semi, fontSize: 14, color: G.onDark3 },
   countNum: {
     fontFamily: F.light,
     fontSize: 72,
@@ -1101,37 +1079,25 @@ const styles = StyleSheet.create({
     writingDirection: "ltr",
     textAlign: "center",
   },
-  capsule: {
-    height: 60,
-    borderRadius: 30,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    ...Platform.select({
-      web: { boxShadow: "0 10px 30px rgba(0,0,0,0.4), inset 0 -1px 1px rgba(0,0,0,0.1)" },
-      default: { shadowColor: "#000", shadowOpacity: 0.4, shadowRadius: 14, shadowOffset: { width: 0, height: 8 } },
-    }),
-  },
-  capsuleText: { fontFamily: F.semi, fontSize: 18, color: G.dark },
+  capsule: { height: 60, borderRadius: 30, ...SHADOWS.dark },
   mini: { width: 40, height: 40, borderRadius: 20, backgroundColor: SOFT, alignItems: "center", justifyContent: "center" },
-  miniCapsule: { height: 34, paddingHorizontal: 11, borderRadius: 18, backgroundColor: SOFT, justifyContent: "center" },
+  miniCapsule: { height: 34, borderRadius: 17 },
   remindBtn: { flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: 9, paddingHorizontal: 16 },
   remindText: { fontFamily: F.medium, fontSize: 13, color: WHITE },
   sub: { fontFamily: F.body, fontSize: 13, lineHeight: 19, color: MUTED },
-  planSub: { fontFamily: F.medium, fontSize: 15, lineHeight: 20, color: "rgba(255,255,255,0.85)" },
+  planSub: { fontFamily: F.medium, fontSize: 15, lineHeight: 20, color: G.onDark2 },
   planTitle: { fontFamily: F.display900, fontSize: 34, lineHeight: 40, letterSpacing: -0.7, color: WHITE },
   chart: { padding: 16, gap: 12 },
   laneHead: { flexDirection: "row", alignItems: "center", gap: 8 },
   laneName: { flex: 1, fontFamily: F.semi, fontSize: 14, color: WHITE },
   laneAmount: { fontFamily: F.body, fontSize: 12, color: MUTED },
-  laneTrack: { height: 12, borderRadius: 6, backgroundColor: "rgba(255,255,255,0.08)" },
+  laneTrack: { height: 12, borderRadius: 6, backgroundColor: G.darkFillSoft },
   legend: { flexDirection: "row", gap: 18, marginTop: 2 },
   legendItem: { flexDirection: "row", alignItems: "center", gap: 6 },
   legendDot: { width: 14, height: 8, borderRadius: 4, backgroundColor: WHITE },
   legendText: { fontFamily: F.medium, fontSize: 12, color: MUTED },
   h2: { fontFamily: F.display700, fontSize: 20, color: WHITE },
-  h3: { fontFamily: F.semi, fontSize: 13, color: "rgba(255,255,255,0.55)", marginHorizontal: 6 },
+  h3: { fontFamily: F.semi, fontSize: 13, color: G.onDarkFaint, marginHorizontal: 6 },
   orderRow: { flexDirection: "row", alignItems: "flex-start", gap: 10 },
   orderTime: { width: 44, fontFamily: F.bold, fontSize: 14, color: WHITE, writingDirection: "ltr", textAlign: "left", fontVariant: ["tabular-nums"] },
   orderText: { fontFamily: F.semi, fontSize: 14, lineHeight: 20, color: WHITE },
@@ -1162,17 +1128,17 @@ const styles = StyleSheet.create({
   passiveText: { flex: 1, fontFamily: F.body, fontSize: 13, lineHeight: 19, color: MUTED },
   parRow: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 12, paddingHorizontal: 14 },
   parName: { fontFamily: F.semi, fontSize: 16, color: WHITE },
-  parSub: { fontFamily: F.body, fontSize: 13, color: "rgba(255,255,255,0.6)" },
+  parSub: { fontFamily: F.body, fontSize: 13, color: G.onDarkMuted },
   parTime: { fontFamily: F.medium, fontSize: 22, color: WHITE, writingDirection: "ltr", fontVariant: ["tabular-nums"] },
-  tag: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12, backgroundColor: "rgba(255,160,77,0.15)" },
+  tag: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12, backgroundColor: G.tagBg },
   tagText: { fontFamily: F.semi, fontSize: 13, color: AMBER },
   upRow: {
     flexDirection: "row",
     alignItems: "center",
     gap: 12,
-    backgroundColor: "rgba(255,255,255,0.05)",
+    backgroundColor: G.darkFillFaint,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.08)",
+    borderColor: G.darkFillSoft,
     borderRadius: 22,
     padding: 12,
     minHeight: 58,
@@ -1185,20 +1151,11 @@ const styles = StyleSheet.create({
   prev: { width: 60, height: 60, alignItems: "center", justifyContent: "center" },
   card: { padding: 16, gap: 10 },
   cardName: { flex: 1, fontFamily: F.semi, fontSize: 16, color: WHITE },
-  bar: { height: 4, borderRadius: 2, backgroundColor: "rgba(255,255,255,0.12)", flexDirection: "row" },
+  bar: { height: 4, borderRadius: 2, backgroundColor: G.darkLine, flexDirection: "row" },
   cardStep: { fontFamily: F.medium, fontSize: 16, lineHeight: 27, color: WHITE, minHeight: 44 },
   cardTimer: { fontFamily: F.medium, fontSize: 28, color: WHITE, writingDirection: "ltr", textAlign: "right", fontVariant: ["tabular-nums"] },
   waitsYou: { flex: 1, fontFamily: F.semi, fontSize: 14 },
-  doneBtn: {
-    height: 44,
-    paddingHorizontal: 18,
-    borderRadius: 22,
-    backgroundColor: WHITE,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-  },
-  doneBtnText: { fontFamily: F.semi, fontSize: 14, color: C.cookBg },
+  doneBtn: { height: 44, borderRadius: 22 },
   finished: { flex: 1, alignItems: "center", justifyContent: "center", gap: 12 },
   finishBadge: { width: 104, height: 104, alignItems: "center", justifyContent: "center", marginBottom: 8 },
   finishTitle: { fontFamily: F.display900, fontSize: 34, letterSpacing: -0.7, color: WHITE },

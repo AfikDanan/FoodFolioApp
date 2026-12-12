@@ -1,8 +1,9 @@
 import React, { useMemo, useState } from "react";
-import { View, Text, TextInput, ScrollView, TouchableOpacity, Pressable, Platform, StyleSheet } from "react-native";
+import { View, Text, TextInput, ScrollView, TouchableOpacity, Pressable, StyleSheet } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { RecipeImage, useToastBottom } from "./UI/kit";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import Button from "./UI/Button";
 import { Glass, GlassButton, PressableScale, ltrProps, ltrStyle, rtlProps, rtlStyle } from "./UI/glass";
 import FinishBy from "./FinishBy";
 import RecipePickerSheet from "./RecipePickerSheet";
@@ -18,7 +19,7 @@ import { normalizeTime, startLine } from "../util/kitchen";
 import { usePrefs } from "../util/prefs";
 import { dateKey, dayName, longDate, shortDate, timeLabel } from "../util/recipeUtils";
 import { recipeToShoppingItems } from "../util/shopping";
-import { C, F, G, R, T } from "../constants/theme";
+import { F, G, R, SHADOWS, T } from "../constants/theme";
 
 const STEPS = ["מתי", "מה מבשלים", "התוכנית"];
 const DAY_LETTERS = ["א׳", "ב׳", "ג׳", "ד׳", "ה׳", "ו׳", "ש׳"];
@@ -58,7 +59,7 @@ function Chip({ label, on, onPress }) {
       activeOpacity={0.8}
       accessibilityState={{ selected: on }}
       onPress={onPress}
-      style={[styles.chip, on && { backgroundColor: G.label }]}
+      style={[styles.chip, on && { backgroundColor: G.primary }]}
     >
       <Text style={[styles.chipText, { color: on ? G.white : G.label2 }]}>{label}</Text>
     </TouchableOpacity>
@@ -304,10 +305,10 @@ function BatchCooking({ recipes, meals: dayMeals, session, onSave, onShopping, o
                     onPress={() => setCookDate(d)}
                     style={[styles.dayCap, covered && styles.dayCapCovered, cook && styles.dayCapOn]}
                   >
-                    <Text style={[styles.dayLetter, covered && { color: G.accent }, cook && { color: G.white }]}>
+                    <Text style={[styles.dayLetter, covered && { color: G.primary }, cook && { color: G.white }]}>
                       {isTodayCell ? "היום" : DAY_LETTERS[d.getDay()]}
                     </Text>
-                    <Text style={[styles.dayNum, covered && { color: G.accent }, cook && { color: G.white }]}>
+                    <Text style={[styles.dayNum, covered && { color: G.primary }, cook && { color: G.white }]}>
                       {d.getDate()}
                     </Text>
                   </PressableScale>
@@ -479,9 +480,7 @@ function BatchCooking({ recipes, meals: dayMeals, session, onSave, onShopping, o
                     </Text>
                     <Text style={styles.rowMeta}>{x.k} ארוחות</Text>
                   </View>
-                  <PressableScale style={styles.swapCap} onPress={() => setSwapId(x.r.id)}>
-                    <Text style={styles.swapText}>החלפה</Text>
-                  </PressableScale>
+                  <Button size="sm" variant="secondary" title="החלפה" onPress={() => setSwapId(x.r.id)} />
                   <PressableScale
                     accessibilityLabel={`הסרת ${x.r.title}`}
                     style={styles.removeBtn}
@@ -522,7 +521,7 @@ function BatchCooking({ recipes, meals: dayMeals, session, onSave, onShopping, o
               </View>
             ))}
             <PressableScale style={[styles.group, styles.shopRow]} onPress={addCookShopping}>
-              <Ionicons name={shopped ? "checkmark-circle" : "cart-outline"} size={22} color={G.accent} />
+              <Ionicons name={shopped ? "checkmark-circle" : "cart-outline"} size={22} color={G.primary} />
               <Text style={styles.shopText}>
                 {shopped ? "המרכיבים נוספו לקניות, להוסיף שוב" : "הוספת מרכיבים לרשימת הקניות"}
               </Text>
@@ -533,7 +532,7 @@ function BatchCooking({ recipes, meals: dayMeals, session, onSave, onShopping, o
 
       <View style={[styles.footWrap, { bottom: bottomInset + 4 }]} pointerEvents="box-none">
         {step === 0 ? (
-          <GlassButton variant="tint" size="lg" label="המשך" onPress={next} />
+          <Button title="המשך" onPress={next} />
         ) : (
           <Glass variant="light" radius={R.sheet - 10} style={styles.foot}>
             {step === 1 && (
@@ -554,31 +553,20 @@ function BatchCooking({ recipes, meals: dayMeals, session, onSave, onShopping, o
               </View>
             )}
             {step === 1 ? (
-              <GlassButton
-                variant="tint"
-                size="lg"
-                label={have ? "המשך" : "בחרו לפחות מתכון אחד"}
-                style={!have && { opacity: 0.45 }}
-                onPress={next}
-              />
+              <Button title={have ? "המשך" : "בחרו לפחות מתכון אחד"} style={!have && { opacity: 0.45 }} onPress={next} />
             ) : (
               <View style={{ gap: 8 }}>
-                <GlassButton
-                  variant="tint"
-                  size="lg"
-                  label={!picked.length ? "בחרו לפחות מתכון אחד" : isToday ? "שמירה להיום" : `שמירה ל${dayName(cookDate)}`}
+                <Button
+                  title={!picked.length ? "בחרו לפחות מתכון אחד" : isToday ? "שמירה להיום" : `שמירה ל${dayName(cookDate)}`}
                   disabled={!picked.length}
-                  style={!picked.length && { opacity: 0.45 }}
                   onPress={() => onSave(build())}
                 />
                 <Text style={styles.ctaNote}>ביום הבישול יחכה בדף הבית הכפתור ״מתחילים לבשל״.</Text>
-                <GlassButton
-                  variant="light"
-                  size="md"
+                <Button
+                  variant="secondary"
                   icon="flame-outline"
-                  label="לבשל כבר עכשיו"
+                  title="לבשל כבר עכשיו"
                   disabled={!picked.length}
-                  style={!picked.length && { opacity: 0.45 }}
                   onPress={() => {
                     onSave(build(), { cookingNow: true }); // cooking now: no start reminder
                     onCookNow({
@@ -608,17 +596,14 @@ function BatchCooking({ recipes, meals: dayMeals, session, onSave, onShopping, o
 
 export default BatchCooking;
 
-const SOFT_SHADOW = Platform.select({
-  web: { boxShadow: "0 2px 8px rgba(0,0,0,0.08)" },
-  default: { shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.08, shadowRadius: 6, elevation: 2 },
-});
+const SOFT_SHADOW = SHADOWS.md;
 
 const styles = StyleSheet.create({
   header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingTop: 4 },
   dots: { flexDirection: "row", alignItems: "center", gap: 6 },
-  dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: "rgba(18,19,16,0.18)" },
+  dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: G.hairlineDot },
   srOnly: { position: "absolute", width: 1, height: 1, opacity: 0, overflow: "hidden" },
-  dotOn: { width: 22, backgroundColor: G.accent },
+  dotOn: { width: 22, backgroundColor: G.primary },
   title: { ...T.largeTitle, fontSize: 32, marginTop: 14, marginBottom: 10, paddingHorizontal: PAD, textAlign: "right" },
   content: { paddingHorizontal: PAD, gap: 12 },
   bleed: { marginHorizontal: -PAD - 16, flexGrow: 0 },
@@ -627,13 +612,13 @@ const styles = StyleSheet.create({
     width: 62,
     height: 78,
     borderRadius: 24,
-    backgroundColor: "rgba(255,255,255,0.7)",
+    backgroundColor: G.onDark3,
     alignItems: "center",
     justifyContent: "center",
     gap: 4,
   },
-  dayCapCovered: { backgroundColor: "rgba(46,139,87,0.16)" },
-  dayCapOn: { backgroundColor: G.label },
+  dayCapCovered: { backgroundColor: G.coveredFill },
+  dayCapOn: { backgroundColor: G.primary },
   dayLetter: { fontFamily: F.semi, fontSize: 13, color: G.label2 },
   dayNum: { fontFamily: F.display900, fontSize: 26, color: G.label, fontVariant: ["tabular-nums"] },
   footnote: { ...T.footnote, paddingHorizontal: 4 },
@@ -648,7 +633,7 @@ const styles = StyleSheet.create({
   stepValue: { fontFamily: F.bold, fontSize: 17, color: G.label, minWidth: 28, textAlign: "center", fontVariant: ["tabular-nums"] },
   mealTrack: { flexDirection: "row", gap: 4, padding: 4, borderRadius: 24, backgroundColor: G.fill },
   mealCap: { height: 34, paddingHorizontal: 16, borderRadius: 17, alignItems: "center", justifyContent: "center" },
-  mealCapOn: { backgroundColor: G.label },
+  mealCapOn: { backgroundColor: G.primary },
   mealText: { fontFamily: F.semi, fontSize: 15 },
   chips: { paddingHorizontal: PAD + 16, gap: 4, alignItems: "center" },
   chip: { height: 38, paddingHorizontal: 16, borderRadius: 19, justifyContent: "center" },
@@ -672,10 +657,8 @@ const styles = StyleSheet.create({
   thumbSm: { width: 32, height: 32, borderRadius: 10 },
   rowTitle: { fontFamily: F.semi, fontSize: 16, lineHeight: 21, color: G.label },
   rowMeta: { ...T.footnote, fontSize: 13 },
-  check: { width: 28, height: 28, borderRadius: 14, borderWidth: 1.5, borderColor: "rgba(18,19,16,0.18)", alignItems: "center", justifyContent: "center" },
-  checkOn: { backgroundColor: G.accent, borderColor: G.accent },
-  swapCap: { height: 32, paddingHorizontal: 14, borderRadius: 16, backgroundColor: G.fill, justifyContent: "center" },
-  swapText: { fontFamily: F.semi, fontSize: 13, color: G.label },
+  check: { width: 28, height: 28, borderRadius: 14, borderWidth: 1.5, borderColor: G.hairlineDot, alignItems: "center", justifyContent: "center" },
+  checkOn: { backgroundColor: G.primary, borderColor: G.primary },
   removeBtn: { width: 32, height: 32, borderRadius: 16, backgroundColor: G.fill, alignItems: "center", justifyContent: "center" },
   stats: { flexDirection: "row" },
   stat: { flex: 1, alignItems: "center", paddingVertical: 14, gap: 2 },
@@ -687,13 +670,13 @@ const styles = StyleSheet.create({
   distRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 9, paddingHorizontal: 16 },
   mealLabel: { width: 54, fontFamily: F.medium, fontSize: 14, color: G.label2 },
   distTitle: { fontFamily: F.semi, fontSize: 15, color: G.label },
-  uncovered: { flex: 1, fontFamily: F.medium, fontSize: 14, color: C.warnText },
+  uncovered: { flex: 1, fontFamily: F.medium, fontSize: 14, color: G.warnText },
   shopRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 14, paddingHorizontal: 16 },
   shopText: { fontFamily: F.semi, fontSize: 16, color: G.label },
   footWrap: { position: "absolute", left: 0, right: 0, bottom: 0 },
   foot: { padding: 10, gap: 8 },
   trayRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8, paddingHorizontal: 8, paddingTop: 2 },
   trayText: { flex: 1, fontFamily: F.bold, fontSize: 15, color: G.label },
-  autoText: { fontFamily: F.semi, fontSize: 14, color: G.accent },
+  autoText: { fontFamily: F.semi, fontSize: 14, color: G.primary },
   ctaNote: { ...T.footnote, fontSize: 12, textAlign: "center" },
 });

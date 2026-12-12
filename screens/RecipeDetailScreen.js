@@ -44,7 +44,8 @@ import {
   sourceInfo,
   stepQuantity,
 } from "../util/recipeUtils";
-import { C, F, G, SCREEN_PAD } from "../constants/theme";
+import Button from "../components/UI/Button";
+import { F, G, SCREEN_PAD } from "../constants/theme";
 
 const HERO_HEIGHT = 400;
 const CTA_H = 56;
@@ -301,11 +302,11 @@ function RecipeDetailScreen({ navigation, route }) {
       >
         <RecipeImage recipe={recipe} style={{ height: HERO_HEIGHT }}>
           {!hasPhoto(recipe.image) && (
-            <LinearGradient colors={["#3f5a4a", "#24362c", "#141a16"]} style={StyleSheet.absoluteFill} />
+            <LinearGradient colors={G.heroGradient} style={StyleSheet.absoluteFill} />
           )}
           <LinearGradient
             pointerEvents="none"
-            colors={["rgba(0,0,0,0.45)", "rgba(0,0,0,0)", "rgba(0,0,0,0)", "rgba(0,0,0,0.5)"]}
+            colors={G.imageShade}
             locations={[0, 0.3, 0.55, 1]}
             style={StyleSheet.absoluteFill}
           />
@@ -375,11 +376,11 @@ function RecipeDetailScreen({ navigation, route }) {
                 Linking.openURL(source.url).catch(() => toast("לא הצלחנו לפתוח את הקישור"))
               }
             >
-              <Ionicons name={source.icon} size={18} color={C.ink} />
+              <Ionicons name={source.icon} size={18} color={G.label} />
               <Text style={styles.sourceText} numberOfLines={1}>
                 למתכון המקורי ב{source.label}
               </Text>
-              <Ionicons name="open-outline" size={16} color={C.muted} />
+              <Ionicons name="open-outline" size={16} color={G.label2} />
             </TouchableOpacity>
           )}
 
@@ -397,7 +398,7 @@ function RecipeDetailScreen({ navigation, route }) {
           {flagged.length > 0 && (
             <View style={styles.dietBanner}>
               <View style={styles.dietHead}>
-                <Ionicons name="warning-outline" size={22} color={C.warnFg} style={{ marginTop: 1 }} />
+                <Ionicons name="warning-outline" size={22} color={G.warnFg} style={{ marginTop: 1 }} />
                 <View style={{ flex: 1, gap: 2 }}>
                   <Text style={styles.dietTitle}>
                     {flagged.length === 1
@@ -408,34 +409,23 @@ function RecipeDetailScreen({ navigation, route }) {
                 </View>
               </View>
               <View style={styles.dietActions}>
-                <TouchableOpacity
-                  activeOpacity={0.85}
-                  disabled={replacingAll}
-                  style={[styles.dietPrimary, replacingAll && { opacity: 0.7 }]}
+                <Button
+                  size="sm"
+                  style={styles.dietBtn}
+                  loading={replacingAll}
+                  icon="swap-horizontal"
                   onPress={flagged.length === 1 ? () => openSubstitutes(flagged[0]) : replaceAllFlagged}
-                >
-                  {replacingAll ? (
-                    <ActivityIndicator color={C.white} size="small" />
-                  ) : (
-                    <Ionicons name="swap-horizontal" size={16} color={C.white} />
-                  )}
-                  <Text style={styles.dietPrimaryText}>
-                    {replacingAll
+                  title={
+                    replacingAll
                       ? "מחפש תחליפים"
                       : flagged.length === 1
                       ? "החלפת המרכיב"
                       : flagged.length === 2
                       ? "החלפת שניהם"
-                      : "החלפת כולם"}
-                  </Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  activeOpacity={0.85}
-                  style={styles.dietSecondary}
-                  onPress={() => navigation.navigate("Settings")}
-                >
-                  <Text style={styles.dietSecondaryText}>שינוי ההעדפות</Text>
-                </TouchableOpacity>
+                      : "החלפת כולם"
+                  }
+                />
+                <Button size="sm" variant="secondary" style={styles.dietBtn} title="שינוי ההעדפות" onPress={() => navigation.navigate("Settings")} />
               </View>
             </View>
           )}
@@ -506,7 +496,7 @@ function RecipeDetailScreen({ navigation, route }) {
                           style={[styles.qtyPill, open && styles.qtyPillOn]}
                           onPress={() => setEditing(open ? null : i)}
                         >
-                          <Text style={[styles.qtyPillText, mult[i] !== undefined && { color: C.accent }]}>
+                          <Text style={[styles.qtyPillText, mult[i] !== undefined && { color: G.primary }]}>
                             {l.qty}
                           </Text>
                         </TouchableOpacity>
@@ -516,14 +506,7 @@ function RecipeDetailScreen({ navigation, route }) {
                           <View style={styles.flagTag}>
                             <Text style={styles.flagTagText}>{reason}</Text>
                           </View>
-                          <TouchableOpacity
-                            activeOpacity={0.85}
-                            style={styles.flagBtn}
-                            onPress={() => openSubstitutes(i)}
-                          >
-                            <Ionicons name="swap-horizontal" size={16} color={C.white} />
-                            <Text style={styles.flagBtnText}>החלפה</Text>
-                          </TouchableOpacity>
+                          <Button size="sm" icon="swap-horizontal" title="החלפה" onPress={() => openSubstitutes(i)} />
                         </View>
                       )}
                       {open && (
@@ -535,7 +518,7 @@ function RecipeDetailScreen({ navigation, route }) {
                           />
                           {!sub && (
                             <TouchableOpacity style={styles.subPill} onPress={() => openSubstitutes(i)}>
-                              <Ionicons name="swap-horizontal" size={14} color={C.muted2} />
+                              <Ionicons name="swap-horizontal" size={14} color={G.label2Strong} />
                               <Text style={styles.subPillText}>תחליף</Text>
                             </TouchableOpacity>
                           )}
@@ -642,7 +625,7 @@ function RecipeDetailScreen({ navigation, route }) {
               </Text>
             </View>
             {subSheet.loading && (
-              <ActivityIndicator color={C.accent} style={{ paddingVertical: 24 }} />
+              <ActivityIndicator color={G.primary} style={{ paddingVertical: 24 }} />
             )}
             {subSheet.error && (
               <Text style={styles.sheetSub}>לא הצלחנו להביא הצעות כרגע, נסו שוב בעוד רגע.</Text>
@@ -687,19 +670,16 @@ function RecipeDetailScreen({ navigation, route }) {
       />
 
       <LinearGradient
-        colors={["rgba(245,242,235,0)", C.paper]}
+        colors={G.paperFade}
         locations={[0, 0.4]}
         style={[styles.cta, { paddingBottom: ctaBottom }]}
         pointerEvents="box-none"
       >
-        <TouchableOpacity
-          activeOpacity={0.9}
-          style={styles.ctaBtn}
+        <Button
+          icon="flame-outline"
+          title="מצב בישול"
           onPress={() => navigation.navigate("CookingMode", { recipeId: recipe.id, servings, stepIngredients })}
-        >
-          <Ionicons name="flame-outline" size={22} color={C.white} />
-          <Text style={styles.ctaText}>מצב בישול</Text>
-        </TouchableOpacity>
+        />
       </LinearGradient>
 
       {buttonMode && !cardOpen && <NutritionButton onPress={openNutrition} bottom={fabBottom} />}
@@ -710,7 +690,7 @@ function RecipeDetailScreen({ navigation, route }) {
 export default RecipeDetailScreen;
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: C.paper },
+  root: { flex: 1, backgroundColor: G.bg },
   floating: {
     position: "absolute",
     left: 16,
@@ -720,79 +700,79 @@ const styles = StyleSheet.create({
   },
   body: { paddingTop: 18, paddingHorizontal: SCREEN_PAD, gap: 14 },
   panel: { position: "absolute", left: 16, right: 16, bottom: 34, paddingVertical: 16, paddingHorizontal: 18 },
-  panelKicker: { fontFamily: F.semi, fontSize: 13, color: "rgba(255,255,255,0.85)" },
-  panelTitle: { fontFamily: F.display900, fontSize: 24, lineHeight: 28, letterSpacing: -0.3, color: "#fff", marginTop: 2 },
+  panelKicker: { fontFamily: F.semi, fontSize: 13, color: G.onDark2 },
+  panelTitle: { fontFamily: F.display900, fontSize: 24, lineHeight: 28, letterSpacing: -0.3, color: G.white, marginTop: 2 },
   panelRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10, marginTop: 12 },
-  panelMeta: { fontFamily: F.body, fontSize: 14, color: "rgba(255,255,255,0.9)" },
+  panelMeta: { fontFamily: F.body, fontSize: 14, color: G.onImage3 },
   stepper: { height: 40, flexDirection: "row", alignItems: "center", paddingHorizontal: 4 },
   stepBtn: { width: 32, height: 32, alignItems: "center", justifyContent: "center" },
   stepLabel: { fontFamily: F.semi, fontSize: 15, color: G.label, minWidth: 58, textAlign: "center" },
-  hairline: { height: StyleSheet.hairlineWidth * 2, backgroundColor: "rgba(255,255,255,0.28)", marginTop: 12, marginBottom: 10 },
+  hairline: { height: StyleSheet.hairlineWidth * 2, backgroundColor: G.onImageLine, marginTop: 12, marginBottom: 10 },
   macros: { flexDirection: "row", justifyContent: "space-between" },
-  macro: { fontFamily: F.body, fontSize: 13, color: "rgba(255,255,255,0.85)" },
-  macroNum: { fontFamily: F.bold, color: "#fff" },
+  macro: { fontFamily: F.body, fontSize: 13, color: G.onDark2 },
+  macroNum: { fontFamily: F.bold, color: G.white },
   sourceRow: {
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
-    backgroundColor: C.card,
+    backgroundColor: G.surface,
     borderWidth: 1,
-    borderColor: C.line,
+    borderColor: G.sep,
     borderRadius: 14,
     paddingVertical: 12,
     paddingHorizontal: 14,
   },
-  sourceText: { flex: 1, fontFamily: F.medium, fontSize: 15, color: C.ink },
-  estimated: { fontFamily: F.medium, fontSize: 12, color: C.warnText },
-  subbed: { fontFamily: F.medium, fontSize: 12, color: C.accent },
+  sourceText: { flex: 1, fontFamily: F.medium, fontSize: 15, color: G.label },
+  estimated: { fontFamily: F.medium, fontSize: 12, color: G.warnText },
+  subbed: { fontFamily: F.medium, fontSize: 12, color: G.primary },
   subPill: {
     height: 28,
     paddingHorizontal: 10,
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: C.line3,
+    borderColor: G.sepStrong,
     flexDirection: "row",
     alignItems: "center",
     gap: 4,
   },
-  subPillText: { fontFamily: F.medium, fontSize: 12, color: C.muted2 },
-  sheetTitle: { fontFamily: F.display700, fontSize: 22, color: C.ink },
-  sheetSub: { fontFamily: F.body, fontSize: 14, color: C.muted },
-  sheetFoot: { fontFamily: F.body, fontSize: 12, color: C.faint },
+  subPillText: { fontFamily: F.medium, fontSize: 12, color: G.label2Strong },
+  sheetTitle: { fontFamily: F.display700, fontSize: 22, color: G.label },
+  sheetSub: { fontFamily: F.body, fontSize: 14, color: G.label2 },
+  sheetFoot: { fontFamily: F.body, fontSize: 12, color: G.label3 },
   option: {
-    backgroundColor: C.card,
+    backgroundColor: G.surface,
     borderWidth: 1,
-    borderColor: C.line,
+    borderColor: G.sep,
     borderRadius: 16,
     padding: 14,
     flexDirection: "row",
     alignItems: "center",
     gap: 12,
   },
-  optionTitle: { fontFamily: F.semi, fontSize: 16, color: C.ink },
-  optionNote: { fontFamily: F.body, fontSize: 13, lineHeight: 18, color: C.muted },
-  optionApply: { fontFamily: F.semi, fontSize: 13, color: C.accent },
+  optionTitle: { fontFamily: F.semi, fontSize: 16, color: G.label },
+  optionNote: { fontFamily: F.body, fontSize: 13, lineHeight: 18, color: G.label2 },
+  optionApply: { fontFamily: F.semi, fontSize: 13, color: G.primary },
   scaleNote: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    backgroundColor: C.accentSoft,
+    backgroundColor: G.primarySoft,
     borderRadius: 12,
     paddingVertical: 10,
     paddingHorizontal: 14,
   },
-  scaleText: { fontFamily: F.medium, fontSize: 13, color: C.ink, flex: 1 },
-  scaleReset: { fontFamily: F.semi, fontSize: 13, color: C.accent },
+  scaleText: { fontFamily: F.medium, fontSize: 13, color: G.label, flex: 1 },
+  scaleReset: { fontFamily: F.semi, fontSize: 13, color: G.primary },
   sectionRow: { flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", marginTop: 8 },
-  sectionTitle: { fontFamily: F.display700, fontSize: 21, color: C.ink },
-  sectionLink: { fontFamily: F.semi, fontSize: 14, color: C.accent },
-  card: { backgroundColor: C.card, borderRadius: 18, borderWidth: 1, borderColor: C.line },
-  empty: { fontFamily: F.body, color: C.muted, padding: 14 },
+  sectionTitle: { fontFamily: F.display700, fontSize: 21, color: G.label },
+  sectionLink: { fontFamily: F.semi, fontSize: 14, color: G.primary },
+  card: { backgroundColor: G.surface, borderRadius: 18, borderWidth: 1, borderColor: G.sep },
+  empty: { fontFamily: F.body, color: G.label2, padding: 14 },
   ingRow: { paddingVertical: 11, paddingHorizontal: 14, gap: 10 },
-  ingFlagged: { backgroundColor: "#fbf4e8" },
+  ingFlagged: { backgroundColor: G.flaggedBg },
   ingFirst: { borderTopLeftRadius: 17, borderTopRightRadius: 17 },
   ingLast: { borderBottomLeftRadius: 17, borderBottomRightRadius: 17 },
-  groupHead: { fontFamily: F.semi, fontSize: 14, color: C.accent, paddingTop: 12, paddingBottom: 4, paddingHorizontal: 14 },
+  groupHead: { fontFamily: F.semi, fontSize: 14, color: G.primary, paddingTop: 12, paddingBottom: 4, paddingHorizontal: 14 },
   flagRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -803,88 +783,48 @@ const styles = StyleSheet.create({
     height: 24,
     paddingHorizontal: 9,
     borderRadius: 12,
-    backgroundColor: "#f0dcc0",
+    backgroundColor: G.flaggedChip,
     justifyContent: "center",
   },
-  flagTagText: { fontFamily: F.semi, fontSize: 12, color: C.warnFg },
-  flagBtn: {
-    height: 44,
-    paddingHorizontal: 16,
-    borderRadius: 22,
-    backgroundColor: C.ink,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-  },
-  flagBtnText: { fontFamily: F.semi, fontSize: 14, color: C.white },
-  dietBanner: { backgroundColor: C.warnBg, borderRadius: 18, padding: 14, gap: 12, marginTop: 8 },
+  flagTagText: { fontFamily: F.semi, fontSize: 12, color: G.warnFg },
+  dietBanner: { backgroundColor: G.warnBg, borderRadius: 18, padding: 14, gap: 12, marginTop: 8 },
   dietHead: { flexDirection: "row", gap: 10, alignItems: "flex-start" },
-  dietTitle: { fontFamily: F.bold, fontSize: 16, color: C.warnFg },
-  dietSub: { fontFamily: F.body, fontSize: 13, lineHeight: 18, color: C.warnFg },
+  dietTitle: { fontFamily: F.bold, fontSize: 16, color: G.warnFg },
+  dietSub: { fontFamily: F.body, fontSize: 13, lineHeight: 18, color: G.warnFg },
   dietActions: { flexDirection: "row", gap: 8 },
-  dietPrimary: {
-    flex: 1,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: C.warnFg,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 6,
-  },
-  dietPrimaryText: { fontFamily: F.semi, fontSize: 14, color: C.white },
-  dietSecondary: {
-    flex: 1,
-    height: 44,
-    borderRadius: 22,
-    borderWidth: 1,
-    borderColor: "#b98f63",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  dietSecondaryText: { fontFamily: F.semi, fontSize: 14, color: C.warnFg },
+  dietBtn: { flex: 1, height: 44, borderRadius: 22 },
   ingMain: { flexDirection: "row", alignItems: "center", gap: 12 },
   qtyPill: {
     minHeight: 28,
     paddingHorizontal: 10,
     borderRadius: 14,
-    backgroundColor: C.chip,
+    backgroundColor: G.fill,
     justifyContent: "center",
   },
-  qtyPillOn: { backgroundColor: C.accentSoft },
-  qtyPillText: { fontFamily: F.bold, fontSize: 13, color: C.ink },
+  qtyPillOn: { backgroundColor: G.primarySoft },
+  qtyPillText: { fontFamily: F.bold, fontSize: 13, color: G.label },
   editRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingStart: 34 },
   pickHead: { flexDirection: "row", alignItems: "center", gap: 12 },
-  pickList: { maxHeight: 360, backgroundColor: C.card, borderRadius: 16, borderWidth: 1, borderColor: C.line },
+  pickList: { maxHeight: 360, backgroundColor: G.surface, borderRadius: 16, borderWidth: 1, borderColor: G.sep },
   pickRow: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 11, paddingHorizontal: 14 },
-  pickName: { flex: 1, fontFamily: F.medium, fontSize: 15, color: C.ink },
-  pickGroup: { fontFamily: F.body, fontSize: 13, color: C.muted },
-  pickQty: { fontFamily: F.semi, fontSize: 13, color: C.muted },
-  pickCta: { height: 54, borderRadius: 16, backgroundColor: C.accent, alignItems: "center", justifyContent: "center" },
-  pickCtaText: { fontFamily: F.semi, fontSize: 16, color: C.white },
-  divider: { borderTopWidth: 1, borderTopColor: C.line2 },
-  ingText: { fontFamily: F.body, fontSize: 15, color: C.ink },
+  pickName: { flex: 1, fontFamily: F.medium, fontSize: 15, color: G.label },
+  pickGroup: { fontFamily: F.body, fontSize: 13, color: G.label2 },
+  pickQty: { fontFamily: F.semi, fontSize: 13, color: G.label2 },
+  pickCta: { height: 54, borderRadius: 16, backgroundColor: G.primary, alignItems: "center", justifyContent: "center" },
+  pickCtaText: { fontFamily: F.semi, fontSize: 16, color: G.white },
+  divider: { borderTopWidth: 1, borderTopColor: G.sep },
+  ingText: { fontFamily: F.body, fontSize: 15, color: G.label },
   ingQty: { fontFamily: F.bold },
   stepRow: { flexDirection: "row", gap: 12, alignItems: "flex-start" },
   stepNum: {
     width: 30,
     height: 30,
     borderRadius: 15,
-    backgroundColor: C.ink,
+    backgroundColor: G.primary,
     alignItems: "center",
     justifyContent: "center",
   },
-  stepNumText: { fontFamily: F.bold, fontSize: 14, color: C.white },
-  stepText: { flex: 1, fontFamily: F.body, fontSize: 16, lineHeight: 28, color: C.ink },
+  stepNumText: { fontFamily: F.bold, fontSize: 14, color: G.white },
+  stepText: { flex: 1, fontFamily: F.body, fontSize: 16, lineHeight: 28, color: G.label },
   cta: { position: "absolute", left: 0, right: 0, bottom: 0, paddingTop: 28, paddingHorizontal: SCREEN_PAD },
-  ctaBtn: {
-    height: 56,
-    borderRadius: 18,
-    backgroundColor: C.accent,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-  },
-  ctaText: { fontFamily: F.semi, fontSize: 17, color: C.white },
 });

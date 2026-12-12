@@ -10,7 +10,8 @@ import { parseIngredients, parseSteps } from "../util/recipeUtils";
 import { stepIngredientsFor, stepStages } from "../util/stepQuantities";
 import { useFocusEffect } from "@react-navigation/native";
 import { cancelAllTimerAlerts, cancelTimerAlert, scheduleTimerAlert, setCookingScreenActive } from "../util/timerAlerts";
-import { C, F } from "../constants/theme";
+import Button from "../components/UI/Button";
+import { F, G } from "../constants/theme";
 
 const MINUTES_RE = /(\d+)\s*דקות/;
 
@@ -172,8 +173,8 @@ function CookingModeScreen({ navigation, route }) {
         <RoundButton
           icon="close"
           accessibilityLabel="סגירה"
-          bg="rgba(255,255,255,0.1)"
-          color={C.cookFg}
+          bg={G.darkFill}
+          color={G.cookFg}
           onPress={close}
         />
       </View>
@@ -182,7 +183,7 @@ function CookingModeScreen({ navigation, route }) {
         {steps.map((_, i) => (
           <View
             key={i}
-            style={[styles.bar, { backgroundColor: i <= step ? C.cookFg : "rgba(255,255,255,0.18)" }]}
+            style={[styles.bar, { backgroundColor: i <= step ? G.cookNow : G.darkFill3 }]}
           />
         ))}
       </View>
@@ -195,13 +196,10 @@ function CookingModeScreen({ navigation, route }) {
       </ScrollView>
 
       {total !== null && (
-        <TouchableOpacity style={styles.timerBox} onPress={timerAction} activeOpacity={0.8}>
+        <View style={styles.timerBox}>
           <Text style={styles.digits}>{clock(left)}</Text>
-          <View style={styles.timerBtn}>
-            <Ionicons name={timerIcon} size={18} color={C.cookFg} />
-            <Text style={styles.timerBtnText}>{timerLabel}</Text>
-          </View>
-        </TouchableOpacity>
+          <Button size="sm" variant="onDarkSoft" icon={timerIcon} title={timerLabel} onPress={timerAction} />
+        </View>
       )}
 
       <View style={styles.footer}>
@@ -210,16 +208,14 @@ function CookingModeScreen({ navigation, route }) {
           style={[styles.prev, step === 0 && { opacity: 0.35 }]}
           onPress={() => setStep((s) => s - 1)}
         >
-          <Ionicons name="arrow-forward" size={24} color={C.cookFg} />
+          <Ionicons name="arrow-forward" size={24} color={G.cookFg} />
         </TouchableOpacity>
-        <TouchableOpacity
-          activeOpacity={0.9}
+        <Button
+          variant="onDark"
           style={styles.next}
+          title={isLast ? "סיום, בתיאבון" : "השלב הבא"}
           onPress={() => (isLast ? navigation.goBack() : setStep((s) => s + 1))}
-        >
-          <Text style={styles.nextText}>{isLast ? "סיום, בתיאבון" : "השלב הבא"}</Text>
-          <Ionicons name="arrow-back" size={20} color={C.cookBg} />
-        </TouchableOpacity>
+        />
       </View>
     </View>
   );
@@ -228,51 +224,31 @@ function CookingModeScreen({ navigation, route }) {
 export default CookingModeScreen;
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: C.cookBg, paddingHorizontal: 24 },
+  root: { flex: 1, backgroundColor: G.cookBg, paddingHorizontal: 24 },
   header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
-  recipeTitle: { flex: 1, fontFamily: F.medium, fontSize: 14, color: C.cookFg, opacity: 0.6 },
+  recipeTitle: { flex: 1, fontFamily: F.medium, fontSize: 14, color: G.cookFg, opacity: 0.6 },
   progress: { flexDirection: "row", gap: 5, marginTop: 18 },
   bar: { flex: 1, height: 4, borderRadius: 2 },
   body: { paddingTop: 36, gap: 12, flexGrow: 1 },
-  stepLabel: { fontFamily: F.semi, fontSize: 14, color: "#55c17e" },
-  stepText: { fontFamily: F.display500, fontSize: 30, lineHeight: 42, color: C.cookFg },
+  stepLabel: { fontFamily: F.semi, fontSize: 14, color: G.cookStep },
+  stepText: { fontFamily: F.display500, fontSize: 30, lineHeight: 42, color: G.cookFg },
   timerBox: { alignSelf: "center", alignItems: "center", gap: 6, marginBottom: 28 },
   digits: {
     fontFamily: F.bold,
     fontSize: 56,
     letterSpacing: 1,
-    color: C.cookFg,
+    color: G.cookFg,
     fontVariant: ["tabular-nums"],
     writingDirection: "ltr",
   },
-  timerBtn: {
-    height: 36,
-    borderRadius: 18,
-    paddingHorizontal: 18,
-    backgroundColor: "rgba(255,255,255,0.12)",
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-  },
-  timerBtnText: { fontFamily: F.semi, fontSize: 15, color: C.cookFg },
   footer: { flexDirection: "row", gap: 10 },
   prev: {
     width: 64,
     height: 60,
     borderRadius: 18,
-    backgroundColor: "rgba(255,255,255,0.1)",
+    backgroundColor: G.darkFill,
     alignItems: "center",
     justifyContent: "center",
   },
-  next: {
-    flex: 1,
-    height: 60,
-    borderRadius: 18,
-    backgroundColor: C.cookFg,
-    flexDirection: "row",
-    gap: 8,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  nextText: { fontFamily: F.semi, fontSize: 17, color: C.cookBg },
+  next: { flex: 1, height: 60, borderRadius: 18 },
 });

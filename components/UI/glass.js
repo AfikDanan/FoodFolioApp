@@ -14,7 +14,7 @@ import { BlurView } from "expo-blur";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { F, G, R, SPRING } from "../../constants/theme";
+import { F, G, R, SHADOWS, SPRING } from "../../constants/theme";
 import { ToastOutlet, useSheetDrag, useToastInModal } from "./kit";
 
 // Subscribes to one AccessibilityInfo setting (initial value + change events).
@@ -42,16 +42,7 @@ export const useReducedMotion = () => useA11yFlag("isReduceMotionEnabled", "redu
 export const useReducedTransparency = () =>
   useA11yFlag("isReduceTransparencyEnabled", "reduceTransparencyChanged");
 
-const SHADOW = Platform.select({
-  web: { boxShadow: "0 8px 28px rgba(0,0,0,0.16), 0 1px 3px rgba(0,0,0,0.08)" },
-  default: {
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.16,
-    shadowRadius: 18,
-    elevation: 6,
-  },
-});
+const SHADOW = SHADOWS.lg;
 
 // Style keys that shape the content box. They go on the inner view: on the frame they would only inset the
 // children, and on the phone the blur/gradient layers then showed up inside the content box alone.
@@ -156,7 +147,7 @@ export function GlassButton({ icon, label, variant = "light", size = "md", onPre
   const h = SIZES[size] || SIZES.md;
   // the solid fallback of "clear" is dark, so with Reduce Transparency on it takes light content too
   const dark = variant === "dark" || variant === "tint" || (variant === "clear" && reduced);
-  const color = dark ? "#fff" : G.label;
+  const color = dark ? G.onDark : G.label;
   const { outer, inner } = splitLayoutStyle(style);
   return (
     <PressableScale onPress={onPress} accessibilityLabel={accessibilityLabel || label} style={outer} {...rest}>
@@ -272,5 +263,5 @@ const styles = StyleSheet.create({
   dragArea: { flexShrink: 1 },
   // room around the grabber (full width, 28pt tall); the whole top strip is draggable, see useSheetDrag
   grabZone: { height: 28, marginHorizontal: -16, alignItems: "center", justifyContent: "center" },
-  grabber: { width: 36, height: 5, borderRadius: 3, backgroundColor: "rgba(18,19,16,0.2)" },
+  grabber: { width: 36, height: 5, borderRadius: 3, backgroundColor: G.grabber },
 });

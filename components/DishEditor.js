@@ -4,12 +4,13 @@ import { Ionicons } from "@expo/vector-icons";
 import { RecipeImage } from "./UI/kit";
 import RecipePickerSheet from "./RecipePickerSheet";
 import { addItem, removeItem, setServings, swapItem } from "../util/cookItems";
-import { C, F, R } from "../constants/theme";
+import { F, G, R } from "../constants/theme";
+import Button from "./UI/Button";
 import { PressableScale } from "./UI/glass";
 
 // Colours of the dark cooking screen.
-const MUTED = "#b9b6ab";
-const SOFT = "rgba(255,255,255,0.1)";
+const MUTED = G.cookMuted;
+const SOFT = G.darkFill;
 
 // The dishes of one cooking: change servings, swap a recipe, remove it, add another.
 function DishEditor({ items, recipes, onChange }) {
@@ -42,7 +43,7 @@ function DishEditor({ items, recipes, onChange }) {
                   style={styles.stepBtn}
                   onPress={() => onChange(setServings(items, it.id, it.servings - 1))}
                 >
-                  <Ionicons name="remove" size={16} color={C.cookFg} />
+                  <Ionicons name="remove" size={16} color={G.cookFg} />
                 </PressableScale>
                 <Text style={styles.servings}>{it.servings} מנות</Text>
                 <PressableScale
@@ -50,28 +51,24 @@ function DishEditor({ items, recipes, onChange }) {
                   style={styles.stepBtn}
                   onPress={() => onChange(setServings(items, it.id, it.servings + 1))}
                 >
-                  <Ionicons name="add" size={16} color={C.cookFg} />
+                  <Ionicons name="add" size={16} color={G.cookFg} />
                 </PressableScale>
               </View>
               <View style={styles.actions}>
-                <PressableScale style={styles.swap} onPress={() => setPicker({ swapId: it.id })}>
-                  <Text style={styles.swapText}>החלפה</Text>
-                </PressableScale>
+                <Button size="sm" variant="onDarkSoft" title="החלפה" onPress={() => setPicker({ swapId: it.id })} />
                 <PressableScale
                   accessibilityLabel="הסרה"
                   style={styles.remove}
                   onPress={() => onChange(removeItem(items, it.id))}
                 >
-                  <Ionicons name="close" size={18} color={C.cookFg} />
+                  <Ionicons name="close" size={18} color={G.cookFg} />
                 </PressableScale>
               </View>
             </View>
           </View>
         </View>
       ))}
-      <PressableScale style={styles.add} onPress={() => setPicker({ add: true })}>
-        <Text style={styles.addText}>+ עוד מתכון</Text>
-      </PressableScale>
+      <Button variant="onDarkSoft" style={styles.add} title="+ עוד מתכון" onPress={() => setPicker({ add: true })} />
       <RecipePickerSheet
         visible={!!picker}
         title={picker?.swapId != null ? "להחליף במתכון" : "להוסיף מתכון"}
@@ -92,23 +89,20 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 12,
-    backgroundColor: "rgba(255,255,255,0.08)",
+    backgroundColor: G.darkFillSoft,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.12)",
+    borderColor: G.darkLine,
     borderRadius: R.row,
     padding: 12,
   },
   thumb: { width: 48, height: 48, borderRadius: 14 },
-  title: { fontFamily: F.semi, fontSize: 16, color: C.cookFg },
+  title: { fontFamily: F.semi, fontSize: 16, color: G.cookFg },
   // wraps instead of letting the actions run into the stepper on narrow screens
   line: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 8 },
   actions: { flexDirection: "row", alignItems: "center", gap: 8, flexShrink: 0 },
   stepper: { flexDirection: "row", alignItems: "center", height: 36, borderRadius: 18, backgroundColor: SOFT },
   stepBtn: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center" },
-  servings: { minWidth: 56, textAlign: "center", fontFamily: F.semi, fontSize: 14, color: C.cookFg },
-  swap: { height: 36, paddingHorizontal: 14, borderRadius: 18, backgroundColor: SOFT, justifyContent: "center" },
-  swapText: { fontFamily: F.semi, fontSize: 13, color: C.cookFg },
+  servings: { minWidth: 56, textAlign: "center", fontFamily: F.semi, fontSize: 14, color: G.cookFg },
   remove: { width: 36, height: 36, borderRadius: 18, backgroundColor: SOFT, alignItems: "center", justifyContent: "center" },
-  add: { height: 48, borderRadius: 24, borderWidth: 1.5, borderStyle: "dashed", borderColor: MUTED, alignItems: "center", justifyContent: "center" },
-  addText: { fontFamily: F.semi, fontSize: 14, color: C.cookFg },
+  add: { height: 48, borderRadius: 24 },
 });

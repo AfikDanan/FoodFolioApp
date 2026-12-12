@@ -35,7 +35,8 @@ import {
   quantityStep,
   stepQuantity,
 } from "../util/recipeUtils";
-import { C, F, SCREEN_PAD, useTabBarSpace } from "../constants/theme";
+import Button from "../components/UI/Button";
+import { F, G, SCREEN_PAD, useTabBarSpace } from "../constants/theme";
 
 function ShoppingListScreen({ navigation }) {
   const insets = useSafeAreaInsets();
@@ -167,12 +168,10 @@ function ShoppingListScreen({ navigation }) {
               onChangeText={setText}
               onSubmitEditing={addItem}
               placeholder="למשל: חלב 2 ליטר"
-              placeholderTextColor={C.faint}
+              placeholderTextColor={G.label3}
               returnKeyType="done"
             />
-            <TouchableOpacity style={styles.addBtn} onPress={addItem} activeOpacity={0.85}>
-              <Ionicons name="add" size={26} color={C.white} />
-            </TouchableOpacity>
+            <Button icon="add" accessibilityLabel="הוספה" style={styles.addBtn} onPress={addItem} />
           </View>
           <Text style={styles.hint}>כמות, יחידה ומחלקה מזוהים אוטומטית</Text>
         </View>
@@ -232,7 +231,7 @@ function ShoppingListScreen({ navigation }) {
           </View>
           {done > 0 && done < items.length && (
             <TouchableOpacity style={styles.clearOption} activeOpacity={0.8} onPress={() => clear(true)}>
-              <Ionicons name="checkmark-circle-outline" size={22} color={C.ink} />
+              <Ionicons name="checkmark-circle-outline" size={22} color={G.label} />
               <View style={{ flex: 1, gap: 1 }}>
                 <Text style={styles.clearTitle}>מחיקת מה שנאסף</Text>
                 <Text style={styles.clearSub}>
@@ -247,17 +246,15 @@ function ShoppingListScreen({ navigation }) {
             activeOpacity={0.8}
             onPress={() => clear(false)}
           >
-            <Ionicons name="trash-outline" size={22} color={DANGER_FG} />
+            <Ionicons name="trash-outline" size={22} color={G.dangerFg} />
             <View style={{ flex: 1, gap: 1 }}>
-              <Text style={[styles.clearTitle, { color: DANGER_FG }]}>ניקוי כל הרשימה</Text>
-              <Text style={[styles.clearSub, { color: DANGER_FG }]}>
+              <Text style={[styles.clearTitle, { color: G.dangerFg }]}>ניקוי כל הרשימה</Text>
+              <Text style={[styles.clearSub, { color: G.dangerFg }]}>
                 {items.length === 1 ? "המוצר היחיד ברשימה יוסר" : `כל ${items.length} המוצרים יוסרו בבת אחת`}
               </Text>
             </View>
           </TouchableOpacity>
-          <TouchableOpacity style={styles.clearCancel} onPress={() => setClearOpen(false)}>
-            <Text style={styles.clearCancelText}>ביטול</Text>
-          </TouchableOpacity>
+          <Button variant="ghost" title="ביטול" onPress={() => setClearOpen(false)} />
           <Text style={styles.clearNote}>מיד אחרי הניקוי אפשר לבטל אותו בלחיצה אחת.</Text>
         </View>
       </Sheet>
@@ -267,71 +264,60 @@ function ShoppingListScreen({ navigation }) {
 
 export default ShoppingListScreen;
 
-const DANGER_FG = "#9a3a25";
-
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: C.paper },
+  root: { flex: 1, backgroundColor: G.bg },
   content: { paddingHorizontal: SCREEN_PAD, paddingBottom: 28, gap: 18 },
   titleRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  title: { fontFamily: F.display900, fontSize: 30, color: C.ink },
+  title: { fontFamily: F.display900, fontSize: 30, color: G.label },
   actions: { flexDirection: "row", gap: 8 },
   progressRow: { flexDirection: "row", justifyContent: "space-between" },
-  progressText: { fontFamily: F.medium, fontSize: 13, color: C.muted },
-  track: { height: 6, borderRadius: 3, backgroundColor: C.chip, overflow: "hidden", alignItems: "flex-start" },
-  fill: { height: 6, borderRadius: 3, backgroundColor: C.accent },
+  progressText: { fontFamily: F.medium, fontSize: 13, color: G.label2 },
+  track: { height: 6, borderRadius: 3, backgroundColor: G.fill, overflow: "hidden", alignItems: "flex-start" },
+  fill: { height: 6, borderRadius: 3, backgroundColor: G.primary },
   addRow: { flexDirection: "row", gap: 10 },
   input: {
     flex: 1,
     height: 48,
     borderRadius: 14,
-    backgroundColor: C.card,
+    backgroundColor: G.surface,
     borderWidth: 1,
-    borderColor: C.line,
+    borderColor: G.sep,
     paddingHorizontal: 14,
     fontFamily: F.body,
     fontSize: 15,
-    color: C.ink,
+    color: G.label,
   },
-  addBtn: {
-    width: 48,
-    height: 48,
-    borderRadius: 14,
-    backgroundColor: C.accent,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  hint: { fontFamily: F.body, fontSize: 12, color: C.muted, marginTop: 8 },
+  addBtn: { width: 48, height: 48, borderRadius: 14, paddingHorizontal: 0 },
+  hint: { fontFamily: F.body, fontSize: 12, color: G.label2, marginTop: 8 },
   empty: { alignItems: "center", paddingVertical: 48, gap: 10 },
-  emptyTitle: { fontFamily: F.display700, fontSize: 22, color: C.ink },
-  emptyLink: { fontFamily: F.semi, fontSize: 14, color: C.accent },
+  emptyTitle: { fontFamily: F.display700, fontSize: 22, color: G.label },
+  emptyLink: { fontFamily: F.semi, fontSize: 14, color: G.primary },
   groupHeader: { flexDirection: "row", alignItems: "center", gap: 10 },
   deptImg: { width: 30, height: 30, resizeMode: "contain" },
-  deptName: { flex: 1, fontFamily: F.display700, fontSize: 17, color: C.ink },
-  deptCount: { fontFamily: F.medium, fontSize: 13, color: C.muted },
-  card: { backgroundColor: C.card, borderRadius: 16, borderWidth: 1, borderColor: C.line },
+  deptName: { flex: 1, fontFamily: F.display700, fontSize: 17, color: G.label },
+  deptCount: { fontFamily: F.medium, fontSize: 13, color: G.label2 },
+  card: { backgroundColor: G.surface, borderRadius: 16, borderWidth: 1, borderColor: G.sep },
   itemRow: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 12, paddingHorizontal: 14 },
-  divider: { borderTopWidth: 1, borderTopColor: C.line2 },
-  itemText: { fontFamily: F.medium, fontSize: 15, color: C.ink },
+  divider: { borderTopWidth: 1, borderTopColor: G.sep },
+  itemText: { fontFamily: F.medium, fontSize: 15, color: G.label },
   struck: { textDecorationLine: "line-through" },
-  source: { fontFamily: F.body, fontSize: 12, color: C.faint, marginTop: 2 },
-  sheetTitle: { fontFamily: F.display700, fontSize: 20, color: C.ink },
-  sheetSub: { fontFamily: F.body, fontSize: 14, color: C.muted2 },
+  source: { fontFamily: F.body, fontSize: 12, color: G.label3, marginTop: 2 },
+  sheetTitle: { fontFamily: F.display700, fontSize: 20, color: G.label },
+  sheetSub: { fontFamily: F.body, fontSize: 14, color: G.label2Strong },
   clearOption: {
     minHeight: 64,
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: C.line3,
-    backgroundColor: C.card,
+    borderColor: G.sepStrong,
+    backgroundColor: G.surface,
     paddingVertical: 10,
     paddingHorizontal: 14,
     flexDirection: "row",
     alignItems: "center",
     gap: 12,
   },
-  clearDanger: { borderColor: "#e3c4ba", backgroundColor: "#fbf1ee" },
-  clearTitle: { fontFamily: F.semi, fontSize: 16, color: C.ink },
-  clearSub: { fontFamily: F.body, fontSize: 13, color: C.muted2 },
-  clearCancel: { height: 48, borderRadius: 14, alignItems: "center", justifyContent: "center" },
-  clearCancelText: { fontFamily: F.semi, fontSize: 15, color: C.ink },
-  clearNote: { fontFamily: F.body, fontSize: 13, color: C.muted2, textAlign: "center" },
+  clearDanger: { borderColor: G.dangerLine, backgroundColor: G.dangerSoft },
+  clearTitle: { fontFamily: F.semi, fontSize: 16, color: G.label },
+  clearSub: { fontFamily: F.body, fontSize: 13, color: G.label2Strong },
+  clearNote: { fontFamily: F.body, fontSize: 13, color: G.label2Strong, textAlign: "center" },
 });

@@ -48,7 +48,7 @@ function PlusButton({ open, onPress }) {
         radius={BAR_H / 2}
         style={{ width: BAR_H, height: BAR_H, alignItems: "center", justifyContent: "center" }}
       >
-        <Ionicons name={open ? "close" : "add"} size={32} color={open ? G.label : "#fff"} />
+        <Ionicons name={open ? "close" : "add"} size={32} color={open ? G.label : G.white} />
       </Glass>
     </PressableScale>
   );
@@ -138,7 +138,7 @@ export function AddMenu({ visible, onClose, navigation, bottom }) {
 // One tab in the capsule; the selected one gets a soft inner capsule and the accent colour.
 function TabItem({ name, focused, badge, onPress }) {
   const meta = TABS[name];
-  const color = focused ? G.accent : "rgba(18,19,16,0.62)";
+  const color = focused ? G.primary : G.tabInactive;
   return (
     <PressableScale onPress={onPress} accessibilityRole="tab" accessibilityState={{ selected: focused }} accessibilityLabel={meta.label}>
       <View style={[styles.tab, focused && styles.tabOn]}>
@@ -221,7 +221,7 @@ const styles = StyleSheet.create({
   wrap: { position: "absolute", left: SIDE, right: SIDE, flexDirection: "row", alignItems: "center", gap: 10 },
   bar: { flex: 1, height: BAR_H, flexDirection: "row", alignItems: "center", justifyContent: "space-around", paddingHorizontal: 6 },
   tab: { width: 68, height: 54, borderRadius: 27, alignItems: "center", justifyContent: "center", gap: 1 },
-  tabOn: { backgroundColor: "rgba(18,19,16,0.07)" },
+  tabOn: { backgroundColor: G.tabOn },
   label: { fontFamily: F.semi, fontSize: 10.5 },
   badge: {
     position: "absolute",
@@ -231,11 +231,11 @@ const styles = StyleSheet.create({
     height: 17,
     borderRadius: 9,
     paddingHorizontal: 4,
-    backgroundColor: "#D8452B",
+    backgroundColor: G.badge,
     alignItems: "center",
     justifyContent: "center",
   },
-  badgeText: { color: "#fff", fontFamily: F.bold, fontSize: 11 },
+  badgeText: { color: G.white, fontFamily: F.bold, fontSize: 11 },
   menu: { position: "absolute", left: SIDE },
   item: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 54, paddingHorizontal: 8 },
   itemSep: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: G.sep },

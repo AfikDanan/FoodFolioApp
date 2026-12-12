@@ -36,7 +36,7 @@ import AddCategoryScreen from "./screens/AddCategory/AddCategoryScreen";
 import SettingsScreen from "./screens/SettingsScreen";
 import MyTabs from "./components/MyTabs";
 import { ToastProvider } from "./components/UI/kit";
-import { C, F } from "./constants/theme";
+import { F, G } from "./constants/theme";
 
 I18nManager.forceRTL(true);
 I18nManager.allowRTL(true);
@@ -99,12 +99,12 @@ function ShareHandler({ ready }) {
 }
 
 const headerOptions = {
-  headerStyle: { backgroundColor: C.paper, elevation: 0, shadowOpacity: 0 },
-  headerTintColor: C.ink,
+  headerStyle: { backgroundColor: G.bg, elevation: 0, shadowOpacity: 0 },
+  headerTintColor: G.label,
   headerTitleStyle: { fontFamily: F.display700, fontSize: 20 },
   headerTitleAlign: "center",
   headerBackButtonDisplayMode: "minimal",
-  cardStyle: { backgroundColor: C.paper },
+  cardStyle: { backgroundColor: G.bg },
 };
 
 export default function App() {
@@ -148,11 +148,11 @@ export default function App() {
           flex: 1,
           alignItems: "center",
           justifyContent: "center",
-          backgroundColor: C.paper,
+          backgroundColor: G.bg,
         }}
       >
-        <ActivityIndicator size="large" color={C.accent} />
-        <Text style={{ marginTop: 10, color: C.muted }}>טוען...</Text>
+        <ActivityIndicator size="large" color={G.primary} />
+        <Text style={{ marginTop: 10, color: G.label2 }}>טוען...</Text>
       </View>
     );
   }
@@ -184,7 +184,7 @@ export default function App() {
               component={CookingModeScreen}
               options={{
                 headerShown: false,
-                cardStyle: { backgroundColor: C.cookBg },
+                cardStyle: { backgroundColor: G.cookBg },
               }}
             />
             <Stack.Screen name="QuickCook" component={QuickCookScreen} options={{ headerShown: false }} />
@@ -193,7 +193,7 @@ export default function App() {
               component={CookTogetherScreen}
               options={{
                 headerShown: false,
-                cardStyle: { backgroundColor: C.cookBg },
+                cardStyle: { backgroundColor: G.cookBg },
               }}
             />
             <Stack.Screen

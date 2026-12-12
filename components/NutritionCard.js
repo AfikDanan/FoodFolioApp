@@ -4,6 +4,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { BlurView } from "expo-blur";
 import { F, G, R, SPRING } from "../constants/theme";
 import { FIELDS, formatValue, scaleTotal } from "../util/nutrition";
+import Button from "./UI/Button";
 import { Glass, PressableScale, useReducedMotion, ltrProps, ltrStyle, rtlProps, rtlStyle } from "./UI/glass";
 
 export const FAB = 64;
@@ -29,7 +30,7 @@ export function NutritionButton({ onPress, bottom }) {
       <View style={[styles.fabWrap, { bottom }]} pointerEvents="box-none">
         <PressableScale onPress={onPress} accessibilityLabel="ערכים תזונתיים" testID="nutrition-button">
           <Glass variant="bar" radius={FAB / 2} style={styles.fab}>
-            <Ionicons name="nutrition-outline" size={28} color={G.accent} />
+            <Ionicons name="nutrition-outline" size={28} color={G.primary} />
           </Glass>
         </PressableScale>
       </View>
@@ -63,7 +64,7 @@ function Switch({ on, onPress, label }) {
       accessibilityLabel={label}
       accessibilityState={{ checked: on }}
       scaleTo={0.94}
-      style={[styles.sw, { backgroundColor: on ? G.accent : "rgba(120,120,128,0.32)", alignItems: on ? "flex-end" : "flex-start" }]}
+      style={[styles.sw, { backgroundColor: on ? G.primary : G.switchOff, alignItems: on ? "flex-end" : "flex-start" }]}
     >
       <View style={styles.knob} />
     </PressableScale>
@@ -138,16 +139,14 @@ export default function NutritionCard({ visible, onClose, bottom, state, serving
 
               {state?.status === "loading" && (
                 <View style={styles.center}>
-                  <ActivityIndicator color={G.accent} />
+                  <ActivityIndicator color={G.primary} />
                   <Text style={styles.msg}>מחשבים…</Text>
                 </View>
               )}
               {state?.status === "error" && (
                 <View style={styles.center}>
                   <Text style={styles.msg}>לא הצלחנו לחשב כרגע.</Text>
-                  <PressableScale onPress={onRetry} accessibilityLabel="נסו שוב" style={styles.retry}>
-                    <Text style={styles.retryText}>נסו שוב</Text>
-                  </PressableScale>
+                  <Button size="sm" title="נסו שוב" onPress={onRetry} />
                 </View>
               )}
               {state?.status === "unavailable" && (
@@ -197,7 +196,7 @@ const styles = StyleSheet.create({
   cap: { fontFamily: F.semi, fontSize: 13, color: G.label2 },
   seg: { flexDirection: "row", backgroundColor: G.fill, borderRadius: 99, padding: 2 },
   segItem: { paddingHorizontal: 10, paddingVertical: 3, borderRadius: 99 },
-  segOn: { backgroundColor: "#fff" },
+  segOn: { backgroundColor: G.white },
   segText: { fontFamily: F.semi, fontSize: 12, color: G.label2 },
   grid: { flexDirection: "row", flexWrap: "wrap", rowGap: 8, paddingVertical: 8 },
   cell: { width: "25%", alignItems: "flex-start" },
@@ -206,8 +205,6 @@ const styles = StyleSheet.create({
   lab: { fontFamily: F.body, fontSize: 12, color: G.label2 },
   center: { alignItems: "center", gap: 10, paddingVertical: 22 },
   msg: { fontFamily: F.medium, fontSize: 14, color: G.label2, textAlign: "center" },
-  retry: { backgroundColor: G.label, borderRadius: 18, paddingHorizontal: 18, height: 36, alignItems: "center", justifyContent: "center" },
-  retryText: { fontFamily: F.semi, fontSize: 14, color: "#fff" },
   toggleRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -218,6 +215,6 @@ const styles = StyleSheet.create({
   },
   toggleLabel: { fontFamily: F.semi, fontSize: 15, color: G.label },
   sw: { width: 46, height: 28, borderRadius: 14, padding: 2, justifyContent: "center" },
-  knob: { width: 24, height: 24, borderRadius: 12, backgroundColor: "#fff" },
+  knob: { width: 24, height: 24, borderRadius: 12, backgroundColor: G.white },
   note: { fontFamily: F.body, fontSize: 12, color: G.label3, paddingBottom: 8 },
 });

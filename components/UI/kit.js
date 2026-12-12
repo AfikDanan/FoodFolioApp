@@ -22,12 +22,12 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { C, F, SPRING, useTabBarSpace } from "../../constants/theme";
+import { F, G, SPRING, useTabBarSpace } from "../../constants/theme";
 import getImageSource from "../../util/image";
 import { departments } from "../../constants/recipeConstants";
 import { hasPhoto, tintFor } from "../../util/recipeUtils";
 
-export function RoundButton({ icon, onPress, size = 40, bg = C.chip, color = C.ink, style, accessibilityLabel }) {
+export function RoundButton({ icon, onPress, size = 40, bg = G.fill, color = G.label, style, accessibilityLabel }) {
   return (
     <TouchableOpacity
       accessibilityLabel={accessibilityLabel}
@@ -63,9 +63,9 @@ export function Segmented({ options, value, onChange }) {
             style={[kit.seg, on && kit.segOn]}
           >
             {o.icon && (
-              <Ionicons name={o.icon} size={16} color={on ? C.ink : C.muted} />
+              <Ionicons name={o.icon} size={16} color={on ? G.label : G.label2} />
             )}
-            <Text style={[kit.segText, { color: on ? C.ink : C.muted }]}>
+            <Text style={[kit.segText, { color: on ? G.label : G.label2 }]}>
               {o.label}
             </Text>
           </TouchableOpacity>
@@ -75,17 +75,17 @@ export function Segmented({ options, value, onChange }) {
   );
 }
 
-export function Chip({ label, on, onPress, icon, dark }) {
-  const bg = on ? (dark ? C.ink : C.accent) : C.card;
-  const border = on ? (dark ? C.ink : C.accent) : C.line3;
+export function Chip({ label, on, onPress, icon }) {
+  const bg = on ? G.primary : G.surface;
+  const border = on ? G.primary : G.sepStrong;
   return (
     <TouchableOpacity
       activeOpacity={0.8}
       onPress={onPress}
       style={[kit.chip, { backgroundColor: bg, borderColor: border }]}
     >
-      <Text style={[kit.chipText, { color: on ? C.white : C.ink }]}>{label}</Text>
-      {icon && <Ionicons name={icon} size={14} color={C.white} />}
+      <Text style={[kit.chipText, { color: on ? G.white : G.label }]}>{label}</Text>
+      {icon && <Ionicons name={icon} size={14} color={G.white} />}
     </TouchableOpacity>
   );
 }
@@ -100,13 +100,13 @@ export function Checkbox({ checked, onPress, round = true, size = 22 }) {
         height: size,
         borderRadius: round ? size / 2 : 7,
         borderWidth: 2,
-        borderColor: checked ? C.accent : "#cfc8b9",
-        backgroundColor: checked ? C.accent : "transparent",
+        borderColor: checked ? G.primary : G.sepStrong,
+        backgroundColor: checked ? G.primary : "transparent",
         alignItems: "center",
         justifyContent: "center",
       }}
     >
-      {checked && <Ionicons name="checkmark" size={size - 8} color={C.white} />}
+      {checked && <Ionicons name="checkmark" size={size - 8} color={G.white} />}
     </TouchableOpacity>
   );
 }
@@ -115,17 +115,17 @@ export function Stepper({ value, onChange, min = 1, max = 99 }) {
   return (
     <View style={kit.stepper}>
       <TouchableOpacity
-        style={[kit.stepBtn, { backgroundColor: C.chip }]}
+        style={[kit.stepBtn, { backgroundColor: G.fill }]}
         onPress={() => onChange(Math.max(min, value - 1))}
       >
-        <Ionicons name="remove" size={18} color={C.ink} />
+        <Ionicons name="remove" size={18} color={G.label} />
       </TouchableOpacity>
       <Text style={kit.stepValue}>{value}</Text>
       <TouchableOpacity
-        style={[kit.stepBtn, { backgroundColor: C.ink }]}
+        style={[kit.stepBtn, { backgroundColor: G.primary }]}
         onPress={() => onChange(Math.min(max, value + 1))}
       >
-        <Ionicons name="add" size={18} color={C.white} />
+        <Ionicons name="add" size={18} color={G.white} />
       </TouchableOpacity>
     </View>
   );
@@ -244,7 +244,7 @@ export function Sheet({ visible, onClose, children, radius = 28 }) {
   if (!mounted) return null;
   return (
     <Modal visible transparent animationType="none" onRequestClose={onClose}>
-      <Animated.View style={[StyleSheet.absoluteFill, { opacity: fade, backgroundColor: C.scrim }]}>
+      <Animated.View style={[StyleSheet.absoluteFill, { opacity: fade, backgroundColor: G.scrim }]}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="סגירה" />
       </Animated.View>
       <View style={kit.sheetWrap} pointerEvents="box-none" onLayout={onFrameLayout}>
@@ -386,25 +386,25 @@ export function QuantityStepper({ label, onDec, onInc, removeAtMin }) {
   return (
     <View style={kit.qty}>
       <TouchableOpacity
-        style={[kit.qtyBtn, { backgroundColor: removeAtMin ? "#f6e3de" : C.chip }]}
+        style={[kit.qtyBtn, { backgroundColor: removeAtMin ? G.dangerSoft : G.fill }]}
         onPress={onDec}
         hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
       >
         <Ionicons
           name={removeAtMin ? "trash-outline" : "remove"}
           size={16}
-          color={removeAtMin ? C.danger : C.ink}
+          color={removeAtMin ? G.danger : G.label}
         />
       </TouchableOpacity>
       <Text style={kit.qtyLabel} numberOfLines={1}>
         {label}
       </Text>
       <TouchableOpacity
-        style={[kit.qtyBtn, { backgroundColor: C.ink }]}
+        style={[kit.qtyBtn, { backgroundColor: G.primary }]}
         onPress={onInc}
         hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
       >
-        <Ionicons name="add" size={16} color={C.white} />
+        <Ionicons name="add" size={16} color={G.white} />
       </TouchableOpacity>
     </View>
   );
@@ -423,12 +423,12 @@ export function DepartmentIcon({ name, size = 30 }) {
         width: size,
         height: size,
         borderRadius: size / 2,
-        backgroundColor: C.warnBg,
+        backgroundColor: G.warnBg,
         alignItems: "center",
         justifyContent: "center",
       }}
     >
-      <Ionicons name={dept.icon || "ellipse"} size={size * 0.55} color={C.warnText} />
+      <Ionicons name={dept.icon || "ellipse"} size={size * 0.55} color={G.warnText} />
     </View>
   );
 }
@@ -443,7 +443,7 @@ export function Toggle({ on, onPress }) {
         width: 44,
         height: 26,
         borderRadius: 13,
-        backgroundColor: on ? C.accent : C.line4,
+        backgroundColor: on ? G.primary : G.sepStrong,
         justifyContent: "center",
         paddingHorizontal: 3,
         // RTL: the knob rests at the start (right) when off and slides left when on.
@@ -455,8 +455,8 @@ export function Toggle({ on, onPress }) {
           width: 20,
           height: 20,
           borderRadius: 10,
-          backgroundColor: C.white,
-          shadowColor: "#000",
+          backgroundColor: G.white,
+          shadowColor: G.shadow,
           shadowOpacity: 0.2,
           shadowRadius: 1,
           shadowOffset: { width: 0, height: 1 },
@@ -483,7 +483,7 @@ export function SectionHeader({ title, link, onLink }) {
 export const kit = StyleSheet.create({
   segTrack: {
     flexDirection: "row",
-    backgroundColor: C.chip,
+    backgroundColor: G.fill,
     borderRadius: 12,
     padding: 3,
   },
@@ -497,8 +497,8 @@ export const kit = StyleSheet.create({
     gap: 6,
   },
   segOn: {
-    backgroundColor: C.card,
-    shadowColor: "#000",
+    backgroundColor: G.surface,
+    shadowColor: G.shadow,
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.08,
     shadowRadius: 3,
@@ -526,7 +526,7 @@ export const kit = StyleSheet.create({
   stepValue: {
     fontFamily: F.bold,
     fontSize: 18,
-    color: C.ink,
+    color: G.label,
     minWidth: 24,
     textAlign: "center",
   },
@@ -537,12 +537,12 @@ export const kit = StyleSheet.create({
     textAlign: "center",
     fontFamily: F.semi,
     fontSize: 13,
-    color: C.ink,
+    color: G.label,
   },
-  scrim: { flex: 1, backgroundColor: C.scrim },
+  scrim: { flex: 1, backgroundColor: G.scrim },
   sheetWrap: { position: "absolute", left: 0, right: 0, bottom: 0, maxHeight: "85%" },
   sheet: {
-    backgroundColor: C.paper,
+    backgroundColor: G.bg,
     paddingTop: 10,
     paddingHorizontal: 20,
     flexShrink: 1,
@@ -551,7 +551,7 @@ export const kit = StyleSheet.create({
     width: 38,
     height: 5,
     borderRadius: 3,
-    backgroundColor: C.line4,
+    backgroundColor: G.sepStrong,
     alignSelf: "center",
     marginBottom: 14,
   },
@@ -563,12 +563,12 @@ export const kit = StyleSheet.create({
     alignItems: "center",
   },
   toast: {
-    backgroundColor: C.ink,
+    backgroundColor: G.label,
     paddingVertical: 11,
     paddingHorizontal: 18,
     borderRadius: 14,
     maxWidth: "90%",
-    shadowColor: "#000",
+    shadowColor: G.shadow,
     shadowOffset: { width: 0, height: 10 },
     shadowOpacity: 0.4,
     shadowRadius: 12,
@@ -585,13 +585,13 @@ export const kit = StyleSheet.create({
     height: 44,
     paddingHorizontal: 16,
     borderRadius: 10,
-    backgroundColor: "rgba(255,255,255,0.14)",
+    backgroundColor: G.darkFill2,
     alignItems: "center",
     justifyContent: "center",
   },
-  toastActionText: { color: C.white, fontFamily: F.bold, fontSize: 14 },
+  toastActionText: { color: G.white, fontFamily: F.bold, fontSize: 14 },
   toastText: {
-    color: C.white,
+    color: G.white,
     fontFamily: F.medium,
     fontSize: 14,
     lineHeight: 20,
@@ -602,6 +602,6 @@ export const kit = StyleSheet.create({
     justifyContent: "space-between",
     alignItems: "baseline",
   },
-  sectionTitle: { fontFamily: F.display700, fontSize: 21, color: C.ink },
-  sectionLink: { fontFamily: F.semi, fontSize: 14, color: C.accent },
+  sectionTitle: { fontFamily: F.display700, fontSize: 21, color: G.label },
+  sectionLink: { fontFamily: F.semi, fontSize: 14, color: G.primary },
 });

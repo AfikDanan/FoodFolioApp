@@ -19,6 +19,7 @@ import {
   fetchRecipeById,
   updateRecipeWithCategories,
 } from "../util/database";
+import Button from "../components/UI/Button";
 import { Chip, RoundButton, Stepper } from "../components/UI/kit";
 import getImageSource from "../util/image";
 import {
@@ -33,7 +34,7 @@ import {
   stepsToObject,
   textToIngredients,
 } from "../util/recipeUtils";
-import { C, F, SCREEN_PAD } from "../constants/theme";
+import { F, G, SCREEN_PAD } from "../constants/theme";
 
 const ingredientLine = (i) =>
   `${formatQty(parseQty(i.quantity))} ${displayUnit(parseQty(i.quantity), i.unit)} ${i.name}`
@@ -152,7 +153,7 @@ function EditRecipeScreen({ navigation, route }) {
             />
           ) : (
             <>
-              <Ionicons name="image-outline" size={30} color={C.muted} />
+              <Ionicons name="image-outline" size={30} color={G.label2} />
               <Text style={styles.photoText}>הוספת תמונה</Text>
             </>
           )}
@@ -201,9 +202,7 @@ function EditRecipeScreen({ navigation, route }) {
       </ScrollView>
 
       <View style={[styles.ctaWrap, { paddingBottom: Math.max(insets.bottom, 16) }]}>
-        <TouchableOpacity activeOpacity={0.9} style={styles.cta} onPress={save}>
-          <Text style={styles.ctaText}>שמירה</Text>
-        </TouchableOpacity>
+        <Button title="שמירה" onPress={save} />
       </View>
     </KeyboardAvoidingView>
   );
@@ -219,7 +218,7 @@ function Field({ label, value, onChangeText, height, placeholder, url }) {
         onChangeText={onChangeText}
         multiline={!!height}
         placeholder={placeholder}
-        placeholderTextColor={C.faint}
+        placeholderTextColor={G.label3}
         {...(url ? { autoCapitalize: "none", autoCorrect: false, keyboardType: "url" } : null)}
       />
     </View>
@@ -229,7 +228,7 @@ function Field({ label, value, onChangeText, height, placeholder, url }) {
 export default EditRecipeScreen;
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: C.paper },
+  root: { flex: 1, backgroundColor: G.bg },
   header: {
     flexDirection: "row",
     alignItems: "center",
@@ -237,42 +236,34 @@ const styles = StyleSheet.create({
     paddingHorizontal: SCREEN_PAD,
     paddingBottom: 14,
   },
-  title: { fontFamily: F.display900, fontSize: 28, color: C.ink },
+  title: { fontFamily: F.display900, fontSize: 28, color: G.label },
   body: { paddingHorizontal: SCREEN_PAD, paddingBottom: 24, gap: 16 },
   photo: {
     height: 180,
     borderRadius: 20,
-    backgroundColor: C.chip,
+    backgroundColor: G.fill,
     borderWidth: 1.5,
     borderStyle: "dashed",
-    borderColor: "#cfc8b9",
+    borderColor: G.sepStrong,
     alignItems: "center",
     justifyContent: "center",
     gap: 6,
     overflow: "hidden",
   },
-  photoText: { fontFamily: F.semi, fontSize: 14, color: C.muted },
-  label: { fontFamily: F.display700, fontSize: 17, color: C.ink },
+  photoText: { fontFamily: F.semi, fontSize: 14, color: G.label2 },
+  label: { fontFamily: F.display700, fontSize: 17, color: G.label },
   servingsRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   wrap: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   field: {
     minHeight: 50,
     borderRadius: 14,
-    backgroundColor: C.card,
+    backgroundColor: G.surface,
     borderWidth: 1,
-    borderColor: C.line,
+    borderColor: G.sep,
     paddingHorizontal: 14,
     fontFamily: F.body,
     fontSize: 15,
-    color: C.ink,
+    color: G.label,
   },
   ctaWrap: { paddingHorizontal: SCREEN_PAD, paddingTop: 8 },
-  cta: {
-    height: 54,
-    borderRadius: 16,
-    backgroundColor: C.accent,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  ctaText: { fontFamily: F.semi, fontSize: 16, color: C.white },
 });
