@@ -182,8 +182,8 @@ export function RecipeImage({ recipe, image, style, children }) {
 export const DRAG_ZONE = 56;
 
 /**
- * Drag-down-to-close for a bottom sheet. Spread `panHandlers` on a view wrapping the sheet's content and
- * `onFrameLayout` on the sheet's positioned wrapper. A drag claims the touch only when it starts in the top
+ * Drag-down-to-close for a bottom sheet. Spread `panHandlers` and set `ref={dragRef}` on the view wrapping the
+ * sheet's content (its top edge is the top of the drag zone). A drag claims the touch only when it starts in the top
  * DRAG_ZONE px and moves down more than sideways (capture phase, so the parent wins), which leaves taps on
  * header buttons and scrolling of the content alone. `y` follows the finger; `shouldClose(g)` decides on release.
  */
@@ -194,12 +194,19 @@ export function useSheetDrag({ y, onClose, shouldClose, native, visibleRef }) {
   closeIf.current = shouldClose;
   const backRef = useRef(null); // pending spring-back after a close that did not hide the sheet
   useEffect(() => () => clearTimeout(backRef.current), []);
-  const topRef = useRef(null); // the sheet's top edge on screen when at rest; null until laid out
-  const onFrameLayout = (e) => {
-    topRef.current = e.nativeEvent.layout.y;
-  };
+  // The drag view's top edge, in the same page coordinates as the touches. It is measured when a finger goes down
+  // (the sheet may have moved or grown since it opened). A wrapper's onLayout `y` is not used: it is relative to its
+  // parent and, inside an Android Modal, can be off by the status bar, which shrank the drag zone to nothing.
+  const topRef = useRef(null); // null until measured: then any downward drag is allowed
+  const dragRef = useRef(null);
   const pan = useRef(
     PanResponder.create({
+      onStartShouldSetPanResponderCapture: () => {
+        dragRef.current?.measure?.((x, yy, w, h, pageX, pageY) => {
+          if (Number.isFinite(pageY)) topRef.current = pageY;
+        });
+        return false; // only observes; taps still reach buttons and rows
+      },
       onMoveShouldSetPanResponderCapture: (e, g) => {
         // g.y0 is only set once this view is granted the touch, so read where the finger went down from the history
         const h = e.touchHistory;
@@ -226,7 +233,7 @@ export function useSheetDrag({ y, onClose, shouldClose, native, visibleRef }) {
       },
     })
   ).current;
-  return { panHandlers: pan.panHandlers, onFrameLayout };
+  return { panHandlers: pan.panHandlers, dragRef };
 }
 
 // Plain bottom sheet over a scrim. Slides in and out itself (so it can follow a finger) and closes on a swipe down
@@ -273,7 +280,7 @@ export function Sheet({ visible, onClose, onClosed, children, radius = 28 }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible, reduced]);
 
-  const { panHandlers, onFrameLayout } = useSheetDrag({
+  const { panHandlers, dragRef } = useSheetDrag({
     y,
     onClose,
     native,
@@ -287,7 +294,7 @@ export function Sheet({ visible, onClose, onClosed, children, radius = 28 }) {
       <Animated.View style={[StyleSheet.absoluteFill, { opacity: fade, backgroundColor: G.scrim }]}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="סגירה" />
       </Animated.View>
-      <View style={kit.sheetWrap} pointerEvents="box-none" onLayout={onFrameLayout}>
+      <View style={kit.sheetWrap} pointerEvents="box-none">
         <Animated.View
           style={[
             kit.sheet,
@@ -300,7 +307,7 @@ export function Sheet({ visible, onClose, onClosed, children, radius = 28 }) {
             },
           ]}
         >
-          <View testID="sheet-drag" collapsable={false} style={{ flexShrink: 1 }} {...panHandlers}>
+          <View ref={dragRef} testID="sheet-drag" collapsable={false} style={{ flexShrink: 1 }} {...panHandlers}>
             <View style={kit.grabber} />
             {children}
           </View>
