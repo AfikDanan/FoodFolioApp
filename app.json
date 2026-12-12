@@ -41,7 +41,7 @@
         {
           "image": "./assets/splash.png",
           "resizeMode": "contain",
-          "backgroundColor": "#f5f2eb"
+          "backgroundColor": "#F6F7F3"
         }
       ],
       "expo-asset",

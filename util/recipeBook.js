@@ -6,6 +6,7 @@
 // but the PDF's text layer keeps the block, so when the PDF is shared back into
 // FoodFolio the server restores the recipes as saved, without the model.
 // '#' is not a base64 character, so the markers cannot appear inside the data.
+import { G, withAlpha } from "../constants/theme";
 import {
   categoryList,
   displayUnit,
@@ -95,17 +96,20 @@ function ingredientLine(i) {
   return [formatQty(q), displayUnit(q, i.unit), i.name].filter(Boolean).join(" ");
 }
 
-// The app's design language (constants/theme.js), as CSS for the PDF.
+// The app's colours, taken from the central theme so the PDF follows any palette change.
 const T = {
-  paper: "#f5f2eb",
-  card: "#fffdf9",
-  ink: "#1f221d",
-  muted: "#6d7067",
-  faint: "#8a8c84",
-  line: "#e6e1d6",
-  chip: "#ece7dc",
-  accent: "#2f6b46",
-  accentSofter: "#eef1ea",
+  paper: G.bg,
+  card: G.surface,
+  ink: G.label,
+  muted: G.label2,
+  faint: G.label3,
+  line: G.sep,
+  chip: G.fill,
+  accent: G.primary,
+  accentSofter: G.primaryFaint,
+  onAccent: G.onPrimary,
+  inkFaint: withAlpha(G.label, 0.35),
+  inkGhost: withAlpha(G.label, 0.12),
 };
 
 function qtyLabel(i) {
@@ -250,7 +254,7 @@ export function recipesToHtml(rows, { images = {}, fonts = {}, title } = {}) {
       .cover .sub { color: ${T.muted}; font-size: 16px; margin: 10px 0 30px; }
       .toc { display: flex; flex-direction: column; gap: 10px; }
       .toc-row { display: flex; align-items: center; gap: 14px; background: ${T.card}; border: 1px solid ${T.line}; border-radius: 16px; padding: 10px 12px; break-inside: avoid; }
-      .thumb { width: 52px; height: 52px; border-radius: 12px; overflow: hidden; flex: none; display: flex; align-items: center; justify-content: center; font-weight: 900; font-size: 22px; color: rgba(31,34,29,0.35); }
+      .thumb { width: 52px; height: 52px; border-radius: 12px; overflow: hidden; flex: none; display: flex; align-items: center; justify-content: center; font-weight: 900; font-size: 22px; color: ${T.inkFaint}; }
       .thumb img { width: 100%; height: 100%; object-fit: cover; }
       .toc-text { flex: 1; display: flex; flex-direction: column; }
       .toc-text b { font-weight: 700; font-size: 16px; }
@@ -259,7 +263,7 @@ export function recipesToHtml(rows, { images = {}, fonts = {}, title } = {}) {
 
       .hero { height: 88mm; position: relative; overflow: hidden; display: flex; align-items: center; justify-content: center; }
       .hero img { width: 100%; height: 100%; object-fit: cover; }
-      .hero-mark { font-size: 120px; font-weight: 900; color: rgba(31,34,29,0.12); line-height: 1; }
+      .hero-mark { font-size: 120px; font-weight: 900; color: ${T.inkGhost}; line-height: 1; }
       .sheet { flex: 1; display: flex; flex-direction: column; position: relative; margin-top: -22px; background: ${T.paper}; border-radius: 22px 22px 0 0; padding: 22px 16mm 14mm; }
       .eyebrow { color: ${T.accent}; font-weight: 600; font-size: 13px; }
       h1 { font-size: 34px; font-weight: 900; line-height: 1.1; margin: 4px 0 10px; }
@@ -283,7 +287,7 @@ export function recipesToHtml(rows, { images = {}, fonts = {}, title } = {}) {
       .qty { background: ${T.chip}; border-radius: 999px; padding: 2px 10px; font-weight: 700; font-size: 12px; white-space: nowrap; }
       .steps { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 12px; }
       .steps li { display: flex; gap: 12px; align-items: flex-start; break-inside: avoid; }
-      .num { width: 26px; height: 26px; border-radius: 50%; background: ${T.ink}; color: #fff; font-weight: 700; font-size: 13px; display: flex; align-items: center; justify-content: center; flex: none; margin-top: 1px; }
+      .num { width: 26px; height: 26px; border-radius: 50%; background: ${T.accent}; color: ${T.onAccent}; font-weight: 700; font-size: 13px; display: flex; align-items: center; justify-content: center; flex: none; margin-top: 1px; }
       .txt { font-size: 14.5px; line-height: 1.6; }
       .source { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 22px; background: ${T.accentSofter}; border-radius: 14px; padding: 10px 14px; color: ${T.accent}; font-weight: 600; font-size: 13px; break-inside: avoid; }
       .source .url { direction: ltr; color: ${T.muted}; font-weight: 400; font-size: 11.5px; }
