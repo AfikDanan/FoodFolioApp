@@ -1,3 +1,5 @@
+// Yoga's wasm loads on the first layout; a slow machine needs more than the default 5s.
+jest.setTimeout(30000);
 // Lays the cooking-day sheet out the way the phone does (Yoga), at the height MealPlanningScreen gives it.
 // Regression: GlassSheet's drag wrapper did not grow, so BatchCooking's `flex: 1` root collapsed to 0, its absolute footer
 // floated above the sheet and its scroll area vanished.

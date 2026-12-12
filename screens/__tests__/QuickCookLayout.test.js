@@ -1,3 +1,5 @@
+// Yoga's wasm loads on the first layout; a slow machine needs more than the default 5s.
+jest.setTimeout(30000);
 // The picker laid out as the phone does (Yoga). On Android the title, search and list were not drawn at all.
 jest.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({ top: 47, bottom: 34, left: 0, right: 0 }) }));
 jest.mock("expo-blur", () => ({ BlurView: () => null }));
