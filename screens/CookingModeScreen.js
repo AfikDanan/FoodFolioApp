@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, Platform, Vibration, View, Text, ScrollView, TouchableOpacity, StyleSheet } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useKeepAwake } from "expo-keep-awake";
@@ -8,7 +8,8 @@ import { RoundButton, useToast } from "../components/UI/kit";
 import StepText from "../components/StepText";
 import { parseIngredients, parseSteps } from "../util/recipeUtils";
 import { stepIngredientsFor, stepStages } from "../util/stepQuantities";
-import { cancelAllTimerAlerts, cancelTimerAlert, scheduleTimerAlert } from "../util/timerAlerts";
+import { useFocusEffect } from "@react-navigation/native";
+import { cancelAllTimerAlerts, cancelTimerAlert, scheduleTimerAlert, setCookingScreenActive } from "../util/timerAlerts";
 import { C, F } from "../constants/theme";
 
 const MINUTES_RE = /(\d+)\s*דקות/;
@@ -74,6 +75,13 @@ function CookingModeScreen({ navigation, route }) {
   }, [anyRunning, toast]);
 
   const recipeId = route.params.recipeId;
+  // While this screen is focused, a ringing timer shows its own toast instead of a banner.
+  useFocusEffect(
+    useCallback(() => {
+      setCookingScreenActive(true);
+      return () => setCookingScreenActive(false);
+    }, [])
+  );
   const allowLeave = useRef(false);
   const runningRef = useRef(false);
   runningRef.current = anyRunning;
@@ -86,8 +94,8 @@ function CookingModeScreen({ navigation, route }) {
       else navigation.goBack();
     };
     if (Platform.OS === "web") {
-      // no Alert.alert on web; OK leaves (timers keep ringing), Cancel stays
-      if (window.confirm("לעצור את הבישול?")) go();
+      // no Alert.alert on web; OK leaves, Cancel stays
+      if (window.confirm("יש טיימר פעיל. לצאת?")) go();
       return;
     }
     Alert.alert("יש טיימר פעיל", "הטיימר ימשיך לצלצל גם אחרי היציאה", [

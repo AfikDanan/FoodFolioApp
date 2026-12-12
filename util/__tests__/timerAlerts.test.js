@@ -18,7 +18,7 @@ jest.mock("expo-notifications", () => ({
 
 const N = require("expo-notifications");
 const { Platform } = require("react-native");
-const { scheduleTimerAlert, cancelTimerAlert, cancelAllTimerAlerts, _resetTimerAlerts } = require("../timerAlerts");
+const { scheduleTimerAlert, cancelTimerAlert, cancelAllTimerAlerts, _resetTimerAlerts, setCookingScreenActive, isCookingScreenActive, notificationBehavior } = require("../timerAlerts");
 
 let n;
 beforeEach(async () => {
@@ -98,4 +98,25 @@ it("asks for permission on first schedule", async () => {
 it("a failing native call resolves to null instead of throwing", async () => {
   N.scheduleNotificationAsync.mockRejectedValueOnce(new Error("boom"));
   expect(await scheduleTimerAlert({ key: "x", endAt: soon(), title: "t", body: "b" })).toBeNull();
+});
+
+describe("notificationBehavior", () => {
+  const timer = { request: { content: { data: { kind: "timer" } } } };
+  const other = { request: { content: { data: { kind: "reminder" } } } };
+  afterEach(() => setCookingScreenActive(false));
+
+  it("tracks the cooking screen flag", () => {
+    expect(isCookingScreenActive()).toBe(false);
+    setCookingScreenActive(true);
+    expect(isCookingScreenActive()).toBe(true);
+  });
+  it("timer: sound always, banner only off the cooking screen", () => {
+    expect(notificationBehavior(timer)).toEqual({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: false });
+    setCookingScreenActive(true);
+    expect(notificationBehavior(timer)).toEqual({ shouldShowBanner: false, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: false });
+  });
+  it("other notifications show a banner without sound", () => {
+    setCookingScreenActive(true);
+    expect(notificationBehavior(other)).toEqual({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: false, shouldSetBadge: false });
+  });
 });

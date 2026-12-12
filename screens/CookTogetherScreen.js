@@ -13,7 +13,8 @@ import { clockOf, finishDate, normalizeTime, planStart } from "../util/kitchen";
 import { cancelCookReminder, reminderTime, scheduleCookReminder } from "../util/reminders";
 import { itemsFromParams, itemsSignature, resolveItems } from "../util/cookItems";
 import { usePrefs } from "../util/prefs";
-import { cancelAllTimerAlerts, cancelTimerAlert, scheduleTimerAlert } from "../util/timerAlerts";
+import { useFocusEffect } from "@react-navigation/native";
+import { cancelAllTimerAlerts, cancelTimerAlert, scheduleTimerAlert, setCookingScreenActive } from "../util/timerAlerts";
 import { loadCookRun, saveCookRun } from "../util/planStore";
 import { formatQty, normalizeRecipe, timeLabel } from "../util/recipeUtils";
 import {
@@ -803,8 +804,10 @@ function CookTogetherScreen({ navigation, route }) {
         setItems(savedItems);
         setRun(saved.run);
         setPhase("run");
-      } else if (saved) {
-        cancelAllTimerAlerts("cook:"); // a discarded run must not keep ringing
+      } else if (saved && !fresh) {
+        // Only a stale run is discarded. A fresh run of other dishes keeps its alerts:
+        // the user left it on purpose and may come back to it.
+        cancelAllTimerAlerts("cook:");
       }
     })();
     return () => {
@@ -873,6 +876,13 @@ function CookTogetherScreen({ navigation, route }) {
   }, [run, phase, tracks]);
 
   // Leaving a live cook (✕ or Android back) asks first: keep the saved run, or stop and clear it.
+  // While this screen is focused, a ringing timer shows its own toast instead of a banner.
+  useFocusEffect(
+    useCallback(() => {
+      setCookingScreenActive(true);
+      return () => setCookingScreenActive(false);
+    }, [])
+  );
   const allowLeave = useRef(false);
   const cooking = phase === "run" && !!run && !allDone(run);
   const cookingRef = useRef(false);
@@ -890,8 +900,9 @@ function CookTogetherScreen({ navigation, route }) {
         go();
       };
       if (Platform.OS === "web") {
-        // no Alert.alert on web; OK stops the cook, Cancel stays (the guard is re-armed by the next leave attempt)
-        if (window.confirm("לעצור את הבישול?")) stop();
+        // no Alert.alert on web; OK leaves and keeps the run (no destructive stop via confirm),
+        // Cancel stays (the guard is re-armed by the next leave attempt)
+        if (window.confirm("לצאת מהבישול? אפשר להמשיך מאותה נקודה אחר כך")) go();
         return;
       }
       Alert.alert("לעצור את הבישול?", "אפשר להמשיך מאותה נקודה אחר כך", [

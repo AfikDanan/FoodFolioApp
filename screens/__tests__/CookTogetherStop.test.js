@@ -26,6 +26,7 @@ jest.mock("../../util/timerAlerts", () => ({
   scheduleTimerAlert: jest.fn(async () => "id"),
   cancelTimerAlert: jest.fn(async () => {}),
   cancelAllTimerAlerts: jest.fn(async () => {}),
+  setCookingScreenActive: jest.fn(),
 }));
 jest.mock("../../util/reminders", () => ({
   cancelCookReminder: jest.fn(async () => {}),
@@ -36,6 +37,10 @@ jest.mock("../../util/prefs", () => {
   const { normalizePrefs } = jest.requireActual("../../util/prefs");
   const prefs = normalizePrefs(null);
   return { usePrefs: () => prefs };
+});
+jest.mock("@react-navigation/native", () => {
+  const { useEffect } = require("react");
+  return { useFocusEffect: (cb) => useEffect(cb, [cb]) };
 });
 jest.mock("expo-keep-awake", () => ({ useKeepAwake: () => {} }));
 jest.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) }));
@@ -127,7 +132,7 @@ describe("leaving a cook in progress", () => {
     expect(again.preventDefault).not.toHaveBeenCalled();
   });
 
-  it("on web uses window.confirm: cancel stays, OK stops", async () => {
+  it("on web uses window.confirm: cancel stays, OK leaves and keeps the run", async () => {
     const RN = require("react-native");
     const orig = RN.Platform.OS;
     RN.Platform.OS = "web";
@@ -138,18 +143,36 @@ describe("leaving a cook in progress", () => {
       const { screen, navigation } = open();
       await waitFor(() => expect(screen.getByText("מודרך")).toBeTruthy());
       fireEvent.press(screen.getByLabelText("יציאה מהבישול"));
+      expect(window.confirm).toHaveBeenCalledWith("לצאת מהבישול? אפשר להמשיך מאותה נקודה אחר כך");
       expect(Alert.alert).not.toHaveBeenCalled();
       expect(navigation.goBack).not.toHaveBeenCalled();
       window.confirm.mockReturnValue(true);
       fireEvent.press(screen.getByLabelText("יציאה מהבישול"));
-      expect(cancelAllTimerAlerts).toHaveBeenCalledWith("cook:");
       expect(navigation.goBack).toHaveBeenCalledTimes(1);
+      expect(cancelAllTimerAlerts).not.toHaveBeenCalled();
+      expect(saveCookRun).not.toHaveBeenCalledWith(null);
     } finally {
       RN.Platform.OS = orig;
     }
   });
 
-  it("a saved run that is not resumed has its cook alerts cancelled", async () => {
+  it("a fresh saved run of other dishes keeps its cook alerts", async () => {
+    loadCookRun.mockResolvedValue({ ...saved([ready]), origin: "other", signature: "other" });
+    const { screen } = open();
+    await waitFor(() => expect(screen.getByText("מתחילים לבשל")).toBeTruthy());
+    expect(cancelAllTimerAlerts).not.toHaveBeenCalled();
+  });
+
+  it("marks the cooking screen active while focused", async () => {
+    const { setCookingScreenActive } = require("../../util/timerAlerts");
+    const { screen } = open();
+    await waitFor(() => expect(screen.getByText("מתחילים לבשל")).toBeTruthy());
+    expect(setCookingScreenActive).toHaveBeenCalledWith(true);
+    screen.unmount();
+    expect(setCookingScreenActive).toHaveBeenLastCalledWith(false);
+  });
+
+  it("a stale saved run has its cook alerts cancelled", async () => {
     loadCookRun.mockResolvedValue({ ...saved([ready]), at: Date.now() - 13 * 3600 * 1000 });
     const { screen } = open();
     await waitFor(() => expect(screen.getByText("מתחילים לבשל")).toBeTruthy());

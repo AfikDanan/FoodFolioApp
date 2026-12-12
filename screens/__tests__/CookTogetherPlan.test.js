@@ -50,6 +50,10 @@ jest.mock("../../util/reminders", () => ({
     return at.getTime() > now.getTime() ? at : null;
   },
 }));
+jest.mock("@react-navigation/native", () => {
+  const { useEffect } = require("react");
+  return { useFocusEffect: (cb) => useEffect(cb, [cb]) };
+});
 jest.mock("expo-keep-awake", () => ({ useKeepAwake: () => {} }));
 jest.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) }));
 

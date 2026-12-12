@@ -17,7 +17,12 @@ jest.mock("../../util/timerAlerts", () => ({
   scheduleTimerAlert: jest.fn(async () => "id"),
   cancelTimerAlert: jest.fn(async () => {}),
   cancelAllTimerAlerts: jest.fn(async () => {}),
+  setCookingScreenActive: jest.fn(),
 }));
+jest.mock("@react-navigation/native", () => {
+  const { useEffect } = require("react");
+  return { useFocusEffect: (cb) => useEffect(cb, [cb]) };
+});
 jest.mock("expo-keep-awake", () => ({ useKeepAwake: () => {} }));
 jest.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) }));
 
@@ -129,7 +134,7 @@ describe("leaving with a running timer", () => {
       const { screen, navigation } = await open();
       fireEvent.press(screen.getByText("הפעלת טיימר"));
       fireEvent.press(screen.getByLabelText("סגירה"));
-      expect(confirm).toHaveBeenCalledWith("לעצור את הבישול?");
+      expect(confirm).toHaveBeenCalledWith("יש טיימר פעיל. לצאת?");
       expect(Alert.alert).not.toHaveBeenCalled();
       expect(navigation.goBack).not.toHaveBeenCalled();
       confirm.mockReturnValue(true);
@@ -138,5 +143,13 @@ describe("leaving with a running timer", () => {
     } finally {
       RN.Platform.OS = orig;
     }
+  });
+
+  it("marks the cooking screen active while focused", async () => {
+    const { setCookingScreenActive } = require("../../util/timerAlerts");
+    const { screen } = await open();
+    expect(setCookingScreenActive).toHaveBeenCalledWith(true);
+    screen.unmount();
+    expect(setCookingScreenActive).toHaveBeenLastCalledWith(false);
   });
 });

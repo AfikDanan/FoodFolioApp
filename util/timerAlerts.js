@@ -4,7 +4,9 @@ import { getMeta, setMeta } from "./database";
 
 // Cooking timers as local notifications, so they ring when the app is in the background.
 // Every native call is wrapped: a failure here never breaks cooking. Skipped on web.
-// Android 12+ needs android.permission.SCHEDULE_EXACT_ALARM (declared in app.json) for timers to ring on time.
+// SCHEDULE_EXACT_ALARM is declared in app.json, but on Android 14+ it is not granted by default.
+// Without it the alarms may be inexact (a few minutes late in Doze) unless the user allows
+// "Alarms & reminders" for the app in system settings. The app is side-loaded, not on Play.
 const CHANNEL = "timers";
 const META = "timer_alerts";
 
@@ -95,6 +97,24 @@ export const cancelAllTimerAlerts = (prefix = "") =>
     const map = await load();
     for (const key of Object.keys(map)) if (key.startsWith(prefix)) await cancelNow(key);
   });
+
+// True while a cooking screen is focused: it shows its own toast, so a ringing timer needs no banner.
+let cookingScreenActive = false;
+export const setCookingScreenActive = (active) => {
+  cookingScreenActive = !!active;
+};
+export const isCookingScreenActive = () => cookingScreenActive;
+
+/** Foreground notification behavior (for Notifications.setNotificationHandler). */
+export const notificationBehavior = (notification) => {
+  const isTimer = notification?.request?.content?.data?.kind === "timer";
+  return {
+    shouldShowBanner: isTimer ? !isCookingScreenActive() : true,
+    shouldShowList: true,
+    shouldPlaySound: isTimer,
+    shouldSetBadge: false,
+  };
+};
 
 // For tests: forget the in-memory state.
 export const _resetTimerAlerts = () => {
