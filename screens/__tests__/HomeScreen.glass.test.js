@@ -1,50 +1,104 @@
 import React from "react";
 import { render, waitFor, fireEvent } from "@testing-library/react-native";
 import HomeScreen from "../HomeScreen";
+import { loadCookRun } from "../../util/planStore";
 
-const row = (id, title) => ({
+const row = (id, title, extra = {}) => ({
   id,
   title,
   servings: 4,
-  totalTime: "60 דקות",
+  totalTime: "30 דקות",
   categoryNames: "עיקריות",
   ingredients: "[]",
   instructions: JSON.stringify({ 1: "מבשלים." }),
   tags: "[]",
   est_idx: "[]",
+  ...extra,
 });
-let mockRows = [row(1, "פשטידה"), row(2, "קציצות")];
+let mockRows = [
+  row(1, "פשטידה"),
+  row(2, "קציצות"),
+  row(3, "לברק", { source_url: "https://www.instagram.com/p/x" }),
+  row(4, "מג׳דרה"),
+];
 
 jest.mock("../../util/database", () => ({ fetchAllRecipesWithCategories: jest.fn(async () => mockRows) }));
-jest.mock("../../util/planStore", () => ({
-  loadPlan: jest.fn(async () => ({ plan: {}, prep: {} })),
-  savePlan: jest.fn(),
-  loadCookSession: jest.fn(async () => null),
-}));
-jest.mock("../../util/shopping", () => ({ loadShoppingList: jest.fn(async () => []) }));
-jest.mock("../../util/mealSettings", () => ({ useMeals: () => ["צהריים", "ערב"] }));
+jest.mock("../../util/planStore", () => ({ loadCookRun: jest.fn(async () => null) }));
 jest.mock("@react-navigation/native", () => {
   const React = require("react");
   return { useFocusEffect: (cb) => React.useEffect(cb, []), useIsFocused: () => true };
 });
 jest.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) }));
-jest.mock("../../components/RecipePickerSheet", () => () => null);
 
-it("shows the plan-tonight empty state and navigates", async () => {
+const open = () => {
   const navigation = { navigate: jest.fn() };
-  const screen = render(<HomeScreen navigation={navigation} />);
-  await waitFor(() => expect(screen.getByText("✦ הציעו לי")).toBeTruthy());
-  expect(screen.getByText("עוד לא הוחלט מה אוכלים הערב")).toBeTruthy();
-  fireEvent.press(screen.getByText("יום בישול"));
-  expect(navigation.navigate).toHaveBeenCalledWith("Meal Plan", expect.objectContaining({ openCookDay: expect.any(Number) }));
-  fireEvent.press(screen.getByText("מבשלים עכשיו"));
+  return { navigation, screen: render(<HomeScreen navigation={navigation} />) };
+};
+
+beforeEach(() => {
+  jest.useFakeTimers({ advanceTimers: true, now: new Date(2026, 11, 12, 19, 12) });
+  loadCookRun.mockResolvedValue(null);
+});
+afterEach(() => jest.useRealTimers());
+
+it("shows the evening heading, the 3 newest recipes and the quick-cook button", async () => {
+  const { screen, navigation } = open();
+  await waitFor(() => expect(screen.getByText("מתאים לארוחת ערב")).toBeTruthy());
+  expect(screen.getByText("ערב טוב")).toBeTruthy();
+  expect(screen.getByText("חיפוש ב־4 מתכונים")).toBeTruthy();
+  expect(screen.getByText("נוספו לאחרונה")).toBeTruthy();
+  // 4 recipes: ids 4, 3, 2 are the newest (also in the rail, so use the meta line to tell the list rows apart).
+  expect(screen.getByText("30 דק׳ · אינסטגרם")).toBeTruthy();
+  expect(screen.queryByTestId("home-resume")).toBeNull();
+  fireEvent.press(screen.getByTestId("home-quick-cook"));
   expect(navigation.navigate).toHaveBeenCalledWith("QuickCook");
 });
 
-it("quick-cook entry is a single pressable that navigates to QuickCook", async () => {
-  const navigation = { navigate: jest.fn() };
-  const screen = render(<HomeScreen navigation={navigation} />);
+it("search and all-recipes link navigate", async () => {
+  const { screen, navigation } = open();
+  await waitFor(() => expect(screen.getByText("כל המתכונים")).toBeTruthy());
+  fireEvent.press(screen.getByText("חיפוש ב־4 מתכונים"));
+  expect(navigation.navigate).toHaveBeenCalledWith("All Recipes", { focusSearch: expect.any(Number) });
+  fireEvent.press(screen.getByText("כל המתכונים"));
+  expect(navigation.navigate).toHaveBeenCalledWith("All Recipes");
+});
+
+it("shows a resume hero for a fresh cook run and hides the quick-cook button", async () => {
+  const items = [{ id: 1, servings: 4 }, { id: 2, servings: 4 }];
+  loadCookRun.mockResolvedValue({
+    origin: "o",
+    items,
+    signature: "s",
+    run: [
+      { i: 0, phase: "ready", endsAt: null, left: null, fromTimer: false, since: 0 },
+      { i: 0, phase: "ready", endsAt: null, left: null, fromTimer: false, since: 0 },
+    ],
+    at: Date.now() - 60000,
+  });
+  const { screen, navigation } = open();
+  await waitFor(() => expect(screen.getByTestId("home-resume")).toBeTruthy());
+  expect(screen.getByText("מבשלים עכשיו · 2 מתכונים")).toBeTruthy();
+  expect(screen.getByText(/^מוכן ב־\d\d:\d\d$/)).toBeTruthy();
+  expect(screen.queryByTestId("home-quick-cook")).toBeNull();
+  fireEvent.press(screen.getByTestId("home-resume"));
+  expect(navigation.navigate).toHaveBeenCalledWith("CookTogether", { dishes: items, resume: true });
+});
+
+it("ignores a stale cook run", async () => {
+  loadCookRun.mockResolvedValue({ items: [{ id: 1, servings: 4 }], run: [], at: Date.now() - 13 * 3600 * 1000 });
+  const { screen } = open();
   await waitFor(() => expect(screen.getByTestId("home-quick-cook")).toBeTruthy());
-  fireEvent.press(screen.getByTestId("home-quick-cook"));
-  expect(navigation.navigate).toHaveBeenCalledWith("QuickCook");
+  expect(screen.queryByTestId("home-resume")).toBeNull();
+});
+
+it("with no recipes offers adding one", async () => {
+  mockRows = [];
+  try {
+    const { screen, navigation } = open();
+    await waitFor(() => expect(screen.getByText("הוספת מתכון")).toBeTruthy());
+    fireEvent.press(screen.getByText("הוספת מתכון"));
+    expect(navigation.navigate).toHaveBeenCalledWith("AddRecipe", { start: "link", at: expect.any(Number) });
+  } finally {
+    mockRows = [row(1, "פשטידה")];
+  }
 });
