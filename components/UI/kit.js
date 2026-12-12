@@ -9,8 +9,11 @@ import React, {
 } from "react";
 import {
   Animated,
+  Dimensions,
   Image,
   Modal,
+  PanResponder,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -19,14 +22,15 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { C, F, useTabBarSpace } from "../../constants/theme";
+import { C, F, SPRING, useTabBarSpace } from "../../constants/theme";
 import getImageSource from "../../util/image";
 import { departments } from "../../constants/recipeConstants";
 import { hasPhoto, tintFor } from "../../util/recipeUtils";
 
-export function RoundButton({ icon, onPress, size = 40, bg = C.chip, color = C.ink, style }) {
+export function RoundButton({ icon, onPress, size = 40, bg = C.chip, color = C.ink, style, accessibilityLabel }) {
   return (
     <TouchableOpacity
+      accessibilityLabel={accessibilityLabel}
       onPress={onPress}
       activeOpacity={0.7}
       style={[
@@ -149,23 +153,106 @@ export function RecipeImage({ recipe, image, style, children }) {
   );
 }
 
+// Height of the sheet's top strip (grabber + header row) that can be dragged down to close.
+export const DRAG_ZONE = 56;
+
+/**
+ * Drag-down-to-close for a bottom sheet. Spread `panHandlers` on a view wrapping the sheet's content and
+ * `onFrameLayout` on the sheet's positioned wrapper. A drag claims the touch only when it starts in the top
+ * DRAG_ZONE px and moves down more than sideways (capture phase, so the parent wins), which leaves taps on
+ * header buttons and scrolling of the content alone. `y` follows the finger; `shouldClose(g)` decides on release.
+ */
+export function useSheetDrag({ y, onClose, shouldClose, native }) {
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  const closeIf = useRef(shouldClose);
+  closeIf.current = shouldClose;
+  const topRef = useRef(null); // the sheet's top edge on screen when at rest; null until laid out
+  const onFrameLayout = (e) => {
+    topRef.current = e.nativeEvent.layout.y;
+  };
+  const pan = useRef(
+    PanResponder.create({
+      onMoveShouldSetPanResponderCapture: (e, g) => {
+        // g.y0 is only set once this view is granted the touch, so read where the finger went down from the history
+        const h = e.touchHistory;
+        const startY = h.touchBank[h.indexOfSingleActiveTouch]?.startPageY ?? 0;
+        const inZone = topRef.current === null || startY - topRef.current <= DRAG_ZONE;
+        return inZone && g.dy > 6 && Math.abs(g.dy) > Math.abs(g.dx);
+      },
+      onPanResponderTerminationRequest: () => false,
+      onPanResponderMove: (_, g) => y.setValue(Math.max(0, g.dy)), // 1:1 with the finger
+      onPanResponderRelease: (_, g) => {
+        if (closeIf.current(g)) closeRef.current?.();
+        else Animated.spring(y, { toValue: 0, ...(g.vy > 0.5 ? SPRING.flick : SPRING.sheet), velocity: g.vy, useNativeDriver: native }).start();
+      },
+      onPanResponderTerminate: () => {
+        Animated.spring(y, { toValue: 0, ...SPRING.sheet, useNativeDriver: native }).start();
+      },
+    })
+  ).current;
+  return { panHandlers: pan.panHandlers, onFrameLayout };
+}
+
+// Plain bottom sheet over a scrim. Slides in and out itself (so it can follow a finger) and closes on a swipe down
+// from its top strip (past 120px or a fast flick) or a tap on the scrim.
 export function Sheet({ visible, onClose, children, radius = 28 }) {
   const insets = useSafeAreaInsets();
+  const { height: H } = Dimensions.get("window");
+  const native = Platform.OS !== "web";
+  const y = useRef(new Animated.Value(H)).current;
+  const fade = useRef(new Animated.Value(0)).current;
+  const [mounted, setMounted] = useState(visible);
+  const visibleRef = useRef(visible);
+  visibleRef.current = visible;
+
+  useEffect(() => {
+    if (visible) {
+      setMounted(true);
+      y.setValue(H);
+      Animated.spring(y, { toValue: 0, ...SPRING.sheet, useNativeDriver: native }).start();
+      Animated.timing(fade, { toValue: 1, duration: 220, useNativeDriver: native }).start();
+    } else if (mounted) {
+      // an interrupted fade still unmounts (an invisible Modal would block touches) unless it was reopened meanwhile
+      Animated.timing(fade, { toValue: 0, duration: SPRING.fade, useNativeDriver: native }).start(({ finished } = {}) => {
+        if (!finished && visibleRef.current) return;
+        setMounted(false);
+      });
+      Animated.spring(y, { toValue: H, ...SPRING.sheet, useNativeDriver: native }).start();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible]);
+
+  const { panHandlers, onFrameLayout } = useSheetDrag({
+    y,
+    onClose,
+    native,
+    shouldClose: (g) => g.dy > 120 || g.vy > 1,
+  });
+
+  if (!mounted) return null;
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <Pressable style={kit.scrim} onPress={onClose} />
-      <View
-        style={[
-          kit.sheet,
-          {
-            borderTopLeftRadius: radius,
-            borderTopRightRadius: radius,
-            paddingBottom: 34 + Math.max(0, insets.bottom - 20),
-          },
-        ]}
-      >
-        <View style={kit.grabber} />
-        {children}
+    <Modal visible transparent animationType="none" onRequestClose={onClose}>
+      <Animated.View style={[StyleSheet.absoluteFill, { opacity: fade, backgroundColor: C.scrim }]}>
+        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="סגירה" />
+      </Animated.View>
+      <View style={kit.sheetWrap} pointerEvents="box-none" onLayout={onFrameLayout}>
+        <Animated.View
+          style={[
+            kit.sheet,
+            {
+              borderTopLeftRadius: radius,
+              borderTopRightRadius: radius,
+              paddingBottom: 34 + Math.max(0, insets.bottom - 20),
+              transform: [{ translateY: y }],
+            },
+          ]}
+        >
+          <View testID="sheet-drag" collapsable={false} style={{ flexShrink: 1 }} {...panHandlers}>
+            <View style={kit.grabber} />
+            {children}
+          </View>
+        </Animated.View>
       </View>
     </Modal>
   );
@@ -442,11 +529,12 @@ export const kit = StyleSheet.create({
     color: C.ink,
   },
   scrim: { flex: 1, backgroundColor: C.scrim },
+  sheetWrap: { position: "absolute", left: 0, right: 0, bottom: 0, maxHeight: "85%" },
   sheet: {
     backgroundColor: C.paper,
     paddingTop: 10,
     paddingHorizontal: 20,
-    maxHeight: "85%",
+    flexShrink: 1,
   },
   grabber: {
     width: 38,

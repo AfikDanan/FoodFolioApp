@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { View, Text, TextInput, ScrollView, StyleSheet } from "react-native";
+import { ActivityIndicator, View, Text, TextInput, ScrollView, StyleSheet } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { RecipeImage } from "../components/UI/kit";
@@ -43,13 +43,17 @@ export default function QuickCookScreen({ navigation }) {
   const insets = useSafeAreaInsets();
   const { kitchen } = usePrefs();
   const [recipes, setRecipes] = useState([]);
+  const [loading, setLoading] = useState(true);
   const [items, setItems] = useState([]); // [{ id, servings }]
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState(null);
 
   useEffect(() => {
     let live = true;
-    fetchAllRecipesWithCategories().then((rows) => live && setRecipes((rows || []).map(normalizeRecipe)));
+    fetchAllRecipesWithCategories()
+      .then((rows) => live && setRecipes((rows || []).map(normalizeRecipe)))
+      .catch(() => {})
+      .finally(() => live && setLoading(false));
     return () => {
       live = false;
     };
@@ -87,6 +91,22 @@ export default function QuickCookScreen({ navigation }) {
           <Text style={styles.title}>מבשלים עכשיו</Text>
           <Text style={styles.sub}>בוחרים מתכונים ומתחילים. בלי תאריכים ובלי חלוקה לארוחות.</Text>
         </View>
+        {loading ? (
+          <ActivityIndicator style={{ marginTop: 40 }} color={G.label2} accessibilityLabel="טוען מתכונים" />
+        ) : recipes.length === 0 ? (
+          <View style={styles.emptyState}>
+            <Text style={styles.emptyTitle}>עדיין אין מתכונים</Text>
+            <Text style={styles.sub}>הוסיפו מתכון ראשון ונתחיל לבשל.</Text>
+            <PressableScale
+              accessibilityLabel="הוספת מתכון"
+              style={styles.emptyBtn}
+              onPress={() => navigation.navigate("AddRecipe", { start: "link", at: Date.now() })}
+            >
+              <Text style={styles.emptyBtnText}>הוספת מתכון</Text>
+            </PressableScale>
+          </View>
+        ) : (
+          <>
         <View style={styles.searchBox}>
           <Ionicons name="search" size={18} color={G.label2} />
           <TextInput
@@ -149,8 +169,11 @@ export default function QuickCookScreen({ navigation }) {
             );
           })}
         </View>
+          </>
+        )}
       </ScrollView>
 
+      {!loading && recipes.length > 0 && (
       <View style={[styles.footerWrap, { paddingBottom: 10 + insets.bottom }]} pointerEvents="box-none">
         <Glass variant="light" radius={32} style={styles.footer}>
           {n > 0 && (
@@ -170,6 +193,7 @@ export default function QuickCookScreen({ navigation }) {
           </PressableScale>
         </Glass>
       </View>
+      )}
     </View>
   );
 }
@@ -194,6 +218,10 @@ const styles = StyleSheet.create({
   pillText: { fontFamily: F.semi, fontSize: 15, color: G.label2 },
   list: { backgroundColor: G.white, borderRadius: R.card, overflow: "hidden" },
   empty: { ...T.subhead, padding: 16 },
+  emptyState: { alignItems: "center", gap: 10, marginTop: 48 },
+  emptyTitle: { fontFamily: F.semi, fontSize: 20, color: G.label },
+  emptyBtn: { height: 46, paddingHorizontal: 24, borderRadius: 23, backgroundColor: G.label, justifyContent: "center", marginTop: 6 },
+  emptyBtnText: { fontFamily: F.semi, fontSize: 16, color: G.white },
   row: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 10, paddingHorizontal: 16 },
   divider: { borderTopWidth: 1, borderTopColor: G.sep },
   thumb: { width: 48, height: 48, borderRadius: 16 },

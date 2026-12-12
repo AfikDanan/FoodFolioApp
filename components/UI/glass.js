@@ -4,7 +4,6 @@ import {
   Animated,
   Dimensions,
   Modal,
-  PanResponder,
   Platform,
   Pressable,
   StyleSheet,
@@ -16,7 +15,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { F, G, R, SPRING } from "../../constants/theme";
-import { ToastOutlet, useToastInModal } from "./kit";
+import { ToastOutlet, useSheetDrag, useToastInModal } from "./kit";
 
 // Subscribes to one AccessibilityInfo setting (initial value + change events).
 function useA11yFlag(getter, eventName) {
@@ -54,11 +53,28 @@ const SHADOW = Platform.select({
   },
 });
 
+// Style keys that shape the content box. They go on the inner view: on the frame they would only inset the
+// children, and on the phone the blur/gradient layers then showed up inside the content box alone.
+const CONTENT_KEY = /^(padding.*|gap|rowGap|columnGap|flexDirection|flexWrap|alignItems|alignContent|justifyContent)$/;
+export function splitGlassStyle(style) {
+  const flat = StyleSheet.flatten(style) || {};
+  const frame = {};
+  const content = {};
+  Object.keys(flat).forEach((k) => (CONTENT_KEY.test(k) ? content : frame)[k] = flat[k]);
+  return { frame, content };
+}
+
+// Fills the frame so the layout is the same as when the children sat in it directly.
+const FILL = { flexGrow: 1, flexShrink: 1, alignSelf: "stretch" };
+
 // Floating glass surface: blur + translucent gradient + bright border + shadow; solid when transparency is reduced.
+// The frame carries only frame styles; padding and child layout go to an inner view (see splitGlassStyle).
 export function Glass({ variant = "light", radius = R.card, style, children, testID, ...rest }) {
   const reduced = useReducedTransparency();
   const spec = variant === "dark" ? G.darkGlass : G[variant] || G.light;
-  const frame = [{ borderRadius: radius }, SHADOW, style];
+  const { frame: frameStyle, content } = splitGlassStyle(style);
+  const frame = [{ borderRadius: radius }, SHADOW, frameStyle];
+  const inner = <View testID="glass-content" style={[FILL, content]}>{children}</View>;
   if (reduced) {
     return (
       <View
@@ -66,7 +82,7 @@ export function Glass({ variant = "light", radius = R.card, style, children, tes
         {...rest}
         style={[frame, { backgroundColor: G.solid[variant] || G.solid.light, borderWidth: 1, borderColor: spec.border }]}
       >
-        {children}
+        {inner}
       </View>
     );
   }
@@ -80,7 +96,7 @@ export function Glass({ variant = "light", radius = R.card, style, children, tes
         pointerEvents="none"
         style={[StyleSheet.absoluteFill, { borderRadius: radius, borderWidth: 1, borderColor: spec.border }]}
       />
-      {children}
+      {inner}
     </View>
   );
 }
@@ -163,8 +179,8 @@ export function GlassButton({ icon, label, variant = "light", size = "md", onPre
 // Projects where a release at `v` (px/s) would come to rest (UIScrollView deceleration).
 export const project = (v) => ((v / 1000) * 0.998) / (1 - 0.998);
 
-// Floating bottom sheet (inset 8, radius 44) over a dim scrim. Only the grabber strip drags it (so scrolling the content never
-// closes it): the sheet follows the finger, release projects velocity to close or snap back.
+// Floating bottom sheet (inset 8, radius 44) over a dim scrim. Only a drag that starts in its top strip (grabber row, see
+// useSheetDrag) moves it, so scrolling the content never closes it: the sheet follows the finger, release projects velocity to close or snap back.
 export function GlassSheet({ visible, onClose, onClosed, children, style }) {
   const reduced = useReducedMotion();
   const insets = useSafeAreaInsets();
@@ -211,17 +227,12 @@ export function GlassSheet({ visible, onClose, onClosed, children, style }) {
     wasMounted.current = mounted;
   }, [mounted]);
 
-  const pan = useRef(
-    PanResponder.create({
-      onMoveShouldSetPanResponder: (_, g) => g.dy > 6 && Math.abs(g.dy) > Math.abs(g.dx),
-      onPanResponderMove: (_, g) => y.setValue(Math.max(0, g.dy)), // 1:1 with the finger
-      onPanResponderRelease: (_, g) => {
-        const landing = Math.max(0, g.dy) + project(g.vy * 1000);
-        if (landing > 160) closeRef.current?.();
-        else Animated.spring(y, { toValue: 0, ...(g.vy > 0.5 ? SPRING.flick : SPRING.sheet), velocity: g.vy, useNativeDriver: native }).start();
-      },
-    })
-  ).current;
+  const { panHandlers, onFrameLayout } = useSheetDrag({
+    y,
+    onClose,
+    native,
+    shouldClose: (g) => Math.max(0, g.dy) + project(g.vy * 1000) > 160,
+  });
 
   if (!mounted) return null;
   // float above the home indicator; never taller than the space between the status bar and that gap
@@ -234,16 +245,19 @@ export function GlassSheet({ visible, onClose, onClosed, children, style }) {
       <Animated.View
         style={[styles.sheetWrap, { bottom: gap, transform: [{ translateY: reduced ? 0 : y }], opacity: reduced ? fade : 1 }]}
         pointerEvents="box-none"
+        onLayout={onFrameLayout}
       >
         <Glass
           variant="sheet"
           radius={R.sheet}
           style={[styles.sheet, style, { maxHeight: H - insets.top - gap - 8 }]}
         >
-          <View style={styles.grabZone} testID="sheet-grab" {...pan.panHandlers}>
-            <View style={styles.grabber} />
+          <View testID="sheet-drag" collapsable={false} style={styles.dragArea} {...panHandlers}>
+            <View style={styles.grabZone}>
+              <View style={styles.grabber} />
+            </View>
+            {children}
           </View>
-          {children}
         </Glass>
       </Animated.View>
       <ToastOutlet inModal />
@@ -254,7 +268,8 @@ export function GlassSheet({ visible, onClose, onClosed, children, style }) {
 const styles = StyleSheet.create({
   sheetWrap: { position: "absolute", left: 8, right: 8, bottom: 8 },
   sheet: { paddingTop: 0, paddingHorizontal: 16, paddingBottom: 16 },
-  // a generous drag strip around the grabber (full width, 28pt tall)
+  dragArea: { flexShrink: 1 },
+  // room around the grabber (full width, 28pt tall); the whole top strip is draggable, see useSheetDrag
   grabZone: { height: 28, marginHorizontal: -16, alignItems: "center", justifyContent: "center" },
   grabber: { width: 36, height: 5, borderRadius: 3, backgroundColor: "rgba(18,19,16,0.2)" },
 });

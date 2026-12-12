@@ -49,13 +49,13 @@ if (Platform.OS === "web") {
   document.documentElement.setAttribute("lang", "he");
 }
 
-// Show the cooking reminder even while the app is open (no-op on web).
+// Show the cooking reminder (and ring a finished timer) even while the app is open (no-op on web).
 if (Platform.OS !== "web") {
   Notifications.setNotificationHandler({
-    handleNotification: async () => ({
+    handleNotification: async (notification) => ({
       shouldShowBanner: true,
       shouldShowList: true,
-      shouldPlaySound: false,
+      shouldPlaySound: notification.request.content.data?.kind === "timer", // timers ring in the app too
       shouldSetBadge: false,
     }),
   });

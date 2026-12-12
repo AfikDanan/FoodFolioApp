@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { View, Text, ScrollView, TouchableOpacity, StyleSheet } from "react-native";
+import { Alert, Vibration, View, Text, ScrollView, TouchableOpacity, StyleSheet } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useKeepAwake } from "expo-keep-awake";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -8,6 +8,7 @@ import { RoundButton, useToast } from "../components/UI/kit";
 import StepText from "../components/StepText";
 import { parseIngredients, parseSteps } from "../util/recipeUtils";
 import { stepIngredientsFor, stepStages } from "../util/stepQuantities";
+import { cancelAllTimerAlerts, cancelTimerAlert, scheduleTimerAlert } from "../util/timerAlerts";
 import { C, F } from "../constants/theme";
 
 const MINUTES_RE = /(\d+)\s*דקות/;
@@ -18,14 +19,18 @@ const clock = (seconds) => {
   return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
 };
 
+/** Seconds left on a step's timer. Running timers count down to an absolute `endAt`, so time passes while the app sleeps. */
+export const timerSeconds = (t, now) => (t.running ? Math.max(0, Math.ceil((t.endAt - now) / 1000)) : t.remaining);
+
 function CookingModeScreen({ navigation, route }) {
   useKeepAwake();
   const insets = useSafeAreaInsets();
   const toast = useToast();
   const [recipe, setRecipe] = useState(null);
   const [step, setStep] = useState(0);
-  // Each step keeps its own timer: { left: seconds, running: bool }
+  // Each step keeps its own timer: { endAt: ms, running: bool, remaining: seconds } (remaining is set while stopped)
   const [timers, setTimers] = useState({});
+  const [, setTick] = useState(0); // re-render each second while a timer runs
 
   useEffect(() => {
     fetchRecipeById(route.params.recipeId).then(setRecipe);
@@ -52,19 +57,18 @@ function CookingModeScreen({ navigation, route }) {
   useEffect(() => {
     if (!anyRunning) return undefined;
     const id = setInterval(() => {
-      let finished = false;
-      const next = {};
-      for (const [k, t] of Object.entries(timersRef.current)) {
-        if (t.running && t.left > 0) {
-          const left = t.left - 1;
-          if (left === 0) finished = true;
-          next[k] = { left, running: left > 0 };
-        } else {
-          next[k] = t;
-        }
+      const now = Date.now();
+      const done = Object.entries(timersRef.current).filter(([, t]) => t.running && timerSeconds(t, now) === 0);
+      if (done.length) {
+        setTimers((all) => {
+          const next = { ...all };
+          done.forEach(([k]) => (next[k] = { running: false, endAt: null, remaining: 0 }));
+          return next;
+        });
+        Vibration.vibrate([0, 500, 250, 500]);
+        toast("⏰ הטיימר הסתיים");
       }
-      setTimers(next);
-      if (finished) toast("⏰ הטיימר הסתיים");
+      setTick((n) => n + 1);
     }, 1000);
     return () => clearInterval(id);
   }, [anyRunning, toast]);
@@ -75,25 +79,54 @@ function CookingModeScreen({ navigation, route }) {
   const match = text.match(MINUTES_RE);
   const total = match ? parseInt(match[1], 10) * 60 : null;
   const timer = timers[step];
-  const left = timer ? timer.left : total;
+  const left = timer ? timerSeconds(timer, Date.now()) : total;
   const isLast = step === steps.length - 1;
+  const finished = !!timer && !timer.running && timer.remaining === 0;
+
+  const ring = (k, endAt) =>
+    scheduleTimerAlert({ key: `single:${k}`, endAt, title: `⏰ ${recipe.title}`, body: "הטיימר הסתיים" });
 
   const timerAction = () => {
-    if (!timer || timer.left === 0) {
-      setTimers((t) => ({ ...t, [step]: { left: total, running: true } }));
+    const now = Date.now();
+    if (!timer || finished) {
+      const endAt = now + total * 1000;
+      setTimers((t) => ({ ...t, [step]: { endAt, running: true, remaining: total } }));
+      ring(step, endAt);
+    } else if (timer.running) {
+      setTimers((t) => ({ ...t, [step]: { endAt: null, running: false, remaining: timerSeconds(timer, now) } }));
+      cancelTimerAlert(`single:${step}`);
     } else {
-      setTimers((t) => ({ ...t, [step]: { ...timer, running: !timer.running } }));
+      const endAt = now + timer.remaining * 1000;
+      setTimers((t) => ({ ...t, [step]: { endAt, running: true, remaining: timer.remaining } }));
+      ring(step, endAt);
     }
+  };
+
+  // With timers running, leaving asks whether to keep them (they still ring) or stop them.
+  const close = () => {
+    if (!anyRunning) return navigation.goBack();
+    Alert.alert("יש טיימר פעיל", "הטיימר ימשיך לצלצל גם אחרי היציאה", [
+      { text: "להישאר", style: "cancel" },
+      { text: "לצאת", onPress: () => navigation.goBack() },
+      {
+        text: "לעצור",
+        style: "destructive",
+        onPress: () => {
+          cancelAllTimerAlerts("single:");
+          navigation.goBack();
+        },
+      },
+    ]);
   };
 
   const timerLabel = !timer
     ? "הפעלת טיימר"
-    : timer.left === 0
+    : finished
     ? "שוב"
     : timer.running
     ? "השהיה"
     : "המשך";
-  const timerIcon = timer?.running ? "pause" : timer?.left === 0 ? "refresh" : "play";
+  const timerIcon = timer?.running ? "pause" : finished ? "refresh" : "play";
 
   return (
     <View style={[styles.root, { paddingTop: insets.top + 12, paddingBottom: Math.max(insets.bottom, 16) + 14 }]}>
@@ -103,9 +136,10 @@ function CookingModeScreen({ navigation, route }) {
         </Text>
         <RoundButton
           icon="close"
+          accessibilityLabel="סגירה"
           bg="rgba(255,255,255,0.1)"
           color={C.cookFg}
-          onPress={() => navigation.goBack()}
+          onPress={close}
         />
       </View>
 
