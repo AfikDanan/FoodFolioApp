@@ -158,6 +158,10 @@ function MealPlanningScreen({ navigation, route }) {
     pendingCook.current = params;
     setMode("daily");
   };
+  // reopening the sheet during the fade-out cancels the pending cook so it can't fire on a later, unrelated close
+  useEffect(() => {
+    if (mode === "prep") pendingCook.current = null;
+  }, [mode]);
   const sheetClosed = () => {
     const params = pendingCook.current;
     pendingCook.current = null;

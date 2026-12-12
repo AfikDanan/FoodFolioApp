@@ -64,3 +64,24 @@ it("cook now navigates to CookTogether only after the cooking-day sheet has clos
   expect(navigation.navigate).toHaveBeenCalledTimes(1);
   expect(navigation.navigate).toHaveBeenCalledWith("CookTogether", { fromCookDay: true, picks: [{ id: 1 }], people: 4 });
 });
+
+it("a cook-now still pending when the sheet is reopened does not fire on a later close", async () => {
+  const callbacks = [];
+  const stub = () => ({ start: (cb) => cb && callbacks.push(cb), stop: jest.fn() });
+  jest.spyOn(Animated, "timing").mockImplementation(stub);
+  jest.spyOn(Animated, "spring").mockImplementation(stub);
+  const navigation = { navigate: jest.fn() };
+  render(<MealPlanningScreen navigation={navigation} route={{ params: { openCookDay: 1 } }} />);
+  await act(async () => {});
+  fireEvent.press(screen.getByText("cook-now")); // starts the fade-out
+  await act(async () => {});
+  fireEvent.press(screen.getByText("יום בישול")); // reopen before the fade finishes
+  await act(async () => {});
+  act(() => callbacks.splice(0).forEach((cb) => cb({ finished: false }))); // interrupted fade: stays open
+  expect(screen.queryByText("cook-now")).toBeTruthy();
+  fireEvent.press(screen.getByText("לפי ימים")); // normal close
+  await act(async () => {});
+  act(() => callbacks.splice(0).forEach((cb) => cb({ finished: true })));
+  expect(screen.queryByText("cook-now")).toBeNull();
+  expect(navigation.navigate).not.toHaveBeenCalled();
+});

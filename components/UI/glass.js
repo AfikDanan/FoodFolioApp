@@ -197,14 +197,19 @@ export function GlassSheet({ visible, onClose, onClosed, children, style }) {
       const done = ({ finished } = {}) => {
         if (!finished && visibleRef.current) return;
         setMounted(false);
-        // lets callers navigate only once the Modal window is really gone
-        closedRef.current?.();
       };
       Animated.timing(fade, { toValue: 0, duration: SPRING.fade, useNativeDriver: native }).start(done);
       if (!reduced) Animated.spring(y, { toValue: H, ...SPRING.sheet, useNativeDriver: native }).start();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible, reduced]);
+
+  // lets callers navigate only once the commit that removed the Modal has run (once per close; never after teardown)
+  const wasMounted = useRef(mounted);
+  useEffect(() => {
+    if (wasMounted.current && !mounted) closedRef.current?.();
+    wasMounted.current = mounted;
+  }, [mounted]);
 
   const pan = useRef(
     PanResponder.create({

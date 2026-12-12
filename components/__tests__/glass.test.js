@@ -160,6 +160,33 @@ it("GlassSheet calls onClosed only after it has unmounted", async () => {
   expect(onClosed).toHaveBeenCalledTimes(1);
 });
 
+it("GlassSheet calls onClosed once even when two fade-outs end", async () => {
+  a11y({});
+  const { callbacks, onClosed, sheet } = sheetHarness();
+  const { rerender } = render(sheet(true));
+  await act(async () => {});
+  callbacks.length = 0;
+  rerender(sheet(false));
+  await act(async () => {});
+  act(() => callbacks.forEach((cb) => cb({ finished: true })));
+  act(() => callbacks.forEach((cb) => cb({ finished: true })));
+  await act(async () => {});
+  expect(onClosed).toHaveBeenCalledTimes(1);
+});
+
+it("GlassSheet does not call onClosed when the component itself unmounts mid-close", async () => {
+  a11y({});
+  const { callbacks, onClosed, sheet } = sheetHarness();
+  const { rerender, unmount } = render(sheet(true));
+  await act(async () => {});
+  callbacks.length = 0;
+  rerender(sheet(false));
+  await act(async () => {});
+  unmount();
+  act(() => callbacks.forEach((cb) => cb({ finished: true })));
+  expect(onClosed).not.toHaveBeenCalled();
+});
+
 it("GlassSheet still unmounts (and calls onClosed) when the fade-out was interrupted but it stays closed", async () => {
   a11y({});
   const { callbacks, onClosed, sheet } = sheetHarness();
