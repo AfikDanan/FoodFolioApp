@@ -743,7 +743,7 @@ function Board({ tracks, run, now, current, kitchen, onDone, onSkip, onPause }) 
 }
 
 /**
- * Cooking several recipes at once. route.params: { dishes } or { picks, people }, finishBy, date, fromCookDay.
+ * Cooking several recipes at once. route.params: { dishes } or { picks, people }, finishBy, date, fromCookDay; resume: true continues the saved run.
  * Shows the kitchen plan first, then the guided queue or the recipe board.
  */
 function CookTogetherScreen({ navigation, route }) {
@@ -797,8 +797,9 @@ function CookTogetherScreen({ navigation, route }) {
       // It resumes when it began from these same params (even if its dishes were
       // edited since); older saves without an origin must match the dishes exactly.
       const fresh = saved && Date.now() - (saved.at || 0) < 12 * 3600 * 1000;
-      const savedItems = saved?.origin && Array.isArray(saved.items) ? saved.items : items;
-      const same = saved?.origin ? saved.origin === origin : saved?.signature === signature;
+      const savedItems = (saved?.origin || params.resume) && Array.isArray(saved?.items) ? saved.items : items;
+      // `resume` (from Home) takes the fresh saved run whatever it began from.
+      const same = params.resume && Array.isArray(saved?.items) ? true : saved?.origin ? saved.origin === origin : saved?.signature === signature;
       const built = buildTracks(resolveItems(savedItems, all));
       if (fresh && same && saved.run?.length === built.length) {
         setItems(savedItems);

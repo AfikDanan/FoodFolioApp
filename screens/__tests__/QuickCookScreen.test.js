@@ -35,41 +35,48 @@ const open = () => {
 it("shows how many recipes are picked", async () => {
   const { screen } = open();
   await waitFor(() => expect(screen.getByText("פשטידה")).toBeTruthy());
-  expect(screen.getByText("בחרו לפחות מתכון אחד")).toBeTruthy();
-  const add = screen.getAllByText("+ בחירה");
-  fireEvent.press(add[0]);
-  fireEvent.press(screen.getAllByText("+ בחירה")[0]);
+  expect(screen.getByText("לא נבחרו מתכונים")).toBeTruthy();
+  fireEvent.press(screen.getByLabelText("פשטידה"));
+  fireEvent.press(screen.getByLabelText("קציצות"));
   expect(screen.getByText(/^2 מתכונים · כ־/)).toBeTruthy();
+  fireEvent.press(screen.getByLabelText("קציצות"));
+  expect(screen.getByText(/^1 מתכון · כ־/)).toBeTruthy();
 });
 
-it("changes the servings with the stepper and removes below 1", async () => {
+it("lists each recipe once, suggestions first then the rest, and filters when searching", async () => {
+  const many = Array.from({ length: 9 }, (_, i) => row(i + 1, `מתכון ${i + 1}`, 4));
+  many.push(row(10, "קציצות", 6));
+  require("../../util/database").fetchAllRecipesWithCategories.mockResolvedValueOnce(many);
   const { screen } = open();
-  await waitFor(() => expect(screen.getByText("פשטידה")).toBeTruthy());
-  fireEvent.press(screen.getAllByText("+ בחירה")[0]);
-  expect(screen.getByText("4 מנות")).toBeTruthy();
-  fireEvent.press(screen.getByLabelText("הוספת פשטידה"));
-  expect(screen.getByText("5 מנות")).toBeTruthy();
-  for (let i = 0; i < 5; i++) fireEvent.press(screen.getByLabelText("הפחתת פשטידה"));
-  expect(screen.queryByText(/מנות$/)).toBeNull();
-  expect(screen.getByText("בחרו לפחות מתכון אחד")).toBeTruthy();
+  await waitFor(() => expect(screen.getByText("מתכון 1")).toBeTruthy());
+  expect(screen.getByText(/^מוצע ל/)).toBeTruthy();
+  expect(screen.getByText("כל המתכונים")).toBeTruthy();
+  for (const r of many) expect(screen.getAllByText(r.title)).toHaveLength(1);
+  fireEvent.changeText(screen.getByLabelText("חיפוש מתכון"), "קצי");
+  expect(screen.queryByText("מתכון 1")).toBeNull();
+  expect(screen.getByText("קציצות")).toBeTruthy();
+  expect(screen.queryByText("כל המתכונים")).toBeNull();
 });
 
-it("starts the plan with the picked dishes", async () => {
+it("starts the plan with the picked dishes, disabled with none", async () => {
   const { screen, navigation } = open();
   await waitFor(() => expect(screen.getByText("פשטידה")).toBeTruthy());
-  fireEvent.press(screen.getAllByText("+ בחירה")[0]);
-  fireEvent.press(screen.getAllByText("+ בחירה")[0]);
-  fireEvent.press(screen.getByText("לתוכנית"));
+  fireEvent.press(screen.getByText("המשך לתוכנית"));
+  expect(navigation.navigate).not.toHaveBeenCalled();
+  fireEvent.press(screen.getByLabelText("פשטידה"));
+  fireEvent.press(screen.getByLabelText("קציצות"));
+  fireEvent.press(screen.getByText("המשך לתוכנית"));
   expect(navigation.navigate).toHaveBeenCalledWith("CookTogether", {
     dishes: [{ id: 1, servings: 4 }, { id: 2, servings: 6 }],
   });
 });
 
 it("does not let a recipe without steps be picked", async () => {
-  const { screen } = open();
+  const { screen, navigation } = open();
   await waitFor(() => expect(screen.getByText("סלט")).toBeTruthy());
-  expect(screen.getByText("אין שלבים")).toBeTruthy();
-  expect(screen.getAllByText("+ בחירה")).toHaveLength(2);
+  expect(screen.getByText(/אין שלבים/)).toBeTruthy();
+  fireEvent.press(screen.getByLabelText("סלט"));
+  expect(screen.getByText("לא נבחרו מתכונים")).toBeTruthy();
 });
 
 describe("empty and loading states", () => {

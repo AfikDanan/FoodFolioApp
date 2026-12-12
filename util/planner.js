@@ -7,7 +7,7 @@ export const ALL_MEALS = ["בוקר", "ביניים 1", "צהריים", "בינ�
 const DEFAULT_MEALS = ["בוקר", "צהריים", "ערב"];
 const SNACKS = ["ביניים 1", "ביניים 2"];
 // Which of the user's categories each meal draws from.
-const MEAL_CATS = {
+export const MEAL_CATS = {
   בוקר: ["ארוחות בוקר"],
   "ביניים 1": ["מאפים", "ארוחות בוקר"],
   צהריים: ["סלטים", "עיקריות", "תוספות"],
