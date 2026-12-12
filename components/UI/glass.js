@@ -225,7 +225,7 @@ export function GlassSheet({ visible, onClose, onClosed, children, style }) {
     wasMounted.current = mounted;
   }, [mounted]);
 
-  const { panHandlers, onFrameLayout } = useSheetDrag({
+  const { panHandlers, dragRef } = useSheetDrag({
     y,
     onClose,
     native,
@@ -244,14 +244,13 @@ export function GlassSheet({ visible, onClose, onClosed, children, style }) {
       <Animated.View
         style={[styles.sheetWrap, { bottom: gap, transform: [{ translateY: reduced ? 0 : y }], opacity: reduced ? fade : 1 }]}
         pointerEvents="box-none"
-        onLayout={onFrameLayout}
       >
         <Glass
           variant="sheet"
           radius={R.sheet}
           style={[styles.sheet, style, { maxHeight: H - insets.top - gap - 8 }]}
         >
-          <View testID="sheet-drag" collapsable={false} style={styles.dragArea} {...panHandlers}>
+          <View ref={dragRef} testID="sheet-drag" collapsable={false} style={styles.dragArea} {...panHandlers}>
             <View style={styles.grabZone}>
               <View style={styles.grabber} />
             </View>

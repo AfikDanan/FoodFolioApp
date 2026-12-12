@@ -262,6 +262,7 @@ const touch = (y0, dy, t = 100, prev = y0) => ({
 // Runs a drag on a node: claims the move (capture phase), then moves and releases. Returns whether it was claimed.
 const drag = (node, y0, dy, t = 400) => {
   const e = touch(y0, dy, t);
+  node.props.onStartShouldSetResponderCapture?.(e); // finger down: the sheet measures where its top edge is
   const claimed = node.props.onMoveShouldSetResponderCapture(e);
   if (claimed) {
     act(() => {
@@ -331,18 +332,6 @@ it("a small drag on a GlassSheet springs back and a wobbling tap is not claimed"
   expect(spring).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ toValue: 0 }));
   // a drag of 4px is just a tap that wobbled: buttons still get it
   expect(drag(screen.getByTestId("sheet-drag"), 10, 4)).toBe(false);
-});
-
-it("a drag that starts in the content below the top strip is not claimed", async () => {
-  a11y({});
-  const onClose = jest.fn();
-  render(<GlassSheet visible onClose={onClose}><Text>inside</Text></GlassSheet>);
-  await act(async () => {});
-  const wrap = screen.UNSAFE_getAllByType(require("react-native").View).find((v) => v.props.onLayout);
-  act(() => wrap.props.onLayout({ nativeEvent: { layout: { x: 0, y: 300, width: 300, height: 400 } } }));
-  expect(drag(screen.getByTestId("sheet-drag"), 500, 200)).toBe(false);
-  expect(drag(screen.getByTestId("sheet-drag"), 320, 200, 900)).toBe(true);
-  expect(onClose).toHaveBeenCalledTimes(1);
 });
 
 it("variant bar uses the bar fill and solid", async () => {

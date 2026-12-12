@@ -25,6 +25,7 @@ const drag = (dy, { fast = false } = {}) => {
   dt = fast ? 10 : 1000;
   clock += 5000;
   const first = touch(10, 10, clock, 10);
+  node.props.onStartShouldSetResponderCapture?.(first); // finger down: the sheet measures where its top edge is
   const claimed = node.props.onMoveShouldSetResponderCapture(first);
   if (claimed) {
     act(() => {
@@ -77,12 +78,26 @@ it("ignores tiny moves (taps on header buttons) and leaves the content without a
   expect(onClose).not.toHaveBeenCalled();
 });
 
+// The drag zone is measured in page coordinates (like the touches) when the finger goes down.
+const hookDrag = (top, y0) => {
+  const { useSheetDrag } = require("../UI/kit");
+  const { renderHook } = require("@testing-library/react-native");
+  const y = new Animated.Value(0);
+  const { result } = renderHook(() => useSheetDrag({ y, onClose: jest.fn(), shouldClose: () => false, native: false }));
+  result.current.dragRef.current = { measure: (cb) => cb(0, 999, 300, 300, 0, top) }; // layout y (999) is ignored
+  const e = touch(y0, 10, 5000, y0);
+  result.current.panHandlers.onStartShouldSetResponderCapture(e);
+  return result.current.panHandlers.onMoveShouldSetResponderCapture(e);
+};
+
 it("a drag that began below the top strip (content scrolling) is not claimed", () => {
-  open();
-  const wrap = screen.UNSAFE_getAllByType(require("react-native").View).find((v) => v.props.onLayout);
-  act(() => wrap.props.onLayout({ nativeEvent: { layout: { x: 0, y: 500, width: 300, height: 300 } } }));
-  act(() => wrap.props.onLayout({ nativeEvent: { layout: { x: 0, y: -400, width: 300, height: 300 } } }));
-  expect(drag(300)).toBe(false); // started 410px below the sheet's top edge
+  expect(hookDrag(100, 510)).toBe(false); // 410px into the sheet
+});
+
+it("a drag from the top strip is claimed even when the sheet's parent is offset (Android status bar)", () => {
+  expect(hookDrag(500, 520)).toBe(true); // 20px into the sheet
+  expect(hookDrag(500, 556)).toBe(true); // edge of the 56px zone
+  expect(hookDrag(500, 600)).toBe(false);
 });
 
 it("still closes from the scrim", () => {
