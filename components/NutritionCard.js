@@ -24,12 +24,15 @@ const CELLS = [
 // The glass circle that opens the card in "hidden" mode: same size and place as the + of the tab bar.
 export function NutritionButton({ onPress, bottom }) {
   return (
-    <View {...ltrProps} style={[styles.fabWrap, ltrStyle, { bottom }]} pointerEvents="box-none">
-      <PressableScale onPress={onPress} accessibilityLabel="ערכים תזונתיים" testID="nutrition-button">
-        <Glass variant="light" radius={FAB / 2} style={styles.fab}>
-          <Ionicons name="nutrition-outline" size={28} color={G.accent} />
-        </Glass>
-      </PressableScale>
+    // full-screen LTR layer: `left` under a native RTL parent means "start", which would put the button on the right
+    <View {...ltrProps} style={[StyleSheet.absoluteFill, ltrStyle]} pointerEvents="box-none">
+      <View style={[styles.fabWrap, { bottom }]} pointerEvents="box-none">
+        <PressableScale onPress={onPress} accessibilityLabel="ערכים תזונתיים" testID="nutrition-button">
+          <Glass variant="light" radius={FAB / 2} style={styles.fab}>
+            <Ionicons name="nutrition-outline" size={28} color={G.accent} />
+          </Glass>
+        </PressableScale>
+      </View>
     </View>
   );
 }
@@ -117,67 +120,70 @@ export default function NutritionCard({ visible, onClose, bottom, state, serving
           <View style={[StyleSheet.absoluteFill, { backgroundColor: G.scrim }]} />
         </Pressable>
       </Animated.View>
-      <Animated.View style={[styles.card, { bottom: bottom + FAB + 10 }, cardStyle]} testID="nutrition-card">
-        <Glass variant="light" radius={R.menu} style={{ width, paddingHorizontal: 16, paddingTop: 14, paddingBottom: 6 }}>
-          <View {...rtlProps} style={rtlStyle}>
-            <View style={styles.head}>
-              <Text style={styles.cap}>ערכים תזונתיים · הערכה</Text>
-              {!!shown && (
-                <Segmented
-                  options={[["serving", "למנה"], ["whole", "לכל המתכון"]]}
-                  value={scope}
-                  onChange={setScope}
-                />
+      {/* full-screen LTR layer so card and ✕ sit physically left on native too (text inside stays RTL) */}
+      <View {...ltrProps} style={[StyleSheet.absoluteFill, ltrStyle]} pointerEvents="box-none">
+        <Animated.View style={[styles.card, { bottom: bottom + FAB + 10 }, cardStyle]} testID="nutrition-card">
+          <Glass variant="light" radius={R.menu} style={{ width, paddingHorizontal: 16, paddingTop: 14, paddingBottom: 6 }}>
+            <View {...rtlProps} style={rtlStyle}>
+              <View style={styles.head}>
+                <Text style={styles.cap}>ערכים תזונתיים · הערכה</Text>
+                {!!shown && (
+                  <Segmented
+                    options={[["serving", "למנה"], ["whole", "לכל המתכון"]]}
+                    value={scope}
+                    onChange={setScope}
+                  />
+                )}
+              </View>
+
+              {state?.status === "loading" && (
+                <View style={styles.center}>
+                  <ActivityIndicator color={G.accent} />
+                  <Text style={styles.msg}>מחשבים…</Text>
+                </View>
               )}
-            </View>
+              {state?.status === "error" && (
+                <View style={styles.center}>
+                  <Text style={styles.msg}>לא הצלחנו לחשב כרגע.</Text>
+                  <PressableScale onPress={onRetry} accessibilityLabel="נסו שוב" style={styles.retry}>
+                    <Text style={styles.retryText}>נסו שוב</Text>
+                  </PressableScale>
+                </View>
+              )}
+              {state?.status === "unavailable" && (
+                <View style={styles.center}>
+                  <Text style={styles.msg}>חישוב ערכים תזונתיים לא זמין בגרסה הזו.</Text>
+                </View>
+              )}
+              {!!shown && (
+                <View style={styles.grid} testID="nutrition-grid">
+                  {CELLS.map(([field, label, unit]) => (
+                    <View key={field} style={styles.cell}>
+                      <Text {...rtlProps} style={[styles.num, rtlStyle]}>
+                        {formatValue(field, shown[field])}
+                        {!!unit && <Text style={styles.unit}>{unit}</Text>}
+                      </Text>
+                      <Text {...rtlProps} style={[styles.lab, rtlStyle]}>{label}</Text>
+                    </View>
+                  ))}
+                </View>
+              )}
 
-            {state?.status === "loading" && (
-              <View style={styles.center}>
-                <ActivityIndicator color={G.accent} />
-                <Text style={styles.msg}>מחשבים…</Text>
+              <View style={styles.toggleRow}>
+                <Text style={styles.toggleLabel}>להציג תמיד בדף המתכון</Text>
+                <Switch on={always} onPress={() => onAlwaysChange(!always)} label="להציג תמיד בדף המתכון" />
               </View>
-            )}
-            {state?.status === "error" && (
-              <View style={styles.center}>
-                <Text style={styles.msg}>לא הצלחנו לחשב כרגע.</Text>
-                <PressableScale onPress={onRetry} accessibilityLabel="נסו שוב" style={styles.retry}>
-                  <Text style={styles.retryText}>נסו שוב</Text>
-                </PressableScale>
-              </View>
-            )}
-            {state?.status === "unavailable" && (
-              <View style={styles.center}>
-                <Text style={styles.msg}>חישוב ערכים תזונתיים לא זמין בגרסה הזו.</Text>
-              </View>
-            )}
-            {!!shown && (
-              <View style={styles.grid} testID="nutrition-grid">
-                {CELLS.map(([field, label, unit]) => (
-                  <View key={field} style={styles.cell}>
-                    <Text {...rtlProps} style={[styles.num, rtlStyle]}>
-                      {formatValue(field, shown[field])}
-                      {!!unit && <Text style={styles.unit}>{unit}</Text>}
-                    </Text>
-                    <Text {...rtlProps} style={[styles.lab, rtlStyle]}>{label}</Text>
-                  </View>
-                ))}
-              </View>
-            )}
-
-            <View style={styles.toggleRow}>
-              <Text style={styles.toggleLabel}>להציג תמיד בדף המתכון</Text>
-              <Switch on={always} onPress={() => onAlwaysChange(!always)} label="להציג תמיד בדף המתכון" />
+              <Text style={styles.note}>הערכה לפי המצרכים. לא ייעוץ תזונתי.</Text>
             </View>
-            <Text style={styles.note}>הערכה לפי המצרכים. לא ייעוץ תזונתי.</Text>
-          </View>
-        </Glass>
-      </Animated.View>
-      <View {...ltrProps} style={[styles.fabWrap, ltrStyle, { bottom }]} pointerEvents="box-none">
-        <PressableScale onPress={onClose} accessibilityLabel="סגירה" testID="nutrition-close">
-          <Glass variant="light" radius={FAB / 2} style={styles.fab}>
-            <Ionicons name="close" size={32} color={G.label} />
           </Glass>
-        </PressableScale>
+        </Animated.View>
+        <View style={[styles.fabWrap, { bottom }]} pointerEvents="box-none">
+          <PressableScale onPress={onClose} accessibilityLabel="סגירה" testID="nutrition-close">
+            <Glass variant="light" radius={FAB / 2} style={styles.fab}>
+              <Ionicons name="close" size={32} color={G.label} />
+            </Glass>
+          </PressableScale>
+        </View>
       </View>
     </Modal>
   );

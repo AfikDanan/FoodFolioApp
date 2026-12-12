@@ -751,6 +751,7 @@ function CookTogetherScreen({ navigation, route }) {
   const prefs = usePrefs();
   const params = route.params || {};
   const [recipes, setRecipes] = useState(null);
+  const [loadError, setLoadError] = useState(false);
   const [items, setItems] = useState(() => itemsFromParams(params));
   // When to cook: now, or finish by a time (a cooking day passes its date and time).
   const [finish, setFinish] = useState(() => {
@@ -777,9 +778,17 @@ function CookTogetherScreen({ navigation, route }) {
   useEffect(() => {
     let alive = true;
     (async () => {
-      const rows = (await fetchAllRecipesWithCategories()) || [];
-      const all = rows.map(normalizeRecipe);
-      const saved = await loadCookRun();
+      let all;
+      let saved;
+      try {
+        const rows = (await fetchAllRecipesWithCategories()) || [];
+        all = rows.map(normalizeRecipe);
+        saved = await loadCookRun();
+      } catch {
+        // otherwise recipes stays null and the screen is an empty dark view with no way out
+        if (alive) setLoadError(true);
+        return;
+      }
       if (!alive) return;
       setRecipes(all);
       // A session left more than 12 hours ago is stale, not something to resume.
@@ -848,6 +857,18 @@ function CookTogetherScreen({ navigation, route }) {
     return () => clearInterval(id);
   }, [phase, tracks, update, toast]);
 
+  if (loadError) {
+    return (
+      <View style={[styles.root, { paddingTop: insets.top + 12 }]}>
+        <View style={styles.header}>
+          <GlassButton variant="dark" icon="close" accessibilityLabel="יציאה מהבישול" onPress={() => navigation.goBack()} />
+        </View>
+        <Text style={{ fontFamily: F.medium, fontSize: 16, color: "#fff", textAlign: "center", marginTop: 40 }}>
+          לא הצלחנו לטעון את המתכונים
+        </Text>
+      </View>
+    );
+  }
   if (!tracks || !plan || !recipes) return <View style={styles.root} />;
 
   const view_ = view || prefs.cookView;
@@ -934,7 +955,10 @@ function CookTogetherScreen({ navigation, route }) {
           onFinish={setFinish}
           fromCookDay={!!params.fromCookDay}
           now={clockNow}
-          onEditCookDay={() => navigation.navigate("Meal Plan", { openCookDay: Date.now() })}
+          onEditCookDay={() =>
+            // "Meal Plan" is a tab inside the "Home" stack route: pop back to it (a plain navigate never leaves this screen)
+            navigation.popTo("Home", { screen: "Meal Plan", params: { openCookDay: Date.now() } })
+          }
           onStart={start}
         />
       )}

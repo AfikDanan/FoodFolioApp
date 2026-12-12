@@ -165,7 +165,7 @@ export const project = (v) => ((v / 1000) * 0.998) / (1 - 0.998);
 
 // Floating bottom sheet (inset 8, radius 44) over a dim scrim. Only the grabber strip drags it (so scrolling the content never
 // closes it): the sheet follows the finger, release projects velocity to close or snap back.
-export function GlassSheet({ visible, onClose, children, style }) {
+export function GlassSheet({ visible, onClose, onClosed, children, style }) {
   const reduced = useReducedMotion();
   const insets = useSafeAreaInsets();
   const { height: H } = Dimensions.get("window");
@@ -174,6 +174,10 @@ export function GlassSheet({ visible, onClose, children, style }) {
   const [mounted, setMounted] = useState(visible);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
+  const closedRef = useRef(onClosed);
+  closedRef.current = onClosed;
+  const visibleRef = useRef(visible);
+  visibleRef.current = visible;
   const native = Platform.OS !== "web";
   useToastInModal(visible); // toasts draw above this Modal only while it is open; during the fade-out the page shows them
 
@@ -189,13 +193,23 @@ export function GlassSheet({ visible, onClose, children, style }) {
         Animated.timing(fade, { toValue: 1, duration: 220, useNativeDriver: native }).start();
       }
     } else if (mounted) {
-      // unmount only once the fade really finished (a reopen mid-fade stops it with finished=false)
-      const done = ({ finished } = {}) => finished && setMounted(false);
+      // an interrupted fade still unmounts (an invisible Modal would block touches) unless the sheet was reopened meanwhile
+      const done = ({ finished } = {}) => {
+        if (!finished && visibleRef.current) return;
+        setMounted(false);
+      };
       Animated.timing(fade, { toValue: 0, duration: SPRING.fade, useNativeDriver: native }).start(done);
       if (!reduced) Animated.spring(y, { toValue: H, ...SPRING.sheet, useNativeDriver: native }).start();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible, reduced]);
+
+  // lets callers navigate only once the commit that removed the Modal has run (once per close; never after teardown)
+  const wasMounted = useRef(mounted);
+  useEffect(() => {
+    if (wasMounted.current && !mounted) closedRef.current?.();
+    wasMounted.current = mounted;
+  }, [mounted]);
 
   const pan = useRef(
     PanResponder.create({
