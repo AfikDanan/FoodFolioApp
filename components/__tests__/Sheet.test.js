@@ -90,3 +90,26 @@ it("still closes from the scrim", () => {
   fireEvent.press(screen.getByLabelText("סגירה"));
   expect(onClose).toHaveBeenCalledTimes(1);
 });
+
+it("a second finger down means the gesture is not claimed", () => {
+  open();
+  const t = touch(10, 10, 99000, 10);
+  t.touchHistory.numberActiveTouches = 2;
+  expect(screen.getByTestId("sheet-drag").props.onMoveShouldSetResponderCapture(t)).toBe(false);
+  const none = touch(10, 10, 99000, 10);
+  none.touchHistory.indexOfSingleActiveTouch = -1;
+  expect(screen.getByTestId("sheet-drag").props.onMoveShouldSetResponderCapture(none)).toBe(false);
+});
+
+it("springs back to 0 when onClose is ignored and the sheet is still visible", () => {
+  jest.useFakeTimers();
+  const spring = jest.spyOn(Animated, "spring");
+  const onClose = open();
+  expect(drag(150)).toBe(true);
+  expect(onClose).toHaveBeenCalledTimes(1);
+  spring.mockClear();
+  act(() => jest.advanceTimersByTime(100));
+  expect(spring).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ toValue: 0 }));
+  spring.mockRestore();
+  jest.useRealTimers();
+});

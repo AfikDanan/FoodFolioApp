@@ -44,20 +44,24 @@ export default function QuickCookScreen({ navigation }) {
   const { kitchen } = usePrefs();
   const [recipes, setRecipes] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [items, setItems] = useState([]); // [{ id, servings }]
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState(null);
 
   useEffect(() => {
     let live = true;
+    setLoading(true);
+    setLoadError(false);
     fetchAllRecipesWithCategories()
       .then((rows) => live && setRecipes((rows || []).map(normalizeRecipe)))
-      .catch(() => {})
+      .catch(() => live && setLoadError(true))
       .finally(() => live && setLoading(false));
     return () => {
       live = false;
     };
-  }, []);
+  }, [attempt]);
 
   const categories = useMemo(() => {
     const counts = {};
@@ -93,6 +97,13 @@ export default function QuickCookScreen({ navigation }) {
         </View>
         {loading ? (
           <ActivityIndicator style={{ marginTop: 40 }} color={G.label2} accessibilityLabel="טוען מתכונים" />
+        ) : loadError ? (
+          <View style={styles.emptyState}>
+            <Text style={styles.emptyTitle}>לא הצלחנו לטעון את המתכונים</Text>
+            <PressableScale accessibilityLabel="נסו שוב" style={styles.emptyBtn} onPress={() => setAttempt((a) => a + 1)}>
+              <Text style={styles.emptyBtnText}>נסו שוב</Text>
+            </PressableScale>
+          </View>
         ) : recipes.length === 0 ? (
           <View style={styles.emptyState}>
             <Text style={styles.emptyTitle}>עדיין אין מתכונים</Text>

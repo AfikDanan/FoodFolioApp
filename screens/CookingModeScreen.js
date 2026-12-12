@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Alert, Vibration, View, Text, ScrollView, TouchableOpacity, StyleSheet } from "react-native";
+import { Alert, Platform, Vibration, View, Text, ScrollView, TouchableOpacity, StyleSheet } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useKeepAwake } from "expo-keep-awake";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -73,6 +73,48 @@ function CookingModeScreen({ navigation, route }) {
     return () => clearInterval(id);
   }, [anyRunning, toast]);
 
+  const recipeId = route.params.recipeId;
+  const allowLeave = useRef(false);
+  const runningRef = useRef(false);
+  runningRef.current = anyRunning;
+
+  // With timers running, leaving asks whether to keep them (they still ring) or stop them.
+  const confirmLeave = (action) => {
+    const go = () => {
+      allowLeave.current = true;
+      if (action) navigation.dispatch(action);
+      else navigation.goBack();
+    };
+    if (Platform.OS === "web") {
+      // no Alert.alert on web; OK leaves (timers keep ringing), Cancel stays
+      if (window.confirm("לעצור את הבישול?")) go();
+      return;
+    }
+    Alert.alert("יש טיימר פעיל", "הטיימר ימשיך לצלצל גם אחרי היציאה", [
+      { text: "להישאר", style: "cancel" },
+      { text: "לצאת", onPress: go },
+      {
+        text: "לעצור",
+        style: "destructive",
+        onPress: () => {
+          cancelAllTimerAlerts(`single:${recipeId}:`);
+          go();
+        },
+      },
+    ]);
+  };
+  const confirmRef = useRef(confirmLeave);
+  confirmRef.current = confirmLeave;
+  useEffect(
+    () =>
+      navigation.addListener?.("beforeRemove", (e) => {
+        if (allowLeave.current || !runningRef.current) return;
+        e.preventDefault();
+        confirmRef.current(e.data.action);
+      }),
+    [navigation]
+  );
+
   if (!recipe) return <View style={styles.root} />;
 
   const text = steps[step] || "";
@@ -84,7 +126,7 @@ function CookingModeScreen({ navigation, route }) {
   const finished = !!timer && !timer.running && timer.remaining === 0;
 
   const ring = (k, endAt) =>
-    scheduleTimerAlert({ key: `single:${k}`, endAt, title: `⏰ ${recipe.title}`, body: "הטיימר הסתיים" });
+    scheduleTimerAlert({ key: `single:${recipeId}:${k}`, endAt, title: `⏰ ${recipe.title}`, body: "הטיימר הסתיים" });
 
   const timerAction = () => {
     const now = Date.now();
@@ -94,7 +136,7 @@ function CookingModeScreen({ navigation, route }) {
       ring(step, endAt);
     } else if (timer.running) {
       setTimers((t) => ({ ...t, [step]: { endAt: null, running: false, remaining: timerSeconds(timer, now) } }));
-      cancelTimerAlert(`single:${step}`);
+      cancelTimerAlert(`single:${recipeId}:${step}`);
     } else {
       const endAt = now + timer.remaining * 1000;
       setTimers((t) => ({ ...t, [step]: { endAt, running: true, remaining: timer.remaining } }));
@@ -102,22 +144,7 @@ function CookingModeScreen({ navigation, route }) {
     }
   };
 
-  // With timers running, leaving asks whether to keep them (they still ring) or stop them.
-  const close = () => {
-    if (!anyRunning) return navigation.goBack();
-    Alert.alert("יש טיימר פעיל", "הטיימר ימשיך לצלצל גם אחרי היציאה", [
-      { text: "להישאר", style: "cancel" },
-      { text: "לצאת", onPress: () => navigation.goBack() },
-      {
-        text: "לעצור",
-        style: "destructive",
-        onPress: () => {
-          cancelAllTimerAlerts("single:");
-          navigation.goBack();
-        },
-      },
-    ]);
-  };
+  const close = () => (anyRunning ? confirmLeave() : navigation.goBack());
 
   const timerLabel = !timer
     ? "הפעלת טיימר"

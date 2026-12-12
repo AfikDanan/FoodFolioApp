@@ -803,6 +803,8 @@ function CookTogetherScreen({ navigation, route }) {
         setItems(savedItems);
         setRun(saved.run);
         setPhase("run");
+      } else if (saved) {
+        cancelAllTimerAlerts("cook:"); // a discarded run must not keep ringing
       }
     })();
     return () => {
@@ -882,17 +884,23 @@ function CookTogetherScreen({ navigation, route }) {
         if (action) navigation.dispatch(action);
         else navigation.goBack();
       };
+      const stop = () => {
+        persist(null);
+        cancelAllTimerAlerts("cook:");
+        go();
+      };
+      if (Platform.OS === "web") {
+        // no Alert.alert on web; OK stops the cook, Cancel stays (the guard is re-armed by the next leave attempt)
+        if (window.confirm("לעצור את הבישול?")) stop();
+        return;
+      }
       Alert.alert("לעצור את הבישול?", "אפשר להמשיך מאותה נקודה אחר כך", [
         { text: "להמשיך לבשל", style: "cancel" },
         { text: "לצאת ולהמשיך אחר כך", onPress: go },
         {
           text: "לסיים ולעצור",
           style: "destructive",
-          onPress: () => {
-            persist(null);
-            cancelAllTimerAlerts("cook:");
-            go();
-          },
+          onPress: stop,
         },
       ]);
     },
@@ -925,6 +933,7 @@ function CookTogetherScreen({ navigation, route }) {
   const view_ = view || prefs.cookView;
   const start = () => {
     cancelCookReminder(params.fromCookDay ? "day" : "quick"); // cooking has begun
+    cancelAllTimerAlerts("cook:"); // nothing from an earlier run
     update(startRun(tracks), { record: false });
     setNow(Date.now());
     setPhase("run");

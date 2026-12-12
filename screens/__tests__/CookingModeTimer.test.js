@@ -52,7 +52,7 @@ it("keeps the right time after the clock jumps (app was in the background)", asy
   const { screen } = await open();
   expect(screen.getByText("10:00")).toBeTruthy();
   fireEvent.press(screen.getByText("הפעלת טיימר"));
-  expect(scheduleTimerAlert).toHaveBeenCalledWith(expect.objectContaining({ key: "single:0", endAt: T0 + 600_000 }));
+  expect(scheduleTimerAlert).toHaveBeenCalledWith(expect.objectContaining({ key: "single:1:0", endAt: T0 + 600_000 }));
   nowMs = T0 + 4 * 60_000; // four minutes pass without a single tick
   act(() => jest.advanceTimersByTime(1000));
   expect(screen.getByText("06:00")).toBeTruthy();
@@ -63,7 +63,7 @@ it("pause stores the remaining time and resume sets a new end", async () => {
   fireEvent.press(screen.getByText("הפעלת טיימר"));
   nowMs = T0 + 100_000;
   fireEvent.press(screen.getByText("השהיה"));
-  expect(cancelTimerAlert).toHaveBeenCalledWith("single:0");
+  expect(cancelTimerAlert).toHaveBeenCalledWith("single:1:0");
   nowMs = T0 + 500_000; // paused time does not count
   act(() => jest.advanceTimersByTime(2000));
   expect(screen.getByText("08:20")).toBeTruthy();
@@ -93,5 +93,50 @@ it("the close button goes straight back without a timer, and asks with one", asy
   expect(cancelAllTimerAlerts).not.toHaveBeenCalled();
   expect(navigation.goBack).toHaveBeenCalledTimes(1);
   buttons.find((b) => b.text === "לעצור").onPress();
-  expect(cancelAllTimerAlerts).toHaveBeenCalledWith("single:");
+  expect(cancelAllTimerAlerts).toHaveBeenCalledWith("single:1:");
+});
+
+describe("leaving with a running timer", () => {
+  it("back (beforeRemove) prompts, then re-dispatches without prompting again; stop cancels this recipe's alerts", async () => {
+    const navigation = { goBack: jest.fn(), dispatch: jest.fn(), addListener: jest.fn(() => () => {}) };
+    const screen = render(<CookingModeScreen navigation={navigation} route={{ params: { recipeId: 1 } }} />);
+    await waitFor(() => expect(screen.getByText("הפעלת טיימר")).toBeTruthy());
+    const listener = navigation.addListener.mock.calls.map((c) => c[1]).pop();
+    const idle = { preventDefault: jest.fn(), data: { action: { type: "GO_BACK" } } };
+    listener(idle);
+    expect(idle.preventDefault).not.toHaveBeenCalled(); // no timer running yet
+    fireEvent.press(screen.getByText("הפעלת טיימר"));
+    const e = { preventDefault: jest.fn(), data: { action: { type: "GO_BACK" } } };
+    listener(e);
+    expect(e.preventDefault).toHaveBeenCalled();
+    const buttons = Alert.alert.mock.calls[0][2];
+    buttons[2].onPress();
+    expect(cancelAllTimerAlerts).toHaveBeenCalledWith("single:1:");
+    expect(navigation.dispatch).toHaveBeenCalledWith(e.data.action);
+    const again = { preventDefault: jest.fn(), data: { action: {} } };
+    listener(again);
+    expect(again.preventDefault).not.toHaveBeenCalled();
+  });
+
+  it("on web uses window.confirm: cancel stays, OK leaves", async () => {
+    const RN = require("react-native");
+    const orig = RN.Platform.OS;
+    RN.Platform.OS = "web";
+    global.window = global.window || {};
+    const confirm = jest.fn(() => false);
+    window.confirm = confirm;
+    try {
+      const { screen, navigation } = await open();
+      fireEvent.press(screen.getByText("הפעלת טיימר"));
+      fireEvent.press(screen.getByLabelText("סגירה"));
+      expect(confirm).toHaveBeenCalledWith("לעצור את הבישול?");
+      expect(Alert.alert).not.toHaveBeenCalled();
+      expect(navigation.goBack).not.toHaveBeenCalled();
+      confirm.mockReturnValue(true);
+      fireEvent.press(screen.getByLabelText("סגירה"));
+      expect(navigation.goBack).toHaveBeenCalledTimes(1);
+    } finally {
+      RN.Platform.OS = orig;
+    }
+  });
 });

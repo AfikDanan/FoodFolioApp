@@ -127,6 +127,43 @@ describe("leaving a cook in progress", () => {
     expect(again.preventDefault).not.toHaveBeenCalled();
   });
 
+  it("on web uses window.confirm: cancel stays, OK stops", async () => {
+    const RN = require("react-native");
+    const orig = RN.Platform.OS;
+    RN.Platform.OS = "web";
+    global.window = global.window || {};
+    window.confirm = jest.fn(() => false);
+    try {
+      loadCookRun.mockResolvedValue(saved([ready]));
+      const { screen, navigation } = open();
+      await waitFor(() => expect(screen.getByText("מודרך")).toBeTruthy());
+      fireEvent.press(screen.getByLabelText("יציאה מהבישול"));
+      expect(Alert.alert).not.toHaveBeenCalled();
+      expect(navigation.goBack).not.toHaveBeenCalled();
+      window.confirm.mockReturnValue(true);
+      fireEvent.press(screen.getByLabelText("יציאה מהבישול"));
+      expect(cancelAllTimerAlerts).toHaveBeenCalledWith("cook:");
+      expect(navigation.goBack).toHaveBeenCalledTimes(1);
+    } finally {
+      RN.Platform.OS = orig;
+    }
+  });
+
+  it("a saved run that is not resumed has its cook alerts cancelled", async () => {
+    loadCookRun.mockResolvedValue({ ...saved([ready]), at: Date.now() - 13 * 3600 * 1000 });
+    const { screen } = open();
+    await waitFor(() => expect(screen.getByText("מתחילים לבשל")).toBeTruthy());
+    expect(cancelAllTimerAlerts).toHaveBeenCalledWith("cook:");
+  });
+
+  it("starting a run cancels cook alerts first", async () => {
+    const { screen } = open();
+    await waitFor(() => expect(screen.getByText("מתחילים לבשל")).toBeTruthy());
+    cancelAllTimerAlerts.mockClear();
+    fireEvent.press(screen.getByText("מתחילים לבשל"));
+    expect(cancelAllTimerAlerts).toHaveBeenCalledWith("cook:");
+  });
+
   it("in the plan phase the close button just goes back", async () => {
     const { screen, navigation } = open();
     await waitFor(() => expect(screen.getByText("מתחילים לבשל")).toBeTruthy());

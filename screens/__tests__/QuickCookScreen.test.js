@@ -94,3 +94,22 @@ describe("empty and loading states", () => {
     expect(navigation.navigate).toHaveBeenCalledWith("AddRecipe", { start: "link", at: expect.any(Number) });
   });
 });
+
+describe("load failure", () => {
+  const { fetchAllRecipesWithCategories } = require("../../util/database");
+  it("shows an error with retry, not the empty state, and recovers", async () => {
+    fetchAllRecipesWithCategories.mockRejectedValueOnce(new Error("db"));
+    const { screen } = open();
+    await waitFor(() => expect(screen.getByText("לא הצלחנו לטעון את המתכונים")).toBeTruthy());
+    expect(screen.queryByText("עדיין אין מתכונים")).toBeNull();
+    fireEvent.press(screen.getByText("נסו שוב"));
+    await waitFor(() => expect(screen.getByText("פשטידה")).toBeTruthy());
+  });
+
+  it("shows the empty state after a successful empty fetch", async () => {
+    fetchAllRecipesWithCategories.mockResolvedValueOnce([]);
+    const { screen } = open();
+    await waitFor(() => expect(screen.getByText("עדיין אין מתכונים")).toBeTruthy());
+    expect(screen.queryByText("לא הצלחנו לטעון את המתכונים")).toBeNull();
+  });
+});

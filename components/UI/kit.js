@@ -162,11 +162,13 @@ export const DRAG_ZONE = 56;
  * DRAG_ZONE px and moves down more than sideways (capture phase, so the parent wins), which leaves taps on
  * header buttons and scrolling of the content alone. `y` follows the finger; `shouldClose(g)` decides on release.
  */
-export function useSheetDrag({ y, onClose, shouldClose, native }) {
+export function useSheetDrag({ y, onClose, shouldClose, native, visibleRef }) {
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
   const closeIf = useRef(shouldClose);
   closeIf.current = shouldClose;
+  const backRef = useRef(null); // pending spring-back after a close that did not hide the sheet
+  useEffect(() => () => clearTimeout(backRef.current), []);
   const topRef = useRef(null); // the sheet's top edge on screen when at rest; null until laid out
   const onFrameLayout = (e) => {
     topRef.current = e.nativeEvent.layout.y;
@@ -176,15 +178,23 @@ export function useSheetDrag({ y, onClose, shouldClose, native }) {
       onMoveShouldSetPanResponderCapture: (e, g) => {
         // g.y0 is only set once this view is granted the touch, so read where the finger went down from the history
         const h = e.touchHistory;
-        const startY = h.touchBank[h.indexOfSingleActiveTouch]?.startPageY ?? 0;
+        // a second finger (pinch, two-handed scroll) is not a sheet drag
+        if (h.numberActiveTouches !== 1 || h.indexOfSingleActiveTouch < 0 || !h.touchBank[h.indexOfSingleActiveTouch]) return false;
+        const startY = h.touchBank[h.indexOfSingleActiveTouch].startPageY ?? 0;
         const inZone = topRef.current === null || startY - topRef.current <= DRAG_ZONE;
         return inZone && g.dy > 6 && Math.abs(g.dy) > Math.abs(g.dx);
       },
       onPanResponderTerminationRequest: () => false,
       onPanResponderMove: (_, g) => y.setValue(Math.max(0, g.dy)), // 1:1 with the finger
       onPanResponderRelease: (_, g) => {
-        if (closeIf.current(g)) closeRef.current?.();
-        else Animated.spring(y, { toValue: 0, ...(g.vy > 0.5 ? SPRING.flick : SPRING.sheet), velocity: g.vy, useNativeDriver: native }).start();
+        if (closeIf.current(g)) {
+          closeRef.current?.();
+          // a parent that ignores onClose (stays visible) would leave the sheet stuck where it was dropped
+          clearTimeout(backRef.current);
+          backRef.current = setTimeout(() => {
+            if (!visibleRef || visibleRef.current) Animated.spring(y, { toValue: 0, ...SPRING.sheet, useNativeDriver: native }).start();
+          }, 50);
+        } else Animated.spring(y, { toValue: 0, ...(g.vy > 0.5 ? SPRING.flick : SPRING.sheet), velocity: g.vy, useNativeDriver: native }).start();
       },
       onPanResponderTerminate: () => {
         Animated.spring(y, { toValue: 0, ...SPRING.sheet, useNativeDriver: native }).start();
@@ -227,6 +237,7 @@ export function Sheet({ visible, onClose, children, radius = 28 }) {
     y,
     onClose,
     native,
+    visibleRef,
     shouldClose: (g) => g.dy > 120 || g.vy > 1,
   });
 

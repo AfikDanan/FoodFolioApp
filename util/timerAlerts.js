@@ -4,6 +4,7 @@ import { getMeta, setMeta } from "./database";
 
 // Cooking timers as local notifications, so they ring when the app is in the background.
 // Every native call is wrapped: a failure here never breaks cooking. Skipped on web.
+// Android 12+ needs android.permission.SCHEDULE_EXACT_ALARM (declared in app.json) for timers to ring on time.
 const CHANNEL = "timers";
 const META = "timer_alerts";
 

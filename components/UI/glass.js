@@ -231,6 +231,7 @@ export function GlassSheet({ visible, onClose, onClosed, children, style }) {
     y,
     onClose,
     native,
+    visibleRef,
     shouldClose: (g) => Math.max(0, g.dy) + project(g.vy * 1000) > 160,
   });
 
