@@ -8,7 +8,7 @@ jest.mock("react-native-safe-area-context", () => ({
 import React from "react";
 import { AccessibilityInfo, Animated, Text } from "react-native";
 import { render, fireEvent, screen, act } from "@testing-library/react-native";
-import { Glass, GlassSheet, PressableScale, splitLayoutStyle } from "../UI/glass";
+import { Glass, GlassSheet, PressableScale, splitGlassStyle, splitLayoutStyle } from "../UI/glass";
 import { AddMenu } from "../MyTabs";
 
 const a11y = (flags) => {
@@ -246,16 +246,103 @@ it("the add menu sits in an LTR layer and its rows are RTL", async () => {
   expect(directionAbove(screen.getByText("מקישור"))).toBe("rtl");
 });
 
-it("only the grabber strip of a GlassSheet takes drag gestures", async () => {
-  a11y({});
+// A PanResponder event: one finger that started at (0, y0) and is now at (0, y0 + dy).
+const touch = (y0, dy, t = 100, prev = y0) => ({
+  touchHistory: {
+    indexOfSingleActiveTouch: 0,
+    mostRecentTimeStamp: t,
+    numberActiveTouches: 1,
+    touchBank: [
+      { touchActive: true, startPageX: 0, startPageY: y0, startTimeStamp: 0, currentPageX: 0, currentPageY: y0 + dy, currentTimeStamp: t, previousPageX: 0, previousPageY: prev, previousTimeStamp: t - 1000 },
+    ],
+  },
+  nativeEvent: { pageX: 0, pageY: y0 + dy, identifier: 0, touches: [], changedTouches: [], timestamp: t },
+});
+
+// Runs a drag on a node: claims the move (capture phase), then moves and releases. Returns whether it was claimed.
+const drag = (node, y0, dy, t = 400) => {
+  const e = touch(y0, dy, t);
+  const claimed = node.props.onMoveShouldSetResponderCapture(e);
+  if (claimed) {
+    act(() => {
+      const later = touch(y0, dy, t, y0 + dy); // no further movement since the claim
+      node.props.onResponderGrant(later);
+      node.props.onResponderMove(later);
+      node.props.onResponderRelease(later);
+    });
+  }
+  return claimed;
+};
+
+it("Glass puts padding and child layout on an inner view, frame styles on the frame", async () => {
+  a11y({ transparency: false });
+  const { frame, content } = splitGlassStyle([{ borderRadius: 4, margin: 2, width: 40, flex: 1, position: "absolute" }, { padding: 10, paddingHorizontal: 3, gap: 4, flexDirection: "row", alignItems: "center", justifyContent: "center", flexWrap: "wrap" }]);
+  expect(Object.keys(frame).sort()).toEqual(["borderRadius", "flex", "margin", "position", "width"]);
+  expect(Object.keys(content).sort()).toEqual(["alignItems", "flexDirection", "flexWrap", "gap", "justifyContent", "padding", "paddingHorizontal"]);
+
   render(
-    <GlassSheet visible onClose={jest.fn()}>
-      <Text>inside</Text>
-    </GlassSheet>
+    <Glass testID="g" style={{ width: 50, padding: 12, flexDirection: "row" }}>
+      <Text>kid</Text>
+    </Glass>
   );
   await act(async () => {});
-  expect(screen.getByTestId("sheet-grab").props.onResponderMove).toBeDefined();
+  const frameStyle = flatStyle(screen.getByTestId("g").props.style);
+  expect(frameStyle.width).toBe(50);
+  expect(frameStyle.padding).toBeUndefined();
+  expect(frameStyle.flexDirection).toBeUndefined();
+  const innerStyle = flatStyle(screen.getByTestId("glass-content").props.style);
+  expect(innerStyle).toMatchObject({ padding: 12, flexDirection: "row", flexGrow: 1, alignSelf: "stretch" });
+});
+
+it("the reduced-transparency Glass also keeps padding off the frame", async () => {
+  a11y({ transparency: true });
+  render(
+    <Glass testID="g" style={{ padding: 12, margin: 3 }}>
+      <Text>kid</Text>
+    </Glass>
+  );
+  await act(async () => {});
+  const frameStyle = flatStyle(screen.getByTestId("g").props.style);
+  expect(frameStyle).toMatchObject({ margin: 3, backgroundColor: "#FBFAF7" });
+  expect(frameStyle.padding).toBeUndefined();
+  expect(flatStyle(screen.getByTestId("glass-content").props.style).padding).toBe(12);
+});
+
+it("dragging a GlassSheet's top strip down past the threshold closes it", async () => {
+  a11y({});
+  const onClose = jest.fn();
+  render(<GlassSheet visible onClose={onClose}><Text>inside</Text></GlassSheet>);
+  await act(async () => {});
+  // the zone wraps the content: a tap target inside it is not an overlay, and the text itself holds no responder
   expect(screen.getByText("inside").props.onResponderMove).toBeUndefined();
+  expect(drag(screen.getByTestId("sheet-drag"), 10, 200)).toBe(true);
+  expect(onClose).toHaveBeenCalledTimes(1);
+});
+
+it("a small drag on a GlassSheet springs back and a wobbling tap is not claimed", async () => {
+  a11y({});
+  const onClose = jest.fn();
+  const spring = jest.spyOn(Animated, "spring");
+  render(<GlassSheet visible onClose={onClose}><Text>inside</Text></GlassSheet>);
+  await act(async () => {});
+  spring.mockClear();
+  expect(drag(screen.getByTestId("sheet-drag"), 10, 30)).toBe(true);
+  expect(onClose).not.toHaveBeenCalled();
+  expect(spring).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ toValue: 0 }));
+  // a drag of 4px is just a tap that wobbled: buttons still get it
+  expect(drag(screen.getByTestId("sheet-drag"), 10, 4)).toBe(false);
+});
+
+it("a drag that starts in the content below the top strip is not claimed", async () => {
+  a11y({});
+  const onClose = jest.fn();
+  render(<GlassSheet visible onClose={onClose}><Text>inside</Text></GlassSheet>);
+  await act(async () => {});
+  const wrap = screen.UNSAFE_getAllByType(require("react-native").View).find((v) => v.props.onLayout);
+  act(() => wrap.props.onLayout({ nativeEvent: { layout: { x: 0, y: 300, width: 300, height: 400 } } }));
+  expect(drag(screen.getByTestId("sheet-drag"), 500, 200)).toBe(false);
+  expect(drag(screen.getByTestId("sheet-drag"), 320, 200, 900)).toBe(true);
+  expect(onClose).toHaveBeenCalledTimes(1);
 });
 
 it("variant bar uses the bar fill and solid", async () => {

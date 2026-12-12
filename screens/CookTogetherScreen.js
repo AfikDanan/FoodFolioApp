@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { View, Text, ScrollView, TouchableOpacity, StyleSheet, Vibration, Platform } from "react-native";
+import { Alert, View, Text, ScrollView, TouchableOpacity, StyleSheet, Vibration, Platform } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { useKeepAwake } from "expo-keep-awake";
@@ -13,6 +13,8 @@ import { clockOf, finishDate, normalizeTime, planStart } from "../util/kitchen";
 import { cancelCookReminder, reminderTime, scheduleCookReminder } from "../util/reminders";
 import { itemsFromParams, itemsSignature, resolveItems } from "../util/cookItems";
 import { usePrefs } from "../util/prefs";
+import { useFocusEffect } from "@react-navigation/native";
+import { cancelAllTimerAlerts, cancelTimerAlert, scheduleTimerAlert, setCookingScreenActive } from "../util/timerAlerts";
 import { loadCookRun, saveCookRun } from "../util/planStore";
 import { formatQty, normalizeRecipe, timeLabel } from "../util/recipeUtils";
 import {
@@ -802,6 +804,10 @@ function CookTogetherScreen({ navigation, route }) {
         setItems(savedItems);
         setRun(saved.run);
         setPhase("run");
+      } else if (saved && !fresh) {
+        // Only a stale run is discarded. A fresh run of other dishes keeps its alerts:
+        // the user left it on purpose and may come back to it.
+        cancelAllTimerAlerts("cook:");
       }
     })();
     return () => {
@@ -857,6 +863,70 @@ function CookTogetherScreen({ navigation, route }) {
     return () => clearInterval(id);
   }, [phase, tracks, update, toast]);
 
+  // Running timers ring as notifications even with the app in the background; a lane whose timer stopped loses its alert.
+  useEffect(() => {
+    if (phase !== "run" || !run || !tracks) return;
+    run.forEach((s, ti) => {
+      if (s.phase === "waiting" && tracks[ti]) {
+        scheduleTimerAlert({ key: `cook:${ti}`, endAt: s.endsAt, title: `⏰ ${tracks[ti].short}`, body: "הטיימר הסתיים" });
+      } else {
+        cancelTimerAlert(`cook:${ti}`);
+      }
+    });
+  }, [run, phase, tracks]);
+
+  // Leaving a live cook (✕ or Android back) asks first: keep the saved run, or stop and clear it.
+  // While this screen is focused, a ringing timer shows its own toast instead of a banner.
+  useFocusEffect(
+    useCallback(() => {
+      setCookingScreenActive(true);
+      return () => setCookingScreenActive(false);
+    }, [])
+  );
+  const allowLeave = useRef(false);
+  const cooking = phase === "run" && !!run && !allDone(run);
+  const cookingRef = useRef(false);
+  cookingRef.current = cooking;
+  const confirmLeave = useCallback(
+    (action) => {
+      const go = () => {
+        allowLeave.current = true;
+        if (action) navigation.dispatch(action);
+        else navigation.goBack();
+      };
+      const stop = () => {
+        persist(null);
+        cancelAllTimerAlerts("cook:");
+        go();
+      };
+      if (Platform.OS === "web") {
+        // no Alert.alert on web; OK leaves and keeps the run (no destructive stop via confirm),
+        // Cancel stays (the guard is re-armed by the next leave attempt)
+        if (window.confirm("לצאת מהבישול? אפשר להמשיך מאותה נקודה אחר כך")) go();
+        return;
+      }
+      Alert.alert("לעצור את הבישול?", "אפשר להמשיך מאותה נקודה אחר כך", [
+        { text: "להמשיך לבשל", style: "cancel" },
+        { text: "לצאת ולהמשיך אחר כך", onPress: go },
+        {
+          text: "לסיים ולעצור",
+          style: "destructive",
+          onPress: stop,
+        },
+      ]);
+    },
+    [navigation, persist]
+  );
+  useEffect(
+    () =>
+      navigation.addListener?.("beforeRemove", (e) => {
+        if (allowLeave.current || !cookingRef.current) return;
+        e.preventDefault();
+        confirmLeave(e.data.action);
+      }),
+    [navigation, confirmLeave]
+  );
+
   if (loadError) {
     return (
       <View style={[styles.root, { paddingTop: insets.top + 12 }]}>
@@ -874,6 +944,7 @@ function CookTogetherScreen({ navigation, route }) {
   const view_ = view || prefs.cookView;
   const start = () => {
     cancelCookReminder(params.fromCookDay ? "day" : "quick"); // cooking has begun
+    cancelAllTimerAlerts("cook:"); // nothing from an earlier run
     update(startRun(tracks), { record: false });
     setNow(Date.now());
     setPhase("run");
@@ -896,7 +967,7 @@ function CookTogetherScreen({ navigation, route }) {
     setRun(prev);
     persist(prev);
   };
-  const close = () => navigation.goBack();
+  const close = () => (cooking ? confirmLeave() : navigation.goBack());
   const finishCooking = () => {
     persist(null);
     navigation.goBack();
