@@ -219,3 +219,24 @@ describe("the quick-cook reminder button", () => {
     await waitFor(() => expect(screen.getByText(/תזכירו לי ב־/)).toBeTruthy());
   });
 });
+
+const { fetchAllRecipesWithCategories } = require("../../util/database");
+
+it("editing the cooking day pops back to the Meal Plan tab inside Home", async () => {
+  const navigation = { navigate: jest.fn(), goBack: jest.fn(), popTo: jest.fn() };
+  const params = { dishes: [{ id: 1, servings: 4 }], finishBy: "18:00", date: "2026-12-11", fromCookDay: true };
+  const screen = render(<CookTogetherScreen navigation={navigation} route={{ params }} />);
+  await waitFor(() => expect(screen.getByText("עריכת יום הבישול")).toBeTruthy());
+  fireEvent.press(screen.getByText("עריכת יום הבישול"));
+  expect(navigation.popTo).toHaveBeenCalledWith("Home", { screen: "Meal Plan", params: { openCookDay: expect.any(Number) } });
+  expect(navigation.navigate).not.toHaveBeenCalled();
+});
+
+it("shows an error with a way out when the recipes fail to load", async () => {
+  fetchAllRecipesWithCategories.mockRejectedValueOnce(new Error("db"));
+  const navigation = { navigate: jest.fn(), goBack: jest.fn() };
+  const screen = render(<CookTogetherScreen navigation={navigation} route={{ params: dishes2 }} />);
+  await waitFor(() => expect(screen.getByText("לא הצלחנו לטעון את המתכונים")).toBeTruthy());
+  fireEvent.press(screen.getByLabelText("יציאה מהבישול"));
+  expect(navigation.goBack).toHaveBeenCalled();
+});

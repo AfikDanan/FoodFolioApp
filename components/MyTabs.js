@@ -10,7 +10,7 @@ import MealPlanningScreen from "../screens/MealPlanningScreen";
 import ShoppingListScreen from "../screens/ShoppingListScreen";
 import { useUncheckedCount } from "../util/shopping";
 import { F, G, R, SPRING } from "../constants/theme";
-import { Glass, PressableScale, useReducedMotion, ltrProps, ltrStyle } from "./UI/glass";
+import { Glass, PressableScale, useReducedMotion, ltrProps, ltrStyle, rtlProps, rtlStyle } from "./UI/glass";
 
 const Tab = createBottomTabNavigator();
 
@@ -108,23 +108,26 @@ export function AddMenu({ visible, onClose, navigation, bottom }) {
           <View style={[StyleSheet.absoluteFill, { backgroundColor: G.scrim }]} />
         </Pressable>
       </Animated.View>
-      <Animated.View style={[styles.menu, { bottom: bottom + BAR_H + 10 }, menuStyle]} testID="add-menu">
-        <Glass variant="light" radius={R.menu} style={{ width: MENU_W, padding: 8 }}>
-          {ADD_ITEMS.map((it, i) => (
-            <PressableScale key={it.start} onPress={() => go(it.start)} accessibilityLabel={it.title} testID={`add-${it.start}`}>
-              <View dir="rtl" style={[styles.item, i > 0 && styles.itemSep]}>
-                <View style={[styles.itemIcon, { backgroundColor: it.tone.bg }]}>
-                  <Ionicons name={it.icon} size={19} color={it.tone.fg} />
+      {/* full-screen LTR layer: `left` in a native RTL root means "start", so the menu would flip to the right of the + */}
+      <View {...ltrProps} style={[StyleSheet.absoluteFill, ltrStyle]} pointerEvents="box-none">
+        <Animated.View style={[styles.menu, { bottom: bottom + BAR_H + 10 }, menuStyle]} testID="add-menu">
+          <Glass variant="light" radius={R.menu} style={{ width: MENU_W, padding: 8 }}>
+            {ADD_ITEMS.map((it, i) => (
+              <PressableScale key={it.start} onPress={() => go(it.start)} accessibilityLabel={it.title} testID={`add-${it.start}`}>
+                <View {...rtlProps} style={[styles.item, i > 0 && styles.itemSep, rtlStyle]}>
+                  <View style={[styles.itemIcon, { backgroundColor: it.tone.bg }]}>
+                    <Ionicons name={it.icon} size={19} color={it.tone.fg} />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.itemTitle}>{it.title}</Text>
+                    {it.sub ? <Text style={styles.itemSub}>{it.sub}</Text> : null}
+                  </View>
                 </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.itemTitle}>{it.title}</Text>
-                  {it.sub ? <Text style={styles.itemSub}>{it.sub}</Text> : null}
-                </View>
-              </View>
-            </PressableScale>
-          ))}
-        </Glass>
-      </Animated.View>
+              </PressableScale>
+            ))}
+          </Glass>
+        </Animated.View>
+      </View>
       <View {...ltrProps} style={[styles.wrap, ltrStyle, { bottom }]} pointerEvents="box-none">
         <PlusButton open onPress={onClose} />
       </View>

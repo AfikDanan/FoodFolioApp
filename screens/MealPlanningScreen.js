@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { View, Text, ScrollView, TouchableOpacity, Dimensions, StyleSheet } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect } from "@react-navigation/native";
@@ -152,9 +152,16 @@ function MealPlanningScreen({ navigation, route }) {
   };
 
   // params: { picks, people, finishBy, date, fromCookDay } from the cooking day.
+  // The sheet is a native Modal (its own window above the navigator): navigate only once it is gone (see sheetClosed).
+  const pendingCook = useRef(null);
   const cookNow = (params) => {
+    pendingCook.current = params;
     setMode("daily");
-    navigation.navigate("CookTogether", { fromCookDay: true, ...params });
+  };
+  const sheetClosed = () => {
+    const params = pendingCook.current;
+    pendingCook.current = null;
+    if (params) navigation.navigate("CookTogether", { fromCookDay: true, ...params });
   };
 
   // The cooking-day sheet stays open (leaving it would unmount BatchCooking and lose the unsaved plan), so the
@@ -323,6 +330,7 @@ function MealPlanningScreen({ navigation, route }) {
       <GlassSheet
         visible={mode === "prep" && canBatch}
         onClose={() => setMode("daily")}
+        onClosed={sheetClosed}
         style={{ height: Dimensions.get("window").height * 0.9 }}
       >
         <BatchCooking

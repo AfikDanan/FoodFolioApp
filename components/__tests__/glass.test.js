@@ -131,28 +131,92 @@ it("PressableScale puts layout props on the Pressable and looks on the scaled in
   expect(innerStyle.flex).toBeUndefined();
 });
 
-it("GlassSheet unmounts after closing only when the fade finished", async () => {
-  a11y({});
+const sheetHarness = () => {
   const callbacks = [];
   const stub = () => ({ start: (cb) => cb && callbacks.push(cb), stop: jest.fn() });
   jest.spyOn(Animated, "timing").mockImplementation(stub);
   jest.spyOn(Animated, "spring").mockImplementation(stub);
+  const onClosed = jest.fn();
   const sheet = (visible) => (
-    <GlassSheet visible={visible} onClose={jest.fn()}>
+    <GlassSheet visible={visible} onClose={jest.fn()} onClosed={onClosed}>
       <Text>inside</Text>
     </GlassSheet>
   );
+  return { callbacks, onClosed, sheet };
+};
+
+it("GlassSheet calls onClosed only after it has unmounted", async () => {
+  a11y({});
+  const { callbacks, onClosed, sheet } = sheetHarness();
   const { rerender } = render(sheet(true));
   await act(async () => {});
-  expect(screen.getByText("inside")).toBeTruthy();
   callbacks.length = 0;
   rerender(sheet(false));
   await act(async () => {});
-  expect(callbacks.length).toBeGreaterThan(0);
-  act(() => callbacks.forEach((cb) => cb({ finished: false })));
-  expect(screen.queryByText("inside")).toBeTruthy(); // interrupted: stays mounted
+  expect(onClosed).not.toHaveBeenCalled();
+  expect(screen.queryByText("inside")).toBeTruthy();
   act(() => callbacks.forEach((cb) => cb({ finished: true })));
   expect(screen.queryByText("inside")).toBeNull();
+  expect(onClosed).toHaveBeenCalledTimes(1);
+});
+
+it("GlassSheet still unmounts (and calls onClosed) when the fade-out was interrupted but it stays closed", async () => {
+  a11y({});
+  const { callbacks, onClosed, sheet } = sheetHarness();
+  const { rerender } = render(sheet(true));
+  await act(async () => {});
+  callbacks.length = 0;
+  rerender(sheet(false));
+  await act(async () => {});
+  act(() => callbacks.forEach((cb) => cb({ finished: false })));
+  expect(screen.queryByText("inside")).toBeNull();
+  expect(onClosed).toHaveBeenCalledTimes(1);
+});
+
+it("GlassSheet stays mounted when the interrupted fade-out was a reopen", async () => {
+  a11y({});
+  const { callbacks, onClosed, sheet } = sheetHarness();
+  const { rerender } = render(sheet(true));
+  await act(async () => {});
+  callbacks.length = 0;
+  rerender(sheet(false));
+  await act(async () => {});
+  rerender(sheet(true));
+  await act(async () => {});
+  act(() => callbacks.forEach((cb) => cb({ finished: false })));
+  expect(screen.queryByText("inside")).toBeTruthy();
+  expect(onClosed).not.toHaveBeenCalled();
+});
+
+it("GlassSheet calls onClosed on the reduced-motion close path too", async () => {
+  a11y({ motion: true });
+  const { callbacks, onClosed, sheet } = sheetHarness();
+  const { rerender } = render(sheet(true));
+  await act(async () => {});
+  callbacks.length = 0;
+  rerender(sheet(false));
+  await act(async () => {});
+  act(() => callbacks.forEach((cb) => cb({ finished: true })));
+  expect(onClosed).toHaveBeenCalledTimes(1);
+});
+
+const flatStyle = (st) => Object.assign({}, ...[st].flat(5).filter(Boolean));
+const directionAbove = (node) => {
+  for (let n = node.parent; n; n = n.parent) {
+    const d = flatStyle(n.props?.style).direction;
+    if (d) return d;
+  }
+  return undefined;
+};
+
+it("the add menu sits in an LTR layer and its rows are RTL", async () => {
+  a11y({});
+  render(<AddMenu visible onClose={jest.fn()} navigation={{ navigate: jest.fn() }} bottom={10} />);
+  await act(async () => {});
+  // `left` resolves physically only under an LTR parent (native root is RTL)
+  expect(directionAbove(screen.getByTestId("add-menu"))).toBe("ltr");
+  // the nearest direction above a row label is the row's own RTL, not the layer's LTR
+  expect(directionAbove(screen.getByText("מקישור"))).toBe("rtl");
 });
 
 it("only the grabber strip of a GlassSheet takes drag gestures", async () => {
