@@ -83,9 +83,9 @@ const fridgeLine = (f) => (f >= 3 ? `${f} ימים במקרר` : f > 0 ? "עדי
  * days it covers, 2. pick from ALL recipes, 3. see the split over the days and
  * either save the plan or start cooking now.
  * Props: recipes (normalized), meals (the person's meals), session (saved one or null),
- * onSave({ plan, prep, session }, { cookingNow }), onShopping(items, count), onCookNow({ picks, people, finishBy, date, fromCookDay: true }), toast.
+ * onAddRecipe (optional: offered when there is no recipe to pick), onSave({ plan, prep, session }, { cookingNow }), onShopping(items, count), onCookNow({ picks, people, finishBy, date, fromCookDay: true }), toast.
  */
-function BatchCooking({ recipes, meals: dayMeals, session, onSave, onShopping, onCookNow, toast, bottomInset = 0, onClose }) {
+function BatchCooking({ recipes, meals: dayMeals, session, onSave, onShopping, onCookNow, onAddRecipe, toast, bottomInset = 0, onClose }) {
   const BATCH_MEALS = BATCH_CANDIDATES.filter((m) => dayMeals.includes(m));
   const today = useMemo(() => {
     const d = new Date();
@@ -404,7 +404,24 @@ function BatchCooking({ recipes, meals: dayMeals, session, onSave, onShopping, o
               ))}
             </ScrollView>
             <View style={styles.group}>
-              {shown.length === 0 && <Text style={styles.empty}>לא נמצאו מתכונים</Text>}
+              {shown.length === 0 && (
+                <View style={styles.emptyBox}>
+                  <Text style={styles.empty}>{candidates.length ? "לא נמצאו מתכונים" : "עדיין אין מתכונים"}</Text>
+                  {/* never a dead end: clear the filters, or add a recipe */}
+                  {candidates.length > 0 && (query.trim() || category) && (
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      title="ניקוי סינון"
+                      onPress={() => {
+                        setQuery("");
+                        setCategory(null);
+                      }}
+                    />
+                  )}
+                  {candidates.length === 0 && !!onAddRecipe && <Button size="sm" title="הוספת מתכון" onPress={onAddRecipe} />}
+                </View>
+              )}
               {shown.map((r, i) => {
                 const k = picks[r.id] || 0;
                 return (
@@ -649,6 +666,7 @@ const styles = StyleSheet.create({
   },
   searchInput: { flex: 1, fontFamily: F.body, fontSize: 16, color: G.label, padding: 0, textAlign: "right" },
   empty: { fontFamily: F.body, fontSize: 15, color: G.label2, padding: 16 },
+  emptyBox: { alignItems: "center", gap: 6, paddingBottom: 12 },
   listRow: { paddingVertical: 10, paddingHorizontal: 14, gap: 8 },
   pickMain: { flexDirection: "row", alignItems: "center", gap: 12 },
   dishRow: { flexDirection: "row", alignItems: "center", gap: 8 },

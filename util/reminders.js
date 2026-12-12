@@ -2,6 +2,7 @@ import { Platform } from "react-native";
 import * as Notifications from "expo-notifications";
 import { buildTracks, kitchenTotal } from "./cookSession";
 import { finishDate, normalizeTime, planStart } from "./kitchen";
+import { resolveItems } from "./cookItems";
 
 // A local notification at the time to start cooking. Every native call is
 // wrapped so a failure here never breaks saving a plan.
@@ -110,5 +111,22 @@ export async function syncDayReminder({ session, recipes, prefs, cookingNow = fa
     prefs,
     now,
   });
+  return id ? new Date(startAt.getTime() - prefs.reminder.lead * 60000) : null;
+}
+
+/**
+ * Brings the reminder of a planned cook (the "quick" one) in line with it: scheduled at its start when it has a finish
+ * time, cancelled otherwise. Returns the reminder's Date, or null when none was scheduled.
+ */
+export async function syncPlannedReminder({ planned, recipes, prefs, now = new Date() }) {
+  const time = normalizeTime(planned?.finishBy);
+  const tracks = planned && time ? buildTracks(resolveItems(planned.items || [], recipes)) : [];
+  if (!tracks.length) {
+    await cancelCookReminder("quick");
+    return null;
+  }
+  const [y, m, d] = planned.date.split("-").map(Number);
+  const { startAt } = planStart({ totalMin: kitchenTotal(tracks, prefs.kitchen), finishAt: finishDate(new Date(y, m - 1, d), time), now });
+  const id = await scheduleCookReminder({ startAt, finishBy: time, count: tracks.length, prefs, kind: "quick", now });
   return id ? new Date(startAt.getTime() - prefs.reminder.lead * 60000) : null;
 }

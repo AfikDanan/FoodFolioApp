@@ -276,7 +276,24 @@ function AllRecipesScreen({ navigation, route }) {
             )}
 
             {filtered.length === 0 ? (
-              <Text style={styles.emptyText}>לא נמצאו מתכונים</Text>
+              <View style={styles.emptyBox}>
+                <Text style={styles.emptyText}>{recipes.length ? "לא נמצאו מתכונים" : "עדיין אין מתכונים"}</Text>
+                {/* never a dead end: drop the filters, or add the first recipe */}
+                {recipes.length > 0 ? (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    title="ניקוי סינון"
+                    onPress={() => {
+                      setQuery("");
+                      setCatFilter(null);
+                      setTagFilter(null);
+                    }}
+                  />
+                ) : (
+                  <Button size="sm" title="הוספת מתכון" onPress={() => navigation.navigate("AddRecipe", { start: "link", at: Date.now() })} />
+                )}
+              </View>
             ) : (
               <View style={styles.grid}>
                 {filtered.map((r) => (
@@ -433,6 +450,7 @@ const styles = StyleSheet.create({
   timeText: { fontFamily: F.semi, fontSize: 12, color: G.label },
   cardTitle: { fontFamily: F.semi, fontSize: 15, lineHeight: 19, color: G.label },
   cardCat: { fontFamily: F.body, fontSize: 12, color: G.label2, marginTop: -3 },
+  emptyBox: { alignItems: "center", gap: 4 },
   emptyText: { fontFamily: F.medium, fontSize: 15, color: G.label2, textAlign: "center", paddingVertical: 40 },
   catGrid: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: 12 },
   catTile: { width: "48%", height: 150, borderRadius: 20, overflow: "hidden" },

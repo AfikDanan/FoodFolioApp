@@ -42,6 +42,12 @@ export const useReducedMotion = () => useA11yFlag("isReduceMotionEnabled", "redu
 export const useReducedTransparency = () =>
   useA11yFlag("isReduceTransparencyEnabled", "reduceTransparencyChanged");
 
+// True when Glass draws its solid fallback: Reduce Transparency is on, or the platform has no real blur (Android).
+export function useSolidGlass() {
+  const reduced = useReducedTransparency();
+  return reduced || Platform.OS === "android";
+}
+
 const SHADOW = SHADOWS.lg;
 
 // Style keys that shape the content box. They go on the inner view: on the frame they would only inset the
@@ -61,12 +67,13 @@ const FILL = { flexGrow: 1, flexShrink: 1, alignSelf: "stretch" };
 // Floating glass surface: blur + translucent gradient + bright border + shadow; solid when transparency is reduced.
 // The frame carries only frame styles; padding and child layout go to an inner view (see splitGlassStyle).
 export function Glass({ variant = "light", radius = R.card, style, children, testID, ...rest }) {
-  const reduced = useReducedTransparency();
+  // Android's BlurView draws no blur by default, so the translucent fill would just let the page show through: use the solid fallback there too.
+  const solid = useSolidGlass();
   const spec = variant === "dark" ? G.darkGlass : G[variant] || G.light;
   const { frame: frameStyle, content } = splitGlassStyle(style);
   const frame = [{ borderRadius: radius }, SHADOW, frameStyle];
   const inner = <View testID="glass-content" style={[FILL, content]}>{children}</View>;
-  if (reduced) {
+  if (solid) {
     return (
       <View
         testID={testID}
@@ -143,10 +150,10 @@ const SIZES = { sm: 36, md: 44, lg: 52 };
 
 // Glass circle (icon only) or capsule (label, optional icon) button.
 export function GlassButton({ icon, label, variant = "light", size = "md", onPress, style, accessibilityLabel, ...rest }) {
-  const reduced = useReducedTransparency();
+  const solid = useSolidGlass();
   const h = SIZES[size] || SIZES.md;
-  // the solid fallback of "clear" is dark, so with Reduce Transparency on it takes light content too
-  const dark = variant === "dark" || variant === "tint" || (variant === "clear" && reduced);
+  // the solid fallback of "clear" is dark, so when Glass is solid it takes light content too
+  const dark = variant === "dark" || variant === "tint" || (variant === "clear" && solid);
   const color = dark ? G.onDark : G.label;
   const { outer, inner } = splitLayoutStyle(style);
   return (
@@ -260,7 +267,8 @@ export function GlassSheet({ visible, onClose, onClosed, children, style }) {
 const styles = StyleSheet.create({
   sheetWrap: { position: "absolute", left: 8, right: 8, bottom: 8 },
   sheet: { paddingTop: 0, paddingHorizontal: 16, paddingBottom: 16 },
-  dragArea: { flexShrink: 1 },
+  // grows too: a sheet with a fixed height gives its content the room (a `flex: 1` child would collapse to 0 otherwise)
+  dragArea: { flexGrow: 1, flexShrink: 1 },
   // room around the grabber (full width, 28pt tall); the whole top strip is draggable, see useSheetDrag
   grabZone: { height: 28, marginHorizontal: -16, alignItems: "center", justifyContent: "center" },
   grabber: { width: 36, height: 5, borderRadius: 3, backgroundColor: G.grabber },

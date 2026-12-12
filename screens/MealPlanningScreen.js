@@ -163,10 +163,22 @@ function MealPlanningScreen({ navigation, route }) {
   useEffect(() => {
     if (mode === "prep") pendingCook.current = null;
   }, [mode]);
+  const pendingAdd = useRef(false); // "הוספת מתכון" from a sheet: navigate once it has closed
+  const addRecipe = () => {
+    pendingAdd.current = true;
+    setMode("daily");
+    setPicker(null);
+  };
+  const goAddRecipe = () => {
+    if (!pendingAdd.current) return;
+    pendingAdd.current = false;
+    navigation.navigate("AddRecipe", { start: "link", at: Date.now() });
+  };
   const sheetClosed = () => {
     const params = pendingCook.current;
     pendingCook.current = null;
     if (params) navigation.navigate("CookTogether", { fromCookDay: true, ...params });
+    else goAddRecipe();
   };
 
   // The cooking-day sheet stays open (leaving it would unmount BatchCooking and lose the unsaved plan), so the
@@ -196,7 +208,7 @@ function MealPlanningScreen({ navigation, route }) {
             </Text>
           </View>
           <View style={styles.headBtns}>
-            <Button size="sm" variant="secondary" icon="flame-outline" title="מבשלים עכשיו" onPress={() => navigation.navigate("QuickCook")} />
+            <Button size="sm" variant="secondary" icon="flame-outline" title="בחר מתכונים לבישול" onPress={() => navigation.navigate("QuickCook")} />
             {mode === "daily" && (
               <Button size="sm" title="✦ מילוי אוטומטי" onPress={() => setFillOpen(true)} />
             )}
@@ -335,6 +347,7 @@ function MealPlanningScreen({ navigation, route }) {
           session={session}
           onSave={applyBatch}
           onCookNow={cookNow}
+          onAddRecipe={addRecipe}
           onShopping={batchShopping}
           toast={toast}
           meals={meals}
@@ -348,6 +361,8 @@ function MealPlanningScreen({ navigation, route }) {
         recipes={recipes.map((r) => ({ ...r.row, id: r.id }))}
         onPick={(row) => assign(byId(row.id))}
         onClose={() => setPicker(null)}
+        onClosed={goAddRecipe}
+        onAdd={addRecipe}
       />
       <AutoFillSheet
         visible={fillOpen}

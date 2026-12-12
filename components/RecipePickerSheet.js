@@ -2,11 +2,12 @@ import React, { useEffect, useMemo, useState } from "react";
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { Sheet, Chip, RecipeImage } from "./UI/kit";
+import Button from "./UI/Button";
 import { F, G } from "../constants/theme";
 import { categoryList, recipeTimeLabel } from "../util/recipeUtils";
 
 // Bottom sheet that lets the user pick one recipe, optionally filtered by category.
-function RecipePickerSheet({ visible, title, recipes, onPick, onClose }) {
+function RecipePickerSheet({ visible, title, recipes, onPick, onClose, onClosed, onAdd }) {
   const [category, setCategory] = useState(null);
 
   useEffect(() => {
@@ -24,7 +25,7 @@ function RecipePickerSheet({ visible, title, recipes, onPick, onClose }) {
     : recipes;
 
   return (
-    <Sheet visible={visible} onClose={onClose}>
+    <Sheet visible={visible} onClose={onClose} onClosed={onClosed}>
       <Text style={styles.title}>{title}</Text>
       {categories.length > 0 && (
         <ScrollView
@@ -45,7 +46,14 @@ function RecipePickerSheet({ visible, title, recipes, onPick, onClose }) {
         </ScrollView>
       )}
       <ScrollView style={{ flexGrow: 0 }}>
-        {shown.length === 0 && <Text style={styles.empty}>אין מתכונים להצגה</Text>}
+        {shown.length === 0 && (
+          <View style={styles.emptyBox}>
+            <Text style={styles.empty}>{recipes.length ? "אין מתכונים להצגה" : "עדיין אין מתכונים"}</Text>
+            {/* never a dead end: show all, or add the first recipe */}
+            {recipes.length > 0 && category && <Button size="sm" variant="secondary" title="הצגת הכל" onPress={() => setCategory(null)} />}
+            {recipes.length === 0 && !!onAdd && <Button size="sm" title="הוספת מתכון" onPress={onAdd} />}
+          </View>
+        )}
         {shown.map((r) => (
           <TouchableOpacity
             key={r.id}
@@ -75,6 +83,7 @@ export default RecipePickerSheet;
 const styles = StyleSheet.create({
   title: { fontFamily: F.display700, fontSize: 22, color: G.label },
   chips: { flexGrow: 0, marginVertical: 12 },
+  emptyBox: { alignItems: "center", gap: 6, paddingBottom: 12 },
   empty: { fontFamily: F.body, color: G.label2, textAlign: "center", paddingVertical: 24 },
   row: {
     flexDirection: "row",

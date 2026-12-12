@@ -206,7 +206,7 @@ export function useSheetDrag({ y, onClose, shouldClose, native, visibleRef }) {
 
 // Plain bottom sheet over a scrim. Slides in and out itself (so it can follow a finger) and closes on a swipe down
 // from its top strip (past 120px or a fast flick) or a tap on the scrim.
-export function Sheet({ visible, onClose, children, radius = 28 }) {
+export function Sheet({ visible, onClose, onClosed, children, radius = 28 }) {
   const insets = useSafeAreaInsets();
   const { height: H } = Dimensions.get("window");
   const native = Platform.OS !== "web";
@@ -215,6 +215,14 @@ export function Sheet({ visible, onClose, children, radius = 28 }) {
   const [mounted, setMounted] = useState(visible);
   const visibleRef = useRef(visible);
   visibleRef.current = visible;
+  const closedRef = useRef(onClosed);
+  closedRef.current = onClosed;
+  // lets callers navigate only once the commit that removed the Modal has run
+  const wasMounted = useRef(mounted);
+  useEffect(() => {
+    if (wasMounted.current && !mounted) closedRef.current?.();
+    wasMounted.current = mounted;
+  }, [mounted]);
 
   useEffect(() => {
     if (visible) {

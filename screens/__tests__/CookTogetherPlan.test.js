@@ -74,8 +74,8 @@ beforeEach(() => {
 });
 afterEach(() => jest.useRealTimers());
 
-const open = (params) =>
-  render(<CookTogetherScreen navigation={{ navigate: jest.fn(), goBack: jest.fn() }} route={{ params }} />);
+const nav = { navigate: jest.fn(), goBack: jest.fn(), replace: jest.fn() };
+const open = (params) => render(<CookTogetherScreen navigation={nav} route={{ params }} />);
 
 const dishes2 = { dishes: [{ id: 1, servings: 4 }, { id: 2, servings: 4 }] };
 
@@ -114,14 +114,17 @@ it("with finish 18:00 the start line comes from planStart", async () => {
   expect(screen.getByText("עריכת יום הבישול")).toBeTruthy();
 });
 
-it("an empty list disables the start button", async () => {
+it("an empty list offers picking recipes instead of starting", async () => {
   const screen = open(dishes2);
   await waitFor(() => expect(screen.getAllByLabelText("הסרה")).toHaveLength(2));
   fireEvent.press(screen.getAllByLabelText("הסרה")[0]);
   fireEvent.press(screen.getAllByLabelText("הסרה")[0]);
-  expect(screen.getAllByText("בחרו לפחות מתכון אחד")).toHaveLength(2); // the list and the button
+  expect(screen.getByText("בחרו לפחות מתכון אחד")).toBeTruthy(); // the list
   expect(screen.queryByText("מתחילים לבשל")).toBeNull();
-  expect(screen.getByRole("button", { name: /בחרו לפחות מתכון אחד/ }).props.accessibilityState?.disabled).toBe(true);
+  const pick = screen.getByRole("button", { name: "בחירת מתכונים" });
+  expect(pick.props.accessibilityState?.disabled).toBe(false);
+  fireEvent.press(pick);
+  expect(nav.replace).toHaveBeenCalledWith("QuickCook");
 });
 
 it("a saved run for other dishes opens the plan, not the run", async () => {

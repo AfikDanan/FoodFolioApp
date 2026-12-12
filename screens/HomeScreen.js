@@ -5,16 +5,18 @@ import { StatusBar } from "expo-status-bar";
 import { useFocusEffect, useIsFocused } from "@react-navigation/native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { fetchAllRecipesWithCategories } from "../util/database";
-import { RecipeImage } from "../components/UI/kit";
+import { RecipeImage, useToast } from "../components/UI/kit";
+import CookHero from "../components/CookHero";
 import Button from "../components/UI/Button";
-import { Glass, GlassButton, PressableScale } from "../components/UI/glass";
-import { loadCookRun } from "../util/planStore";
+import { GlassButton, PressableScale } from "../components/UI/glass";
+import { loadCookRun, loadPlannedCook, savePlannedCook } from "../util/planStore";
+import { cancelCookReminder } from "../util/reminders";
 import { buildTracks, minutesLeft } from "../util/cookSession";
 import { resolveItems } from "../util/cookItems";
 import { clockOf } from "../util/kitchen";
 import { getPrefs } from "../util/prefs";
 import { mealForTime, mealHeading, suggestForMeal } from "../util/mealSuggestions";
-import { greeting, longDate, normalizeRecipe, sourceInfo, timeLabel } from "../util/recipeUtils";
+import { greeting, longDate, normalizeRecipe, relativeDay, sourceInfo, timeLabel } from "../util/recipeUtils";
 import { F, G, R, T, useTabBarSpace } from "../constants/theme";
 
 const PAD = 16;
@@ -26,16 +28,19 @@ function HomeScreen({ navigation }) {
   const insets = useSafeAreaInsets();
   const tabSpace = useTabBarSpace();
   const focused = useIsFocused();
+  const toast = useToast();
   const [recipes, setRecipes] = useState([]);
   const [loaded, setLoaded] = useState(false);
   const [saved, setSaved] = useState(null);
+  const [planned, setPlanned] = useState(null); // { date, finishBy, items } picked for another time
   const today = new Date();
   const meal = mealForTime(today);
 
   const load = useCallback(async () => {
-    const [rows, run] = await Promise.all([fetchAllRecipesWithCategories(), loadCookRun()]);
+    const [rows, run, plannedCook] = await Promise.all([fetchAllRecipesWithCategories(), loadCookRun(), loadPlannedCook()]);
     setRecipes((rows || []).map(normalizeRecipe));
     setSaved(run && Date.now() - (run.at || 0) < OPEN_HOURS * 3600 * 1000 && Array.isArray(run.items) ? run : null);
+    setPlanned(plannedCook);
     setLoaded(true);
   }, []);
 
@@ -66,6 +71,36 @@ function HomeScreen({ navigation }) {
     return { dishes, line };
   }, [saved, recipes]);
 
+  // A planned cook: its dishes, and the finish time when one was set.
+  const plan = useMemo(() => {
+    if (!planned) return null;
+    const dishes = planned.items.map((it) => recipes.find((r) => r.id === it.id)).filter(Boolean);
+    if (!dishes.length) return null;
+    const [y, m, d] = planned.date.split("-").map(Number);
+    const when = relativeDay(new Date(y, m - 1, d));
+    return {
+      dishes,
+      caption: `מתוכנן ל${when} · ${dishes.length === 1 ? "מתכון אחד" : `${dishes.length} מתכונים`}`,
+      line: planned.finishBy ? `מוכן ב־${planned.finishBy}` : dishes.map((r) => r.title).join(" · "),
+    };
+  }, [planned, recipes]);
+
+  // Starting turns the planned cook into an open run (the resume card takes over), so the plan is done.
+  const startPlanned = () => {
+    const { items, finishBy, date } = planned;
+    savePlannedCook(null).catch(() => {});
+    navigation.navigate("CookTogether", { dishes: items, finishBy, date });
+  };
+  const cancelPlanned = async () => {
+    setPlanned(null);
+    try {
+      await savePlannedCook(null);
+    } catch {
+      toast("לא הצלחנו לבטל. נסו שוב");
+      return;
+    }
+    cancelCookReminder("quick");
+  };
   const resume = () => navigation.navigate("CookTogether", { dishes: saved.items, resume: true });
   const search = () => navigation.navigate("All Recipes", { focusSearch: Date.now() });
 
@@ -86,22 +121,23 @@ function HomeScreen({ navigation }) {
             <GlassButton icon="settings-outline" accessibilityLabel="הגדרות" onPress={() => navigation.navigate("Settings")} />
           </View>
 
-          {session && (
-            <PressableScale accessibilityRole="button" testID="home-resume" onPress={resume}>
-              <RecipeImage recipe={session.dishes[0]} style={styles.hero}>
-                <Glass variant="light" radius={16} style={styles.heroStrip}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.heroCap}>
-                      מבשלים עכשיו · {session.dishes.length === 1 ? "מתכון אחד" : `${session.dishes.length} מתכונים`}
-                    </Text>
-                    <Text style={styles.heroLine} numberOfLines={1}>
-                      {session.line}
-                    </Text>
-                  </View>
-                  <Button size="sm" icon="flame-outline" title="להמשיך" onPress={resume} />
-                </Glass>
-              </RecipeImage>
-            </PressableScale>
+          {session ? (
+            <CookHero
+              testID="home-resume"
+              recipe={session.dishes[0]}
+              caption={`מבשלים עכשיו · ${session.dishes.length === 1 ? "מתכון אחד" : `${session.dishes.length} מתכונים`}`}
+              line={session.line}
+              onPress={resume}
+            >
+              <Button size="sm" icon="flame-outline" title="להמשיך" onPress={resume} />
+            </CookHero>
+          ) : (
+            plan && (
+              <CookHero testID="home-planned" stacked recipe={plan.dishes[0]} caption={plan.caption} line={plan.line} onPress={startPlanned}>
+                <Button size="sm" variant="ghost" title="ביטול" onPress={cancelPlanned} />
+                <Button size="sm" icon="flame-outline" title="מתחילים לבשל" onPress={startPlanned} />
+              </CookHero>
+            )
           )}
 
           {loaded && recipes.length === 0 ? (
@@ -137,7 +173,7 @@ function HomeScreen({ navigation }) {
               >
                 {suggestions.map((r) => (
                   <PressableScale key={r.id} style={styles.card} onPress={() => openRecipe(r)}>
-                    <RecipeImage recipe={r} style={[styles.cardImg, session && { height: 120 }]} />
+                    <RecipeImage recipe={r} style={[styles.cardImg, (session || plan) && { height: 120 }]} />
                     <Text style={styles.cardTitle} numberOfLines={2}>
                       {r.title}
                     </Text>
@@ -151,11 +187,11 @@ function HomeScreen({ navigation }) {
                   <Button
                     testID="home-quick-cook"
                     icon="flame-outline"
-                    title="מבשלים עכשיו"
+                    title="בחר מתכונים לבישול"
                     style={styles.cta}
                     onPress={() => navigation.navigate("QuickCook")}
                   />
-                  <Text style={styles.caption}>בוחרים מתכון אחד או כמה, ומקבלים סדר עבודה</Text>
+                  <Text style={styles.caption}>מתכון אחד או כמה, עכשיו או ביום אחר</Text>
                 </View>
               )}
 
@@ -199,10 +235,6 @@ const styles = StyleSheet.create({
   header: { flexDirection: "row", alignItems: "flex-end", gap: 12 },
   date: { fontFamily: F.body, fontSize: 15, color: G.label2 },
   greeting: { ...T.largeTitle },
-  hero: { height: 200, borderRadius: 22, justifyContent: "flex-end", padding: 10 },
-  heroStrip: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 10, paddingHorizontal: 14 },
-  heroCap: { fontFamily: F.medium, fontSize: 12.5, color: G.label2 },
-  heroLine: { fontFamily: F.semi, fontSize: 16.5, color: G.label },
   search: { height: 40, borderRadius: 20, backgroundColor: G.fill, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 14 },
   searchText: { fontFamily: F.body, fontSize: 16, color: G.label3 },
   sectionRow: { flexDirection: "row", alignItems: "flex-start", marginTop: 10, marginHorizontal: 4, marginBottom: -4 },

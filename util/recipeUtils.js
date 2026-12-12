@@ -244,6 +244,14 @@ export function dateKey(date) {
   return `${y}-${m}-${d}`;
 }
 
+/** "היום", "מחר" or "יום X": how a day reads relative to `now`. */
+export function relativeDay(date, now = new Date()) {
+  const days = Math.round(
+    (new Date(date.getFullYear(), date.getMonth(), date.getDate()) - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 86400000
+  );
+  return days === 0 ? "היום" : days === 1 ? "מחר" : dayName(date);
+}
+
 export function nextDays(count = 7, from = new Date()) {
   return Array.from({ length: count }, (_, i) => {
     const d = new Date(from.getFullYear(), from.getMonth(), from.getDate() + i);

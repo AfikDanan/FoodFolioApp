@@ -239,7 +239,7 @@ function Countdown({ left, now, ticking }) {
 
 // ---- Before starting: when to start, the dishes, one lane per recipe, the order of work ----
 function KitchenPlan({
-  tracks, plan, items, recipes, onItems, finish, onFinish, fromCookDay, now, onEditCookDay, onStart,
+  tracks, plan, items, recipes, onItems, finish, onFinish, fromCookDay, now, onEditCookDay, onStart, onPick,
 }) {
   const total = Math.max(1, plan.total);
   const blocks = workBlocks(tracks, plan.order);
@@ -410,10 +410,9 @@ function KitchenPlan({
       <Button
         variant="onDark"
         style={styles.capsule}
-        title={empty ? "בחרו לפחות מתכון אחד" : "מתחילים לבשל"}
-        icon={empty ? null : "flame"}
-        disabled={empty}
-        onPress={empty ? undefined : onStart}
+        title={empty ? "בחירת מתכונים" : "מתחילים לבשל"}
+        icon={empty ? "add" : "flame"}
+        onPress={empty ? onPick : onStart}
       />
     </>
   );
@@ -1010,6 +1009,8 @@ function CookTogetherScreen({ navigation, route }) {
             navigation.popTo("Home", { screen: "Meal Plan", params: { openCookDay: Date.now() } })
           }
           onStart={start}
+          // an empty plan is not a dead end: back to the picker (it replaces this screen, so back does not return to the empty plan)
+          onPick={() => (navigation.replace ? navigation.replace("QuickCook") : navigation.navigate("QuickCook"))}
         />
       )}
 

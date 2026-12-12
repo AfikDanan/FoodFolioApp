@@ -23,7 +23,12 @@ let mockRows = [
 ];
 
 jest.mock("../../util/database", () => ({ fetchAllRecipesWithCategories: jest.fn(async () => mockRows) }));
-jest.mock("../../util/planStore", () => ({ loadCookRun: jest.fn(async () => null) }));
+jest.mock("../../util/planStore", () => ({
+  loadCookRun: jest.fn(async () => null),
+  loadPlannedCook: jest.fn(async () => null),
+  savePlannedCook: jest.fn(async () => {}),
+}));
+jest.mock("../../util/reminders", () => ({ cancelCookReminder: jest.fn(async () => {}) }));
 jest.mock("@react-navigation/native", () => {
   const React = require("react");
   return { useFocusEffect: (cb) => React.useEffect(cb, []), useIsFocused: () => true };
