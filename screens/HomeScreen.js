@@ -349,7 +349,6 @@ function HomeScreen({ navigation }) {
           {/* Cook right now, no day and no plan. */}
           <PressableScale
             accessibilityRole="button"
-            accessibilityLabel="מבשלים עכשיו"
             testID="home-quick-cook"
             style={[styles.group, styles.quickCook]}
             onPress={() => navigation.navigate("QuickCook")}
