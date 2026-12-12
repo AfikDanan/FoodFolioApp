@@ -362,3 +362,25 @@ it("variant bar uses the bar fill and solid", async () => {
     expect.arrayContaining([expect.objectContaining({ backgroundColor: G.solid.bar })])
   );
 });
+
+describe("on Android (no real blur) every Glass variant is the solid fallback", () => {
+  const { Platform } = require("react-native");
+  const { G } = require("../../constants/theme");
+  const original = Platform.OS;
+  beforeEach(() => {
+    Platform.OS = "android";
+  });
+  afterEach(() => {
+    Platform.OS = original;
+  });
+
+  it.each(["light", "bar", "sheet", "clear", "dark", "darkGlass", "tint"])("%s has a solid colour and draws it", async (variant) => {
+    a11y({ transparency: false });
+    expect(typeof G.solid[variant]).toBe("string");
+    render(<Glass testID="ga" variant={variant}><Text>x</Text></Glass>);
+    await act(async () => {});
+    expect(screen.getByTestId("ga").props.style.flat(3)).toEqual(
+      expect.arrayContaining([expect.objectContaining({ backgroundColor: G.solid[variant] })])
+    );
+  });
+});

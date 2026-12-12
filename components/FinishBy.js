@@ -1,33 +1,9 @@
 import React from "react";
-import { View, Text, StyleSheet } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
-import { finishDate, planStart, shiftTime } from "../util/kitchen";
-import { F, G } from "../constants/theme";
-import { PressableScale } from "./UI/glass";
+import { View, Text } from "react-native";
+import { planStart } from "../util/kitchen";
+import { Chip, DayChips, TimeStepper, WHEN_PALETTE, clock, finishLine, whenStyles } from "./WhenPicker";
 
-const DAYS = ["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי", "שבת"];
-
-const sameDay = (a, b) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
-export const clock = (d) => `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
-
-// Today, tomorrow, then the weekday names: seven days from `now`.
-const dayChips = (now) =>
-  Array.from({ length: 7 }, (_, i) => {
-    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i);
-    return { d, label: i === 0 ? "היום" : i === 1 ? "מחר" : `יום ${DAYS[d.getDay()]}` };
-  });
-
-function Chip({ label, on, onPress, p }) {
-  return (
-    <PressableScale
-      accessibilityState={{ selected: on }}
-      onPress={onPress}
-      style={[styles.chip, { backgroundColor: on ? p.onBg : p.soft }]}
-    >
-      <Text style={[styles.chipText, { color: on ? p.onFg : p.fg }]}>{label}</Text>
-    </PressableScale>
-  );
-}
+export { clock };
 
 /**
  * When to cook: start now, or finish by a time (optionally on another day).
@@ -35,67 +11,31 @@ function Chip({ label, on, onPress, p }) {
  * Shows the start time that follows, from the kitchen time `totalMin`.
  */
 function FinishBy({ value, days = false, totalMin, onChange, now = new Date(), dark = false }) {
-  const p = dark
-    ? { fg: G.cookFg, muted: G.cookMuted, soft: G.darkFill, onBg: G.accent, onFg: G.onAccent, warn: G.cookWarn }
-    : { fg: G.label, muted: G.label2, soft: G.fill, onBg: G.primary, onFg: G.onPrimary, warn: G.danger };
+  const p = dark ? WHEN_PALETTE.dark : WHEN_PALETTE.light;
   const by = value.mode === "by";
   const day = value.day || now;
   const set = (patch) => onChange({ ...value, ...patch });
 
   let line = null;
   let late = false;
-  if (!(totalMin > 0)) {
-    // No dishes yet, so no start to compute: only the finish time.
-    line = by ? `מוכן ב־${value.time}` : null;
-  } else if (by) {
-    const r = planStart({ totalMin, finishAt: finishDate(day, value.time), now });
-    late = r.late;
-    line = r.late
-      ? `כבר מאוחר להתחיל ב־${clock(r.startAt)} · אם מתחילים עכשיו, מוכן ב־${clock(r.readyIfNow)}`
-      : `מתחילים ב־${clock(r.startAt)} · מוכן ב־${value.time} (כולל ${r.bufferMin} דק׳ מרווח)`;
-
-  } else {
-    const r = planStart({ totalMin, finishAt: now, now });
-    line = `מוכן ב־${clock(r.readyIfNow)}`;
+  if (by) {
+    // no dishes yet means no start to compute: finishLine then gives only the finish time
+    ({ line, late } = finishLine({ totalMin, day, time: value.time, now }));
+  } else if (totalMin > 0) {
+    line = `מוכן ב־${clock(planStart({ totalMin, finishAt: now, now }).readyIfNow)}`;
   }
 
   return (
     <View style={{ gap: 10 }}>
-      <View style={styles.wrap}>
+      <View style={whenStyles.wrap}>
         <Chip p={p} label="מתחילים עכשיו" on={!by} onPress={() => set({ mode: "now" })} />
         <Chip p={p} label="לסיים עד" on={by} onPress={() => set({ mode: "by", day: value.day || now })} />
       </View>
-      {by && days && (
-        <View style={styles.wrap}>
-          {dayChips(now).map(({ d, label }) => (
-            <Chip p={p} key={label} label={label} on={sameDay(d, day)} onPress={() => set({ day: d })} />
-          ))}
-        </View>
-      )}
-      {by && (
-        <View style={styles.timeRow}>
-          <PressableScale accessibilityLabel="רבע שעה מוקדם יותר" style={[styles.stepBtn, { backgroundColor: p.soft }]} onPress={() => set({ time: shiftTime(value.time, -15) })}>
-            <Ionicons name="remove" size={18} color={p.fg} />
-          </PressableScale>
-          <Text style={[styles.time, { color: p.fg }]}>{value.time}</Text>
-          <PressableScale accessibilityLabel="רבע שעה מאוחר יותר" style={[styles.stepBtn, { backgroundColor: p.soft }]} onPress={() => set({ time: shiftTime(value.time, 15) })}>
-            <Ionicons name="add" size={18} color={p.fg} />
-          </PressableScale>
-        </View>
-      )}
-      {line && <Text style={[styles.line, { color: late ? p.warn : p.muted }]}>{line}</Text>}
+      {by && days && <DayChips p={p} value={day} now={now} onChange={(d) => set({ day: d })} />}
+      {by && <TimeStepper p={p} value={value.time} onChange={(time) => set({ time })} />}
+      {line && <Text style={[whenStyles.line, { color: late ? p.warn : p.muted }]}>{line}</Text>}
     </View>
   );
 }
 
 export default FinishBy;
-
-const styles = StyleSheet.create({
-  wrap: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  chip: { height: 44, paddingHorizontal: 18, borderRadius: 22, justifyContent: "center" },
-  chipText: { fontFamily: F.semi, fontSize: 14 },
-  timeRow: { flexDirection: "row", alignItems: "center", gap: 12 },
-  stepBtn: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" },
-  time: { minWidth: 64, textAlign: "center", fontFamily: F.bold, fontSize: 22, writingDirection: "ltr" },
-  line: { fontFamily: F.body, fontSize: 13, lineHeight: 19 },
-});

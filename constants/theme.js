@@ -159,7 +159,7 @@ export const G = {
   tint: { fill: [withAlpha(PALETTE.teal, 0.94), withAlpha(PALETTE.tealDeep, 0.9)], border: white(0.35), blur: 20, tint: "light" },
   // what Glass falls back to when Reduce Transparency is on
   // clear and darkGlass sit under white text, so their solid fallbacks are dark
-  solid: { light: PALETTE.glassSolid, bar: PALETTE.glassSolid, sheet: PALETTE.glassSolid, clear: PALETTE.sea, darkGlass: PALETTE.sea, tint: PALETTE.teal },
+  solid: { light: PALETTE.glassSolid, bar: PALETTE.glassSolid, sheet: PALETTE.glassSolid, clear: PALETTE.sea, dark: PALETTE.sea, darkGlass: PALETTE.sea, tint: PALETTE.teal },
   // restrained: one soft-teal chip for every menu icon
   menuIcons: {
     link: { bg: PALETTE.tealSoft, fg: PALETTE.teal },

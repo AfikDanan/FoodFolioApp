@@ -154,3 +154,22 @@ describe("syncDayReminder", () => {
     expect(scheduled.size).toBe(0);
   });
 });
+
+describe("syncPlannedReminder", () => {
+  const { syncPlannedReminder } = require("../reminders");
+  const recipe = { id: 1, title: "פשטידה", servings: 4, steps: ["מבשלים 30 דקות."], row: {} };
+  const prefs = { reminder: { on: true, lead: 15 }, kitchen: { ovenSlots: 2, burners: 4 } };
+  const planned = { date: "2026-12-12", finishBy: "19:00", items: [{ id: 1, servings: 4 }] };
+
+  it("schedules the quick reminder before the start", async () => {
+    const at = await syncPlannedReminder({ planned, recipes: [recipe], prefs, now });
+    expect(at).toBeInstanceOf(Date);
+    expect(at.getTime()).toBeLessThan(new Date(2026, 11, 12, 19, 0).getTime());
+    expect(scheduled.has("cook-reminder-quick")).toBe(true);
+  });
+  it("cancels it when there is no finish time", async () => {
+    await syncPlannedReminder({ planned, recipes: [recipe], prefs, now });
+    expect(await syncPlannedReminder({ planned: { ...planned, finishBy: null }, recipes: [recipe], prefs, now })).toBeNull();
+    expect(scheduled.has("cook-reminder-quick")).toBe(false);
+  });
+});

@@ -40,3 +40,25 @@ it("close button calls onClose on the first step", () => {
   fireEvent.press(screen.getByLabelText("סגירה"));
   expect(onClose).toHaveBeenCalled();
 });
+
+describe("no dead end on 'מה מבשלים?'", () => {
+  const open = (list, onAddRecipe) => {
+    render(<BatchCooking recipes={list} meals={["ערב"]} session={null} onSave={jest.fn()} onShopping={jest.fn()} onCookNow={jest.fn()} onAddRecipe={onAddRecipe} toast={jest.fn()} onClose={jest.fn()} />);
+    fireEvent.press(screen.getByText("המשך"));
+  };
+  it("offers adding a recipe when none can be cooked", () => {
+    const onAdd = jest.fn();
+    open([], onAdd);
+    expect(screen.getByText("עדיין אין מתכונים")).toBeTruthy();
+    fireEvent.press(screen.getByText("הוספת מתכון"));
+    expect(onAdd).toHaveBeenCalled();
+  });
+  it("offers clearing the search when it finds nothing", () => {
+    open([recipe(1, "מג׳דרה", 5)]);
+    fireEvent.press(screen.getByLabelText("חיפוש"));
+    fireEvent.changeText(screen.getByLabelText("חיפוש מתכון"), "zzz");
+    expect(screen.getByText("לא נמצאו מתכונים")).toBeTruthy();
+    fireEvent.press(screen.getByText("ניקוי סינון"));
+    expect(screen.getByLabelText("מג׳דרה")).toBeTruthy();
+  });
+});

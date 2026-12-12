@@ -1,5 +1,6 @@
 import { fetchMealPlan, replaceMealPlan, getMeta, setMeta } from "./database";
 import { normalizeTime } from "./kitchen";
+import { dateKey } from "./recipeUtils";
 
 // The plan is a flat map { "YYYY-MM-DD|meal": recipeId } plus a map of prep tags
 // { key: "fridge" | "freeze" } for slots filled by batch cooking.
@@ -79,3 +80,29 @@ export async function loadCookRun() {
   }
 }
 export const saveCookRun = (state) => setMeta("cook_run", state ? JSON.stringify(state) : "");
+
+// ---- A planned cook ---------------------------------------------------------
+// Recipes picked in "בחר מתכונים לבישול" for another day (or today at a set finish time):
+// { date: "YYYY-MM-DD", finishBy: "HH:MM" | null, items: [{ id, servings }], at }
+// Home shows it as a card until it is started or cancelled; one at a time.
+export async function loadPlannedCook(now = new Date()) {
+  try {
+    const raw = await getMeta("planned_cook");
+    const p = raw ? JSON.parse(raw) : null;
+    if (!p || typeof p !== "object" || !/^\d{4}-\d{2}-\d{2}$/.test(p.date || "")) return null;
+    if (p.date < dateKey(now)) return null; // the day has passed
+    const items = Array.isArray(p.items)
+      ? p.items.filter((it) => it && Number.isFinite(Number(it.id))).map((it) => ({ id: Number(it.id), servings: Number(it.servings) || 0 }))
+      : [];
+    if (!items.length) return null;
+    return { date: p.date, finishBy: normalizeTime(p.finishBy), items, at: Number(p.at) || 0 };
+  } catch (e) {
+    return null;
+  }
+}
+
+export const savePlannedCook = (planned) =>
+  setMeta(
+    "planned_cook",
+    planned ? JSON.stringify({ date: planned.date, finishBy: normalizeTime(planned.finishBy), items: planned.items, at: planned.at || Date.now() }) : ""
+  );

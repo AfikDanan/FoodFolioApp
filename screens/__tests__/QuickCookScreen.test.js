@@ -32,10 +32,13 @@ const open = () => {
   return { screen, navigation };
 };
 
+jest.mock("../../util/planStore", () => ({ savePlannedCook: jest.fn(async () => {}) }));
+jest.mock("../../util/reminders", () => ({ syncPlannedReminder: jest.fn(async () => null) }));
+
 it("shows how many recipes are picked", async () => {
   const { screen } = open();
   await waitFor(() => expect(screen.getByText("פשטידה")).toBeTruthy());
-  expect(screen.getByText("לא נבחרו מתכונים")).toBeTruthy();
+  expect(screen.getByText("בחרו מתכון אחד או יותר")).toBeTruthy();
   fireEvent.press(screen.getByLabelText("פשטידה"));
   fireEvent.press(screen.getByLabelText("קציצות"));
   expect(screen.getByText(/^2 מתכונים · כ־/)).toBeTruthy();
@@ -58,14 +61,15 @@ it("lists each recipe once, suggestions first then the rest, and filters when se
   expect(screen.queryByText("כל המתכונים")).toBeNull();
 });
 
-it("starts the plan with the picked dishes, disabled with none", async () => {
+it("offers cooking now or choosing a day only once something is picked", async () => {
   const { screen, navigation } = open();
   await waitFor(() => expect(screen.getByText("פשטידה")).toBeTruthy());
-  fireEvent.press(screen.getByText("המשך לתוכנית"));
-  expect(navigation.navigate).not.toHaveBeenCalled();
+  expect(screen.queryByText("מבשלים עכשיו")).toBeNull();
+  expect(screen.queryByText("בוחרים יום")).toBeNull();
   fireEvent.press(screen.getByLabelText("פשטידה"));
   fireEvent.press(screen.getByLabelText("קציצות"));
-  fireEvent.press(screen.getByText("המשך לתוכנית"));
+  expect(screen.getByText("בוחרים יום")).toBeTruthy();
+  fireEvent.press(screen.getByText("מבשלים עכשיו"));
   expect(navigation.navigate).toHaveBeenCalledWith("CookTogether", {
     dishes: [{ id: 1, servings: 4 }, { id: 2, servings: 6 }],
   });
@@ -76,7 +80,7 @@ it("does not let a recipe without steps be picked", async () => {
   await waitFor(() => expect(screen.getByText("סלט")).toBeTruthy());
   expect(screen.getByText(/אין שלבים/)).toBeTruthy();
   fireEvent.press(screen.getByLabelText("סלט"));
-  expect(screen.getByText("לא נבחרו מתכונים")).toBeTruthy();
+  expect(screen.getByText("בחרו מתכון אחד או יותר")).toBeTruthy();
 });
 
 describe("empty and loading states", () => {
