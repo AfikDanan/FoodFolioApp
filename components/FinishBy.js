@@ -2,7 +2,7 @@ import React from "react";
 import { View, Text, StyleSheet } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { finishDate, planStart, shiftTime } from "../util/kitchen";
-import { C, F, G } from "../constants/theme";
+import { F, G } from "../constants/theme";
 import { PressableScale } from "./UI/glass";
 
 const DAYS = ["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי", "שבת"];
@@ -36,8 +36,8 @@ function Chip({ label, on, onPress, p }) {
  */
 function FinishBy({ value, days = false, totalMin, onChange, now = new Date(), dark = false }) {
   const p = dark
-    ? { fg: C.cookFg, muted: "#b9b6ab", soft: "rgba(255,255,255,0.1)", onBg: C.cookFg, onFg: C.cookBg, warn: "#f0b86e" }
-    : { fg: G.label, muted: G.label2, soft: G.fill, onBg: G.label, onFg: G.white, warn: C.danger };
+    ? { fg: G.cookFg, muted: G.cookMuted, soft: G.darkFill, onBg: G.accent, onFg: G.onAccent, warn: G.cookWarn }
+    : { fg: G.label, muted: G.label2, soft: G.fill, onBg: G.primary, onFg: G.onPrimary, warn: G.danger };
   const by = value.mode === "by";
   const day = value.day || now;
   const set = (patch) => onChange({ ...value, ...patch });

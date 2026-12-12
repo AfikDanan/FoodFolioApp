@@ -46,7 +46,8 @@ import {
   DepartmentIcon,
   useToast,
 } from "../components/UI/kit";
-import { C, F, SCREEN_PAD } from "../constants/theme";
+import Button from "../components/UI/Button";
+import { F, G, SCREEN_PAD } from "../constants/theme";
 import { READ_INSTAGRAM_IN_WEBVIEW } from "../constants/config";
 
 // Loaded only when the feature is on, so switching the flag off never touches the native module.
@@ -439,13 +440,13 @@ function AddRecipeScreen({ navigation, route }) {
                   שמירה.
                 </Text>
                 <View style={styles.urlBox}>
-                  <Ionicons name="link-outline" size={19} color={C.muted} />
+                  <Ionicons name="link-outline" size={19} color={G.label2} />
                   <TextInput
                     style={styles.urlInput}
                     value={url}
                     onChangeText={setUrl}
                     placeholder="https://"
-                    placeholderTextColor={C.faint}
+                    placeholderTextColor={G.label3}
                     autoCapitalize="none"
                     autoCorrect={false}
                     keyboardType="url"
@@ -462,12 +463,12 @@ function AddRecipeScreen({ navigation, route }) {
                   value={pasted}
                   onChangeText={setPasted}
                   placeholder="טקסט המתכון או הכיתוב של הסרטון (אפשר גם יחד עם הקישור)"
-                  placeholderTextColor={C.faint}
+                  placeholderTextColor={G.label3}
                   multiline
                 />
                 <View style={styles.videoCard}>
                   <View style={styles.videoHead}>
-                    <Ionicons name="videocam-outline" size={22} color={C.accent} />
+                    <Ionicons name="videocam-outline" size={22} color={G.primary} />
                     <Text style={styles.videoTitle}>מתכונים מסרטונים</Text>
                   </View>
                   <Text style={styles.videoText}>
@@ -497,7 +498,7 @@ function AddRecipeScreen({ navigation, route }) {
                     </>
                   ) : (
                     <>
-                      <Ionicons name="camera-outline" size={34} color={C.muted} />
+                      <Ionicons name="camera-outline" size={34} color={G.label2} />
                       <Text style={styles.dropTitle}>צילום דף מתכון</Text>
                       <Text style={styles.dropSub}>
                         ספר בישול, מחברת בכתב יד או צילומי מסך (עד {MAX_SCREENSHOTS}).
@@ -506,7 +507,7 @@ function AddRecipeScreen({ navigation, route }) {
                   )}
                 </TouchableOpacity>
                 <TouchableOpacity style={styles.secondary} onPress={() => pickPhoto(false)}>
-                  <Ionicons name="images-outline" size={18} color={C.ink} />
+                  <Ionicons name="images-outline" size={18} color={G.label} />
                   <Text style={styles.secondaryText}>
                     בחירה מהגלריה (אפשר כמה צילומי מסך)
                   </Text>
@@ -554,7 +555,7 @@ function AddRecipeScreen({ navigation, route }) {
       {phase === "importing" && (
         <View style={styles.body}>
           <View style={{ alignItems: "center", paddingVertical: 24 }}>
-            <ActivityIndicator size="large" color={C.accent} />
+            <ActivityIndicator size="large" color={G.primary} />
           </View>
           <View style={styles.stages}>
             {STAGES.map((label, i) => {
@@ -565,12 +566,12 @@ function AddRecipeScreen({ navigation, route }) {
                   <Ionicons
                     name={done ? "checkmark-circle" : "ellipse-outline"}
                     size={20}
-                    color={done ? C.ink : current ? C.accent : "#b4b5ad"}
+                    color={done ? G.label : current ? G.primary : G.label3}
                   />
                   <Text
                     style={[
                       styles.stageText,
-                      { color: done ? C.ink : current ? C.accent : "#b4b5ad" },
+                      { color: done ? G.label : current ? G.primary : G.label3 },
                     ]}
                   >
                     {label}
@@ -584,7 +585,7 @@ function AddRecipeScreen({ navigation, route }) {
 
       {phase === "error" && (
         <View style={[styles.body, { alignItems: "center", gap: 14, paddingTop: 40 }]}>
-          <Ionicons name="alert-circle-outline" size={44} color={C.warnText} />
+          <Ionicons name="alert-circle-outline" size={44} color={G.warnText} />
           <Text style={styles.errorTitle}>{ERRORS[errorCode]?.title || ERRORS.failed.title}</Text>
           <Text style={styles.errorSub}>{ERRORS[errorCode]?.sub || ERRORS.failed.sub}</Text>
           {SOCIAL_ERRORS.includes(errorCode) ? (
@@ -655,7 +656,7 @@ function AddRecipeScreen({ navigation, route }) {
                       }
                     >
                       <Text style={styles.tagText}>{t}</Text>
-                      <Ionicons name="close" size={14} color={C.muted} />
+                      <Ionicons name="close" size={14} color={G.label2} />
                     </TouchableOpacity>
                   ))}
                 </View>
@@ -756,7 +757,7 @@ function Field({ label, value, onChangeText, height }) {
         value={value}
         onChangeText={onChangeText}
         multiline={!!height}
-        placeholderTextColor={C.faint}
+        placeholderTextColor={G.label3}
       />
     </View>
   );
@@ -765,14 +766,7 @@ function Field({ label, value, onChangeText, height }) {
 function Cta({ label, onPress, disabled, bottom }) {
   return (
     <View style={[styles.ctaWrap, { paddingBottom: Math.max(bottom, 16) }]}>
-      <TouchableOpacity
-        activeOpacity={0.9}
-        disabled={disabled}
-        onPress={onPress}
-        style={[styles.cta, disabled && { opacity: 0.4 }]}
-      >
-        <Text style={styles.ctaText}>{label}</Text>
-      </TouchableOpacity>
+      <Button title={label} disabled={disabled} onPress={onPress} />
     </View>
   );
 }
@@ -782,7 +776,7 @@ const PICKER_DELAY = 350; // ms: about one screen transition
 export default AddRecipeScreen;
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: C.paper },
+  root: { flex: 1, backgroundColor: G.bg },
   header: {
     flexDirection: "row",
     alignItems: "center",
@@ -790,51 +784,51 @@ const styles = StyleSheet.create({
     paddingHorizontal: SCREEN_PAD,
     paddingBottom: 14,
   },
-  title: { fontFamily: F.display900, fontSize: 28, color: C.ink },
+  title: { fontFamily: F.display900, fontSize: 28, color: G.label },
   body: { paddingHorizontal: SCREEN_PAD, paddingBottom: 24, gap: 16 },
   pasteBox: {
     minHeight: 110,
     borderRadius: 14,
-    backgroundColor: C.card,
+    backgroundColor: G.surface,
     borderWidth: 1,
-    borderColor: C.line,
+    borderColor: G.sep,
     padding: 14,
     fontFamily: F.body,
     fontSize: 15,
-    color: C.ink,
+    color: G.label,
     textAlignVertical: "top",
   },
-  pasteLink: { fontFamily: F.semi, fontSize: 14, color: C.accent },
+  pasteLink: { fontFamily: F.semi, fontSize: 14, color: G.primary },
   videoCard: {
-    backgroundColor: C.card,
+    backgroundColor: G.surface,
     borderWidth: 1,
-    borderColor: C.line,
+    borderColor: G.sep,
     borderRadius: 18,
     padding: 16,
     gap: 12,
     marginTop: 6,
   },
   videoHead: { flexDirection: "row", alignItems: "center", gap: 10 },
-  videoTitle: { fontFamily: F.bold, fontSize: 16, color: C.ink },
-  videoText: { fontFamily: F.body, fontSize: 14, lineHeight: 21, color: C.muted2 },
+  videoTitle: { fontFamily: F.bold, fontSize: 16, color: G.label },
+  videoText: { fontFamily: F.body, fontSize: 14, lineHeight: 21, color: G.label2Strong },
   tagPill: {
     height: 32,
     paddingStart: 12,
     paddingEnd: 10,
     borderRadius: 16,
-    backgroundColor: C.accentSoft,
+    backgroundColor: G.primarySoft,
     flexDirection: "row",
     alignItems: "center",
     gap: 4,
   },
-  tagText: { fontFamily: F.medium, fontSize: 13, color: C.ink },
-  lead: { fontFamily: F.body, fontSize: 15, lineHeight: 23, color: C.muted2 },
+  tagText: { fontFamily: F.medium, fontSize: 13, color: G.label },
+  lead: { fontFamily: F.body, fontSize: 15, lineHeight: 23, color: G.label2Strong },
   urlBox: {
     height: 52,
     borderRadius: 14,
-    backgroundColor: C.card,
+    backgroundColor: G.surface,
     borderWidth: 1,
-    borderColor: C.line,
+    borderColor: G.sep,
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
@@ -844,7 +838,7 @@ const styles = StyleSheet.create({
     flex: 1,
     fontFamily: F.body,
     fontSize: 15,
-    color: C.ink,
+    color: G.label,
     writingDirection: "ltr",
   },
   dropzone: {
@@ -852,8 +846,8 @@ const styles = StyleSheet.create({
     borderRadius: 22,
     borderWidth: 1.5,
     borderStyle: "dashed",
-    borderColor: "#cfc8b9",
-    backgroundColor: C.chip,
+    borderColor: G.sepStrong,
+    backgroundColor: G.fill,
     alignItems: "center",
     justifyContent: "center",
     gap: 8,
@@ -861,95 +855,87 @@ const styles = StyleSheet.create({
     overflow: "hidden",
   },
   preview: { ...StyleSheet.absoluteFillObject },
-  dropTitle: { fontFamily: F.semi, fontSize: 16, color: C.ink },
-  dropSub: { fontFamily: F.body, fontSize: 13, color: C.muted, textAlign: "center" },
+  dropTitle: { fontFamily: F.semi, fontSize: 16, color: G.label },
+  dropSub: { fontFamily: F.body, fontSize: 13, color: G.label2, textAlign: "center" },
   secondary: {
     height: 48,
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: C.line4,
+    borderColor: G.sepStrong,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     gap: 8,
     paddingHorizontal: 22,
   },
-  secondaryText: { fontFamily: F.semi, fontSize: 15, color: C.ink },
+  secondaryText: { fontFamily: F.semi, fontSize: 15, color: G.label },
   field: {
     minHeight: 50,
     borderRadius: 14,
-    backgroundColor: C.card,
+    backgroundColor: G.surface,
     borderWidth: 1,
-    borderColor: C.line,
+    borderColor: G.sep,
     paddingHorizontal: 14,
     fontFamily: F.body,
     fontSize: 15,
-    color: C.ink,
+    color: G.label,
   },
-  label: { fontFamily: F.display700, fontSize: 17, color: C.ink },
+  label: { fontFamily: F.display700, fontSize: 17, color: G.label },
   labelRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "baseline" },
-  labelSub: { fontFamily: F.body, fontSize: 12, color: C.muted },
-  stages: { backgroundColor: C.card, borderRadius: 18, borderWidth: 1, borderColor: C.line, padding: 16, gap: 16 },
+  labelSub: { fontFamily: F.body, fontSize: 12, color: G.label2 },
+  stages: { backgroundColor: G.surface, borderRadius: 18, borderWidth: 1, borderColor: G.sep, padding: 16, gap: 16 },
   stageRow: { flexDirection: "row", alignItems: "center", gap: 12 },
   stageText: { fontFamily: F.medium, fontSize: 15 },
-  errorTitle: { fontFamily: F.display700, fontSize: 22, color: C.ink },
-  errorSub: { fontFamily: F.body, fontSize: 15, color: C.muted, textAlign: "center" },
+  errorTitle: { fontFamily: F.display700, fontSize: 22, color: G.label },
+  errorSub: { fontFamily: F.body, fontSize: 15, color: G.label2, textAlign: "center" },
   primarySmall: {
     height: 48,
     borderRadius: 14,
-    backgroundColor: C.accent,
+    backgroundColor: G.primary,
     paddingHorizontal: 28,
     alignItems: "center",
     justifyContent: "center",
   },
-  primarySmallText: { fontFamily: F.semi, fontSize: 15, color: C.white },
+  primarySmallText: { fontFamily: F.semi, fontSize: 15, color: G.white },
   reviewTop: { flexDirection: "row", gap: 14, alignItems: "center" },
   thumb: { width: 84, height: 84, borderRadius: 16 },
   titleInput: {
     fontFamily: F.display700,
     fontSize: 21,
-    color: C.ink,
+    color: G.label,
     borderBottomWidth: 1,
-    borderBottomColor: C.line4,
+    borderBottomColor: G.sepStrong,
     paddingVertical: 4,
   },
-  meta: { fontFamily: F.body, fontSize: 13, color: C.muted },
+  meta: { fontFamily: F.body, fontSize: 13, color: G.label2 },
   photoCount: {
     position: "absolute",
     bottom: 10,
     right: 10,
-    backgroundColor: "rgba(29,29,27,0.75)",
+    backgroundColor: G.scrimStrong,
     borderRadius: 999,
     paddingVertical: 4,
     paddingHorizontal: 10,
   },
-  photoCountText: { fontFamily: F.semi, fontSize: 13, color: C.white },
+  photoCountText: { fontFamily: F.semi, fontSize: 13, color: G.white },
   multiRow: {
     flexDirection: "row",
     alignItems: "center",
     gap: 12,
-    backgroundColor: C.card,
+    backgroundColor: G.surface,
     borderWidth: 1,
-    borderColor: C.line,
+    borderColor: G.sep,
     borderRadius: 14,
     padding: 14,
   },
-  multiTitle: { fontFamily: F.semi, fontSize: 16, color: C.ink },
+  multiTitle: { fontFamily: F.semi, fontSize: 16, color: G.label },
   wrap: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  card: { backgroundColor: C.card, borderRadius: 16, borderWidth: 1, borderColor: C.line },
+  card: { backgroundColor: G.surface, borderRadius: 16, borderWidth: 1, borderColor: G.sep },
   ingRow: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 11, paddingHorizontal: 14 },
-  divider: { borderTopWidth: 1, borderTopColor: C.line2 },
-  ingText: { flex: 1, fontFamily: F.medium, fontSize: 14, color: C.ink },
-  groupHead: { fontFamily: F.semi, fontSize: 14, color: C.accent, paddingTop: 12, paddingBottom: 4, paddingHorizontal: 14 },
+  divider: { borderTopWidth: 1, borderTopColor: G.sep },
+  ingText: { flex: 1, fontFamily: F.medium, fontSize: 14, color: G.label },
+  groupHead: { fontFamily: F.semi, fontSize: 14, color: G.primary, paddingTop: 12, paddingBottom: 4, paddingHorizontal: 14 },
   deptImg: { width: 20, height: 20, resizeMode: "contain" },
-  deptName: { fontFamily: F.medium, fontSize: 11, color: C.muted, minWidth: 56 },
+  deptName: { fontFamily: F.medium, fontSize: 11, color: G.label2, minWidth: 56 },
   ctaWrap: { paddingHorizontal: SCREEN_PAD, paddingTop: 8 },
-  cta: {
-    height: 54,
-    borderRadius: 16,
-    backgroundColor: C.accent,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  ctaText: { fontFamily: F.semi, fontSize: 16, color: C.white },
 });

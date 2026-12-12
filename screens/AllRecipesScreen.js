@@ -21,7 +21,8 @@ import {
 import { Segmented, Chip, RecipeImage, Checkbox } from "../components/UI/kit";
 import { shareRecipes } from "../util/shareRecipes";
 import getImageSource from "../util/image";
-import { C, F, SCREEN_PAD, useTabBarSpace } from "../constants/theme";
+import Button from "../components/UI/Button";
+import { F, G, SCREEN_PAD, useTabBarSpace } from "../constants/theme";
 import {
   categoryList,
   hasPhoto,
@@ -166,7 +167,7 @@ function AllRecipesScreen({ navigation, route }) {
           />
         )}
         <LinearGradient
-          colors={["rgba(255,253,249,0)", "rgba(255,253,249,0.96)"]}
+          colors={G.surfaceFade}
           locations={[0, 0.65]}
           style={styles.catFade}
         >
@@ -198,7 +199,7 @@ function AllRecipesScreen({ navigation, route }) {
               style={styles.pickToggle}
               onPress={() => setPicked(picked ? null : new Set())}
             >
-              <Ionicons name={picked ? "close" : "share-outline"} size={16} color={C.ink} />
+              <Ionicons name={picked ? "close" : "share-outline"} size={16} color={G.label} />
               <Text style={styles.pickToggleText}>{picked ? "ביטול" : "שיתוף כמה"}</Text>
             </TouchableOpacity>
           ) : (
@@ -221,14 +222,14 @@ function AllRecipesScreen({ navigation, route }) {
         {mode === "all" ? (
           <>
             <View style={styles.searchBox}>
-              <Ionicons name="search" size={18} color={C.ink} />
+              <Ionicons name="search" size={18} color={G.label} />
               <TextInput
                 ref={searchRef}
                 style={styles.input}
                 value={query}
                 onChangeText={setQuery}
                 placeholder="שם מתכון, מרכיב או תגית"
-                placeholderTextColor={C.faint}
+                placeholderTextColor={G.label3}
                 returnKeyType="search"
               />
             </View>
@@ -241,7 +242,6 @@ function AllRecipesScreen({ navigation, route }) {
                 contentContainerStyle={{ paddingHorizontal: SCREEN_PAD, gap: 8 }}
               >
                 <Chip
-                  dark
                   on={!catFilter}
                   label={`הכל · ${recipes.length}`}
                   onPress={() => setCatFilter(null)}
@@ -249,7 +249,6 @@ function AllRecipesScreen({ navigation, route }) {
                 {categories.map((c) => (
                   <Chip
                     key={c.id}
-                    dark
                     on={catFilter === c.name}
                     label={`${c.name} · ${categoryCounts[c.name] || 0}`}
                     onPress={() => setCatFilter(catFilter === c.name ? null : c.name)}
@@ -302,7 +301,7 @@ function AllRecipesScreen({ navigation, route }) {
                       )}
                       {!!recipeTimeLabel(r) && (
                         <View style={styles.timePill}>
-                          <Ionicons name="time-outline" size={13} color={C.ink} />
+                          <Ionicons name="time-outline" size={13} color={G.label} />
                           <Text style={styles.timeText}>{recipeTimeLabel(r)}</Text>
                         </View>
                       )}
@@ -326,7 +325,7 @@ function AllRecipesScreen({ navigation, route }) {
               style={[styles.catTile, styles.catNew]}
               onPress={() => navigation.navigate("AddCategory")}
             >
-              <Ionicons name="add" size={26} color={C.muted} />
+              <Ionicons name="add" size={26} color={G.label2} />
               <Text style={styles.catNewText}>קטגוריה חדשה</Text>
             </TouchableOpacity>
           </View>
@@ -338,21 +337,14 @@ function AllRecipesScreen({ navigation, route }) {
           <TouchableOpacity onPress={pickAllVisible} style={styles.pickAll}>
             <Text style={styles.pickAllText}>{allVisiblePicked ? "ניקוי" : "בחירת הכל"}</Text>
           </TouchableOpacity>
-          <TouchableOpacity
-            activeOpacity={0.9}
+          <Button
+            size="sm"
+            icon="document-text-outline"
+            style={styles.pickShare}
             disabled={picked.size === 0 || sharing}
-            style={[styles.pickShare, (picked.size === 0 || sharing) && { opacity: 0.4 }]}
             onPress={sharePicked}
-          >
-            <Ionicons name="document-text-outline" size={18} color={C.white} />
-            <Text style={styles.pickShareText}>
-              {sharing
-                ? "מכין PDF…"
-                : picked.size === 0
-                  ? "בחרו מתכונים לשיתוף"
-                  : `שיתוף ${picked.size} מתכונים כ-PDF`}
-            </Text>
-          </TouchableOpacity>
+            title={sharing ? "מכין PDF…" : picked.size === 0 ? "בחרו מתכונים לשיתוף" : `שיתוף ${picked.size} מתכונים כ-PDF`}
+          />
         </View>
       )}
     </View>
@@ -362,31 +354,31 @@ function AllRecipesScreen({ navigation, route }) {
 export default AllRecipesScreen;
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: C.paper },
+  root: { flex: 1, backgroundColor: G.bg },
   content: { paddingHorizontal: SCREEN_PAD, paddingBottom: 28, gap: 14 },
   titleRow: { flexDirection: "row", alignItems: "baseline", justifyContent: "space-between" },
-  title: { fontFamily: F.display900, fontSize: 30, color: C.ink },
-  count: { fontFamily: F.medium, fontSize: 14, color: C.muted },
+  title: { fontFamily: F.display900, fontSize: 30, color: G.label },
+  count: { fontFamily: F.medium, fontSize: 14, color: G.label2 },
   pickToggle: {
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
-    backgroundColor: C.card,
+    backgroundColor: G.surface,
     borderWidth: 1,
-    borderColor: C.line,
+    borderColor: G.sep,
     borderRadius: 999,
     paddingVertical: 6,
     paddingHorizontal: 12,
   },
-  pickToggleText: { fontFamily: F.medium, fontSize: 14, color: C.ink },
-  cardImgPicked: { borderWidth: 3, borderColor: C.accent },
+  pickToggleText: { fontFamily: F.medium, fontSize: 14, color: G.label },
+  cardImgPicked: { borderWidth: 3, borderColor: G.primary },
   pickBadge: {
     position: "absolute",
     top: 10,
     left: 10,
     padding: 3,
     borderRadius: 16,
-    backgroundColor: "rgba(255,253,249,0.92)",
+    backgroundColor: G.surfaceGlass,
   },
   pickBar: {
     position: "absolute",
@@ -398,29 +390,19 @@ const styles = StyleSheet.create({
     gap: 12,
     paddingHorizontal: SCREEN_PAD,
     paddingVertical: 12,
-    backgroundColor: C.paper,
+    backgroundColor: G.bg,
     borderTopWidth: 1,
-    borderTopColor: C.line,
+    borderTopColor: G.sep,
   },
   pickAll: { paddingVertical: 10, paddingHorizontal: 4 },
-  pickAllText: { fontFamily: F.semi, fontSize: 15, color: C.accent },
-  pickShare: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    backgroundColor: C.ink,
-    borderRadius: 14,
-    paddingVertical: 13,
-  },
-  pickShareText: { fontFamily: F.semi, fontSize: 15, color: C.white },
+  pickShare: { flex: 1, height: 44, borderRadius: 22 },
+  pickAllText: { fontFamily: F.semi, fontSize: 15, color: G.primary },
   searchBox: {
     height: 46,
     borderRadius: 14,
-    backgroundColor: C.card,
+    backgroundColor: G.surface,
     borderWidth: 1,
-    borderColor: C.line,
+    borderColor: G.sep,
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
@@ -430,7 +412,7 @@ const styles = StyleSheet.create({
     flex: 1,
     fontFamily: F.body,
     fontSize: 15,
-    color: C.ink,
+    color: G.label,
   },
   bleed: { marginHorizontal: -SCREEN_PAD, flexGrow: 0 },
   grid: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: 18 },
@@ -443,15 +425,15 @@ const styles = StyleSheet.create({
     height: 24,
     borderRadius: 12,
     paddingHorizontal: 9,
-    backgroundColor: "rgba(255,253,249,0.92)",
+    backgroundColor: G.surfaceGlass,
     flexDirection: "row",
     alignItems: "center",
     gap: 4,
   },
-  timeText: { fontFamily: F.semi, fontSize: 12, color: C.ink },
-  cardTitle: { fontFamily: F.semi, fontSize: 15, lineHeight: 19, color: C.ink },
-  cardCat: { fontFamily: F.body, fontSize: 12, color: C.muted, marginTop: -3 },
-  emptyText: { fontFamily: F.medium, fontSize: 15, color: C.muted, textAlign: "center", paddingVertical: 40 },
+  timeText: { fontFamily: F.semi, fontSize: 12, color: G.label },
+  cardTitle: { fontFamily: F.semi, fontSize: 15, lineHeight: 19, color: G.label },
+  cardCat: { fontFamily: F.body, fontSize: 12, color: G.label2, marginTop: -3 },
+  emptyText: { fontFamily: F.medium, fontSize: 15, color: G.label2, textAlign: "center", paddingVertical: 40 },
   catGrid: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: 12 },
   catTile: { width: "48%", height: 150, borderRadius: 20, overflow: "hidden" },
   catFade: {
@@ -463,16 +445,16 @@ const styles = StyleSheet.create({
     paddingBottom: 12,
     paddingTop: 36,
   },
-  catName: { fontFamily: F.display700, fontSize: 19, color: C.ink },
-  catCount: { fontFamily: F.medium, fontSize: 12, color: C.muted },
+  catName: { fontFamily: F.display700, fontSize: 19, color: G.label },
+  catCount: { fontFamily: F.medium, fontSize: 12, color: G.label2 },
   catNew: {
     borderWidth: 1.5,
     borderStyle: "dashed",
-    borderColor: C.line4,
+    borderColor: G.sepStrong,
     backgroundColor: "transparent",
     alignItems: "center",
     justifyContent: "center",
     gap: 4,
   },
-  catNewText: { fontFamily: F.semi, fontSize: 14, color: C.muted },
+  catNewText: { fontFamily: F.semi, fontSize: 14, color: G.label2 },
 });

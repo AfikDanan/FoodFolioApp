@@ -1,7 +1,8 @@
 import React from "react";
-import { View, Text, TouchableOpacity, ActivityIndicator, StyleSheet } from "react-native";
+import { View, Text, TouchableOpacity, StyleSheet } from "react-native";
+import Button from "./UI/Button";
 import { Sheet, Toggle } from "./UI/kit";
-import { C, F } from "../constants/theme";
+import { F, G } from "../constants/theme";
 
 const OPTIONS = [
   ["quick", "ארוחות מהירות בימי חול", "עד 45 דקות מראשון עד חמישי"],
@@ -48,21 +49,12 @@ function AutoFillSheet({
             </TouchableOpacity>
           ))}
         </View>
-        <TouchableOpacity
-          activeOpacity={0.9}
-          disabled={loading || recipeCount === 0}
-          style={[styles.cta, recipeCount === 0 && { opacity: 0.4 }]}
+        <Button
+          loading={loading}
+          disabled={recipeCount === 0}
           onPress={onGenerate}
-        >
-          {loading && <ActivityIndicator size="small" color={C.white} />}
-          <Text style={styles.ctaText}>
-            {loading
-              ? "בונה תוכנית…"
-              : emptyCount > 0
-                ? `מילוי ${emptyCount} משבצות`
-                : "הצעה חדשה לשבוע"}
-          </Text>
-        </TouchableOpacity>
+          title={loading ? "בונה תוכנית…" : emptyCount > 0 ? `מילוי ${emptyCount} משבצות` : "הצעה חדשה לשבוע"}
+        />
       </View>
     </Sheet>
   );
@@ -71,21 +63,11 @@ function AutoFillSheet({
 export default AutoFillSheet;
 
 const styles = StyleSheet.create({
-  title: { fontFamily: F.display700, fontSize: 22, color: C.ink },
-  sub: { fontFamily: F.body, fontSize: 14, lineHeight: 20, color: C.muted },
-  card: { backgroundColor: C.card, borderWidth: 1, borderColor: C.line, borderRadius: 16 },
+  title: { fontFamily: F.display700, fontSize: 22, color: G.label },
+  sub: { fontFamily: F.body, fontSize: 14, lineHeight: 20, color: G.label2 },
+  card: { backgroundColor: G.surface, borderWidth: 1, borderColor: G.sep, borderRadius: 16 },
   row: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 13, paddingHorizontal: 14 },
-  divider: { borderTopWidth: 1, borderTopColor: C.line2 },
-  rowLabel: { fontFamily: F.semi, fontSize: 15, color: C.ink },
-  rowSub: { fontFamily: F.body, fontSize: 12, color: C.muted },
-  cta: {
-    height: 54,
-    borderRadius: 16,
-    backgroundColor: C.accent,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 10,
-  },
-  ctaText: { fontFamily: F.semi, fontSize: 16, color: C.white },
+  divider: { borderTopWidth: 1, borderTopColor: G.sep },
+  rowLabel: { fontFamily: F.semi, fontSize: 15, color: G.label },
+  rowSub: { fontFamily: F.body, fontSize: 12, color: G.label2 },
 });

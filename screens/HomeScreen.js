@@ -6,6 +6,7 @@ import { useFocusEffect, useIsFocused } from "@react-navigation/native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { fetchAllRecipesWithCategories } from "../util/database";
 import { RecipeImage } from "../components/UI/kit";
+import Button from "../components/UI/Button";
 import { Glass, GlassButton, PressableScale } from "../components/UI/glass";
 import { loadCookRun } from "../util/planStore";
 import { buildTracks, minutesLeft } from "../util/cookSession";
@@ -97,10 +98,7 @@ function HomeScreen({ navigation }) {
                       {session.line}
                     </Text>
                   </View>
-                  <View style={styles.heroPill}>
-                    <Ionicons name="flame-outline" size={16} color={G.white} />
-                    <Text style={styles.heroPillText}>להמשיך</Text>
-                  </View>
+                  <Button size="sm" icon="flame-outline" title="להמשיך" onPress={resume} />
                 </Glass>
               </RecipeImage>
             </PressableScale>
@@ -109,13 +107,11 @@ function HomeScreen({ navigation }) {
           {loaded && recipes.length === 0 ? (
             <View style={styles.empty}>
               <Text style={styles.emptyText}>עדיין אין מתכונים. מוסיפים את הראשון ומתחילים לבשל.</Text>
-              <PressableScale
-                accessibilityRole="button"
+              <Button
+                title="הוספת מתכון"
                 style={styles.cta}
                 onPress={() => navigation.navigate("AddRecipe", { start: "link", at: Date.now() })}
-              >
-                <Text style={styles.ctaText}>הוספת מתכון</Text>
-              </PressableScale>
+              />
             </View>
           ) : (
             <>
@@ -152,15 +148,13 @@ function HomeScreen({ navigation }) {
 
               {!session && (
                 <View>
-                  <PressableScale
-                    accessibilityRole="button"
+                  <Button
                     testID="home-quick-cook"
+                    icon="flame-outline"
+                    title="מבשלים עכשיו"
                     style={styles.cta}
                     onPress={() => navigation.navigate("QuickCook")}
-                  >
-                    <Ionicons name="flame-outline" size={18} color={G.white} />
-                    <Text style={styles.ctaText}>מבשלים עכשיו</Text>
-                  </PressableScale>
+                  />
                   <Text style={styles.caption}>בוחרים מתכון אחד או כמה, ומקבלים סדר עבודה</Text>
                 </View>
               )}
@@ -209,21 +203,18 @@ const styles = StyleSheet.create({
   heroStrip: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 10, paddingHorizontal: 14 },
   heroCap: { fontFamily: F.medium, fontSize: 12.5, color: G.label2 },
   heroLine: { fontFamily: F.semi, fontSize: 16.5, color: G.label },
-  heroPill: { height: 36, borderRadius: 18, paddingHorizontal: 14, backgroundColor: G.label, flexDirection: "row", alignItems: "center", gap: 6 },
-  heroPillText: { fontFamily: F.semi, fontSize: 14, color: G.white },
   search: { height: 40, borderRadius: 20, backgroundColor: G.fill, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 14 },
   searchText: { fontFamily: F.body, fontSize: 16, color: G.label3 },
   sectionRow: { flexDirection: "row", alignItems: "flex-start", marginTop: 10, marginHorizontal: 4, marginBottom: -4 },
   sectionTitle: { fontFamily: F.bold, fontSize: 20, color: G.label, marginHorizontal: 4, marginTop: 10 },
   sectionSub: { fontFamily: F.body, fontSize: 13, color: G.label2, marginTop: 2 },
-  link: { fontFamily: F.medium, fontSize: 15, color: G.accent, marginTop: 4 },
+  link: { fontFamily: F.medium, fontSize: 15, color: G.primary, marginTop: 4 },
   bleed: { marginHorizontal: -PAD, flexGrow: 0 },
   card: { width: 150, gap: 2 },
   cardImg: { width: 150, height: 150, borderRadius: 18, marginBottom: 6 },
   cardTitle: { fontFamily: F.semi, fontSize: 15, lineHeight: 19, color: G.label },
   cardMeta: { fontFamily: F.body, fontSize: 13, color: G.label2 },
-  cta: { height: 52, borderRadius: 26, backgroundColor: G.label, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, marginTop: 8 },
-  ctaText: { fontFamily: F.semi, fontSize: 17, color: G.white },
+  cta: { marginTop: 8 },
   caption: { fontFamily: F.body, fontSize: 13, color: G.label2, textAlign: "center", marginTop: 6 },
   group: { backgroundColor: G.white, borderRadius: R.card, overflow: "hidden" },
   row: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 10, paddingHorizontal: 16, minHeight: 68 },

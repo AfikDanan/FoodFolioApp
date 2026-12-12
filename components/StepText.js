@@ -2,7 +2,7 @@ import React, { useMemo } from "react";
 import { Platform, StyleSheet, Text, View } from "react-native";
 import { annotateStep } from "../util/stepQuantities";
 import { usePrefs } from "../util/prefs";
-import { C, F } from "../constants/theme";
+import { F, G } from "../constants/theme";
 
 /**
  * A cooking step with each ingredient's amount shown as a small pill right
@@ -31,13 +31,13 @@ export default function StepText({ text, ingredients, stage, style, large, dark,
               // No gap before a comma or a full stop that follows the pill.
               /^[,.;:!?)]/.test(typeof parts[i + 1] === "string" ? parts[i + 1] : "") && { marginEnd: 0 },
               large ? styles.pillLarge : styles.pillSmall,
-              { backgroundColor: dark ? "rgba(255,255,255,0.14)" : C.chip },
+              { backgroundColor: dark ? G.darkFill2 : G.fill },
             ]}
           >
             <Text
               style={[
                 large ? styles.textLarge : styles.textSmall,
-                { color: dark ? C.cookFg : C.ink },
+                { color: dark ? G.cookFg : G.label },
               ]}
             >
               {p.qty}

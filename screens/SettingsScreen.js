@@ -22,7 +22,7 @@ import { BURNERS, OVEN_SLOTS } from "../util/kitchen";
 import { ALLERGENS, DIET_STYLES } from "../util/diet";
 import { seedSampleData } from "../util/devSeed";
 import { Glass, PressableScale } from "../components/UI/glass";
-import { C, F, G, R, SCREEN_PAD } from "../constants/theme";
+import { F, G, R, SCREEN_PAD } from "../constants/theme";
 
 const MEAL_INFO = {
   בוקר: ["ארוחת בוקר", ""],
@@ -84,7 +84,7 @@ function AddChip({ label, placeholder, onAdd }) {
   if (!open) {
     return (
       <TouchableOpacity style={styles.addChip} activeOpacity={0.8} onPress={() => setOpen(true)}>
-        <Ionicons name="add" size={16} color={C.ink} />
+        <Ionicons name="add" size={16} color={G.label} />
         <Text style={styles.addChipText}>{label}</Text>
       </TouchableOpacity>
     );
@@ -98,13 +98,13 @@ function AddChip({ label, placeholder, onAdd }) {
         onSubmitEditing={submit}
         onBlur={submit}
         placeholder={placeholder}
-        placeholderTextColor={C.muted}
+        placeholderTextColor={G.label2}
         returnKeyType="done"
         maxLength={40}
         style={styles.addInput}
       />
       <TouchableOpacity onPress={submit} hitSlop={10} accessibilityLabel="הוספה">
-        <Ionicons name="checkmark" size={20} color={C.accent} />
+        <Ionicons name="checkmark" size={20} color={G.primary} />
       </TouchableOpacity>
     </View>
   );
@@ -119,7 +119,7 @@ function RemovableChip({ label, onRemove }) {
       accessibilityLabel={`הסרת ${label}`}
     >
       <Text style={styles.removableText}>{label}</Text>
-      <Ionicons name="close" size={16} color={C.white} />
+      <Ionicons name="close" size={16} color={G.white} />
     </TouchableOpacity>
   );
 }
@@ -147,7 +147,7 @@ function GlassToggle({ on, onPress, label }) {
       accessibilityLabel={label}
       accessibilityState={{ checked: on }}
       scaleTo={0.94}
-      style={[styles.gToggle, { backgroundColor: on ? G.accent : "rgba(120,120,128,0.32)", alignItems: on ? "flex-end" : "flex-start" }]}
+      style={[styles.gToggle, { backgroundColor: on ? G.primary : G.switchOff, alignItems: on ? "flex-end" : "flex-start" }]}
     >
       <View style={styles.gKnob} />
     </PressableScale>
@@ -156,7 +156,7 @@ function GlassToggle({ on, onPress, label }) {
 
 function LeadPill({ label, on, onPress }) {
   return (
-    <PressableScale onPress={onPress} style={[styles.leadPill, on && { backgroundColor: G.label }]}>
+    <PressableScale onPress={onPress} style={[styles.leadPill, on && { backgroundColor: G.primary }]}>
       <Text style={[styles.leadText, on && { color: G.white }]}>{label}</Text>
     </PressableScale>
   );
@@ -221,7 +221,6 @@ const SettingsScreen = () => {
             <Chip
               key={p.label}
               label={p.label}
-              dark
               on={sameMeals(meals, p.meals)}
               onPress={() => saveMeals(p.meals)}
             />
@@ -383,7 +382,6 @@ const SettingsScreen = () => {
             <Chip
               key={s.key}
               label={s.label}
-              dark
               on={diet.style === s.key}
               onPress={() => saveDiet({ style: s.key })}
             />
@@ -424,7 +422,6 @@ const SettingsScreen = () => {
             <Chip
               key={a.key}
               label={a.label}
-              dark
               on={diet.allergies.includes(a.key)}
               onPress={() => toggleAllergy(a.key)}
             />
@@ -462,7 +459,7 @@ const SettingsScreen = () => {
         </View>
 
         <View style={styles.notice}>
-          <Ionicons name="information-circle-outline" size={20} color={C.warnFg} />
+          <Ionicons name="information-circle-outline" size={20} color={G.warnFg} />
           <Text style={styles.noticeText}>
             הסימון נשען על שמות המרכיבים במתכון, והוא עזר בלבד. באלרגיה חשוב לבדוק גם את רשימת
             הרכיבים שעל האריזה.
@@ -476,9 +473,9 @@ const SettingsScreen = () => {
           activeOpacity={0.7}
           onPress={handlePrivacyPolicyPress}
         >
-          <Ionicons name="document-text-outline" size={20} color={C.ink} />
+          <Ionicons name="document-text-outline" size={20} color={G.label} />
           <Text style={styles.rowLabelFlex}>מדיניות פרטיות</Text>
-          <Ionicons name="chevron-back" size={18} color={C.faint2} />
+          <Ionicons name="chevron-back" size={18} color={G.label3} />
         </TouchableOpacity>
         {__DEV__ && (
           <TouchableOpacity
@@ -486,7 +483,7 @@ const SettingsScreen = () => {
             activeOpacity={0.7}
             onPress={loadSamples}
           >
-            <Ionicons name="flask-outline" size={20} color={C.ink} />
+            <Ionicons name="flask-outline" size={20} color={G.label} />
             <Text style={styles.rowLabelFlex}>טעינת נתוני דוגמה (פיתוח)</Text>
           </TouchableOpacity>
         )}
@@ -496,50 +493,50 @@ const SettingsScreen = () => {
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: C.paper },
+  container: { flex: 1, backgroundColor: G.bg },
   content: { padding: SCREEN_PAD, paddingBottom: 40, gap: 26 },
   section: { gap: 12 },
-  title: { fontFamily: F.display700, fontSize: 21, color: C.ink },
-  sub: { fontFamily: F.body, fontSize: 14, lineHeight: 20, color: C.muted },
-  label: { fontFamily: F.semi, fontSize: 14, color: C.muted2, marginTop: 4 },
+  title: { fontFamily: F.display700, fontSize: 21, color: G.label },
+  sub: { fontFamily: F.body, fontSize: 14, lineHeight: 20, color: G.label2 },
+  label: { fontFamily: F.semi, fontSize: 14, color: G.label2Strong, marginTop: 4 },
   presets: { flexDirection: "row", gap: 8 },
   wrap: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  card: { backgroundColor: C.card, borderRadius: 18, borderWidth: 1, borderColor: C.line },
+  card: { backgroundColor: G.surface, borderRadius: 18, borderWidth: 1, borderColor: G.sep },
   row: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 14, paddingHorizontal: 14 },
   block: { gap: 10, paddingVertical: 14, paddingHorizontal: 14 },
-  divider: { borderTopWidth: 1, borderTopColor: C.line2 },
-  rowLabel: { fontFamily: F.semi, fontSize: 15, color: C.ink },
-  rowLabelFlex: { flex: 1, fontFamily: F.medium, fontSize: 15, color: C.ink },
-  rowSub: { fontFamily: F.body, fontSize: 13, lineHeight: 18, color: C.muted },
+  divider: { borderTopWidth: 1, borderTopColor: G.sep },
+  rowLabel: { fontFamily: F.semi, fontSize: 15, color: G.label },
+  rowLabelFlex: { flex: 1, fontFamily: F.medium, fontSize: 15, color: G.label },
+  rowSub: { fontFamily: F.body, fontSize: 13, lineHeight: 18, color: G.label2 },
   preview: {
     marginHorizontal: 14,
     marginBottom: 14,
     padding: 12,
     borderRadius: 12,
-    backgroundColor: C.paper,
+    backgroundColor: G.bg,
     gap: 4,
   },
-  previewLabel: { fontFamily: F.medium, fontSize: 12, color: C.muted },
-  previewText: { fontFamily: F.body, fontSize: 15, lineHeight: 28, color: C.ink },
+  previewLabel: { fontFamily: F.medium, fontSize: 12, color: G.label2 },
+  previewText: { fontFamily: F.body, fontSize: 15, lineHeight: 28, color: G.label },
   addChip: {
     height: 34,
     borderRadius: 17,
     borderWidth: 1,
     borderStyle: "dashed",
-    borderColor: C.faint2,
+    borderColor: G.label3,
     paddingHorizontal: 12,
     flexDirection: "row",
     alignItems: "center",
     gap: 4,
   },
-  addChipText: { fontFamily: F.medium, fontSize: 13, color: C.ink },
+  addChipText: { fontFamily: F.medium, fontSize: 13, color: G.label },
   addField: {
     height: 34,
     minWidth: 150,
     borderRadius: 17,
     borderWidth: 1,
-    borderColor: C.accent,
-    backgroundColor: C.card,
+    borderColor: G.primary,
+    backgroundColor: G.surface,
     paddingHorizontal: 12,
     flexDirection: "row",
     alignItems: "center",
@@ -550,23 +547,23 @@ const styles = StyleSheet.create({
     padding: 0,
     fontFamily: F.body,
     fontSize: 14,
-    color: C.ink,
+    color: G.label,
     textAlign: "right",
   },
   removable: {
     height: 34,
     borderRadius: 17,
-    backgroundColor: C.ink,
+    backgroundColor: G.primary,
     paddingHorizontal: 12,
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
   },
-  removableText: { fontFamily: F.medium, fontSize: 13, color: C.white },
+  removableText: { fontFamily: F.medium, fontSize: 13, color: G.white },
   notice: {
     flexDirection: "row",
     gap: 10,
-    backgroundColor: C.warnBg,
+    backgroundColor: G.warnBg,
     borderRadius: 14,
     padding: 12,
     alignItems: "flex-start",
@@ -583,10 +580,10 @@ const styles = StyleSheet.create({
   gStepBtn: { width: 38, height: 38, alignItems: "center", justifyContent: "center" },
   gStepValue: { fontFamily: F.bold, fontSize: 17, color: G.label, minWidth: 22, textAlign: "center", fontVariant: ["tabular-nums"] },
   gToggle: { width: 51, height: 31, borderRadius: 16, justifyContent: "center", paddingHorizontal: 2 },
-  gKnob: { width: 27, height: 27, borderRadius: 14, backgroundColor: "#fff", shadowColor: "#000", shadowOpacity: 0.25, shadowRadius: 3, shadowOffset: { width: 0, height: 2 }, elevation: 2 },
+  gKnob: { width: 27, height: 27, borderRadius: 14, backgroundColor: G.white, shadowColor: G.shadow, shadowOpacity: 0.25, shadowRadius: 3, shadowOffset: { width: 0, height: 2 }, elevation: 2 },
   leadPill: { height: 38, paddingHorizontal: 16, borderRadius: 19, backgroundColor: G.fill, justifyContent: "center" },
   leadText: { fontFamily: F.semi, fontSize: 15, color: G.label },
-  noticeText: { flex: 1, fontFamily: F.body, fontSize: 13, lineHeight: 19, color: C.warnFg },
+  noticeText: { flex: 1, fontFamily: F.body, fontSize: 13, lineHeight: 19, color: G.warnFg },
 });
 
 export default SettingsScreen;

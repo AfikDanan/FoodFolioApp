@@ -5,7 +5,8 @@ import { useFocusEffect } from "@react-navigation/native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { fetchAllRecipesWithCategories } from "../util/database";
 import { RecipeImage, useToast } from "../components/UI/kit";
-import { GlassButton, GlassSheet, PressableScale } from "../components/UI/glass";
+import Button from "../components/UI/Button";
+import { GlassSheet, PressableScale } from "../components/UI/glass";
 import RecipePickerSheet from "../components/RecipePickerSheet";
 import AutoFillSheet, { DEFAULT_FILL_OPTIONS } from "../components/AutoFillSheet";
 import BatchCooking from "../components/BatchCooking";
@@ -17,7 +18,7 @@ import { syncDayReminder } from "../util/reminders";
 import { clockOf } from "../util/kitchen";
 import { loadPlan, savePlan, loadCookSession, saveCookSession } from "../util/planStore";
 import { dateKey, dayName, normalizeRecipe, nextDays, shortDate } from "../util/recipeUtils";
-import { C, F, G, R, T, SCREEN_PAD, useTabBarSpace } from "../constants/theme";
+import { F, G, R, SHADOWS, T, SCREEN_PAD, useTabBarSpace } from "../constants/theme";
 
 const dayLabel = (date, index) => (index === 1 ? "מחר" : dayName(date));
 
@@ -195,9 +196,9 @@ function MealPlanningScreen({ navigation, route }) {
             </Text>
           </View>
           <View style={styles.headBtns}>
-            <GlassButton size="sm" icon="flame-outline" label="מבשלים עכשיו" onPress={() => navigation.navigate("QuickCook")} />
+            <Button size="sm" variant="secondary" icon="flame-outline" title="מבשלים עכשיו" onPress={() => navigation.navigate("QuickCook")} />
             {mode === "daily" && (
-              <GlassButton size="sm" variant="tint" label="✦ מילוי אוטומטי" onPress={() => setFillOpen(true)} />
+              <Button size="sm" title="✦ מילוי אוטומטי" onPress={() => setFillOpen(true)} />
             )}
           </View>
         </View>
@@ -236,15 +237,9 @@ function MealPlanningScreen({ navigation, route }) {
               ✦ שובצו {reviewCount} ארוחות מתוך המתכונים שלך. המסומנות במסגרת הן ההצעות.
             </Text>
             <View style={styles.bannerBtns}>
-              <TouchableOpacity style={styles.bLight} onPress={() => setReview(null)}>
-                <Text style={styles.bLightText}>אישור</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={styles.bOutline} onPress={retry}>
-                <Text style={styles.bOutlineText}>הצעה אחרת</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={styles.bText} onPress={undo}>
-                <Text style={styles.bTextText}>ביטול</Text>
-              </TouchableOpacity>
+              <Button size="sm" variant="onDark" title="אישור" onPress={() => setReview(null)} />
+              <Button size="sm" variant="onDarkSoft" title="הצעה אחרת" onPress={retry} />
+              <Button size="sm" variant="onDarkPlain" title="ביטול" onPress={undo} />
             </View>
           </View>
         )}
@@ -261,7 +256,7 @@ function MealPlanningScreen({ navigation, route }) {
               )}
               {session?.date === dateKey(date) && (
                 <View style={styles.cookBadge}>
-                  <Ionicons name="flame" size={12} color={C.white} />
+                  <Ionicons name="flame" size={12} color={G.white} />
                   <Text style={styles.cookBadgeText}>יום בישול</Text>
                 </View>
               )}
@@ -280,7 +275,7 @@ function MealPlanningScreen({ navigation, route }) {
                         activeOpacity={0.7}
                         style={[
                           styles.filled,
-                          ai && { borderWidth: 1.5, borderColor: G.accent, backgroundColor: G.accentSoft },
+                          ai && { borderWidth: 1.5, borderColor: G.primary, backgroundColor: G.primarySoft },
                         ]}
                         onPress={() => navigation.navigate("RecipeDisplay", { recipeId: r.id })}
                       >
@@ -309,7 +304,7 @@ function MealPlanningScreen({ navigation, route }) {
                         })
                       }
                     >
-                      <Ionicons name="add" size={18} color={G.accent} />
+                      <Ionicons name="add" size={18} color={G.primary} />
                       <Text style={styles.emptyText}>הוספה</Text>
                     </TouchableOpacity>
                   )}
@@ -321,11 +316,9 @@ function MealPlanningScreen({ navigation, route }) {
       </ScrollView>
 
       <View style={[styles.ctaWrap, { bottom: tabSpace }]} pointerEvents="box-none">
-        <GlassButton
-          variant="tint"
-          size="lg"
+        <Button
           icon="cart-outline"
-          label={`רשימת קניות מ־${planned} ארוחות`}
+          title={`רשימת קניות מ־${planned} ארוחות`}
           style={!planned && { opacity: 0.45 }}
           onPress={buildShoppingList}
         />
@@ -371,8 +364,6 @@ function MealPlanningScreen({ navigation, route }) {
 
 export default MealPlanningScreen;
 
-const SHADOW = { shadowColor: "#000", shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.08, shadowRadius: 3, elevation: 1 };
-
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: G.bg },
   head: { paddingHorizontal: SCREEN_PAD, gap: 14, paddingBottom: 14 },
@@ -382,43 +373,30 @@ const styles = StyleSheet.create({
   headBtns: { flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" },
   segTrack: { flexDirection: "row", padding: 3, borderRadius: 22, backgroundColor: G.fill },
   seg: { flex: 1, height: 38, borderRadius: 19, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6 },
-  segOn: { backgroundColor: G.white, ...SHADOW },
+  segOn: { backgroundColor: G.white, ...SHADOWS.sm },
   segText: { fontFamily: F.semi, fontSize: 14 },
   content: { paddingHorizontal: SCREEN_PAD, gap: 14 },
-  banner: { backgroundColor: G.label, borderRadius: R.card, paddingVertical: 14, paddingHorizontal: 16, gap: 12 },
-  bannerText: { fontFamily: F.medium, fontSize: 14, lineHeight: 20, color: C.white },
+  banner: { backgroundColor: G.primary, borderRadius: R.card, paddingVertical: 14, paddingHorizontal: 16, gap: 12 },
+  bannerText: { fontFamily: F.medium, fontSize: 14, lineHeight: 20, color: G.white },
   bannerBtns: { flexDirection: "row", gap: 8 },
-  bLight: { height: 34, paddingHorizontal: 14, borderRadius: 17, backgroundColor: C.card, justifyContent: "center" },
-  bLightText: { fontFamily: F.semi, fontSize: 13, color: C.ink },
-  bOutline: {
-    height: 34,
-    paddingHorizontal: 14,
-    borderRadius: 17,
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.35)",
-    justifyContent: "center",
-  },
-  bOutlineText: { fontFamily: F.semi, fontSize: 13, color: C.white },
-  bText: { height: 34, paddingHorizontal: 14, justifyContent: "center" },
-  bTextText: { fontFamily: F.semi, fontSize: 13, color: "rgba(255,255,255,0.75)" },
   dayCard: { backgroundColor: G.white, borderRadius: R.card, overflow: "hidden", paddingBottom: 6 },
-  today: { borderWidth: 1.5, borderColor: G.accent },
+  today: { borderWidth: 1.5, borderColor: G.primary },
   dayHeader: { flexDirection: "row", alignItems: "baseline", gap: 8, paddingTop: 14, paddingHorizontal: 16, paddingBottom: 6 },
   dayName: { fontFamily: F.bold, fontSize: 18, color: G.label },
   dayDate: { ...T.footnote },
-  todayBadge: { backgroundColor: G.accentSoft, borderRadius: 10, paddingHorizontal: 8, paddingVertical: 2 },
-  todayBadgeText: { fontFamily: F.semi, fontSize: 11, color: G.accent },
-  cookBadge: { flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: G.label, borderRadius: 10, paddingHorizontal: 8, paddingVertical: 2 },
-  cookBadgeText: { fontFamily: F.semi, fontSize: 11, color: C.white },
+  todayBadge: { backgroundColor: G.primarySoft, borderRadius: 10, paddingHorizontal: 8, paddingVertical: 2 },
+  todayBadgeText: { fontFamily: F.semi, fontSize: 11, color: G.primary },
+  cookBadge: { flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: G.primary, borderRadius: 10, paddingHorizontal: 8, paddingVertical: 2 },
+  cookBadgeText: { fontFamily: F.semi, fontSize: 11, color: G.white },
   slotRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 6, paddingStart: 16, paddingEnd: 10 },
   mealLabel: { width: 58, fontFamily: F.medium, fontSize: 13, color: G.label2 },
   filled: { flex: 1, flexDirection: "row", alignItems: "center", gap: 10, padding: 4, borderRadius: 16, minWidth: 0, borderWidth: 1.5, borderColor: "transparent" },
   thumb: { width: 36, height: 36, borderRadius: 11 },
   filledTitle: { fontFamily: F.semi, fontSize: 15, color: G.label },
-  sparkle: { color: G.accent, fontSize: 13 },
+  sparkle: { color: G.primary, fontSize: 13 },
   prepText: { ...T.footnote, fontSize: 12 },
   remove: { width: 36, height: 36, alignItems: "center", justifyContent: "center" },
   emptySlot: { flex: 1, height: 44, borderRadius: 22, backgroundColor: G.fill, flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 14 },
-  emptyText: { fontFamily: F.semi, fontSize: 14, color: G.accent },
+  emptyText: { fontFamily: F.semi, fontSize: 14, color: G.primary },
   ctaWrap: { position: "absolute", left: 0, right: 0, paddingHorizontal: SCREEN_PAD },
 });

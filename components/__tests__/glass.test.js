@@ -22,14 +22,14 @@ it("Glass renders blur layers normally and a solid surface with reduced transpar
   a11y({ transparency: false });
   const { toJSON, unmount } = render(<Glass testID="g"><Text>x</Text></Glass>);
   await act(async () => {});
-  expect(JSON.stringify(toJSON())).not.toContain("FBFAF7");
+  expect(JSON.stringify(toJSON())).not.toContain("FBFCFA");
   unmount();
 
   a11y({ transparency: true });
   render(<Glass testID="g2"><Text>x</Text></Glass>);
   await act(async () => {});
   expect(screen.getByTestId("g2").props.style.flat(3)).toEqual(
-    expect.arrayContaining([expect.objectContaining({ backgroundColor: "#FBFAF7" })])
+    expect.arrayContaining([expect.objectContaining({ backgroundColor: "#FBFCFA" })])
   );
 });
 
@@ -303,7 +303,7 @@ it("the reduced-transparency Glass also keeps padding off the frame", async () =
   );
   await act(async () => {});
   const frameStyle = flatStyle(screen.getByTestId("g").props.style);
-  expect(frameStyle).toMatchObject({ margin: 3, backgroundColor: "#FBFAF7" });
+  expect(frameStyle).toMatchObject({ margin: 3, backgroundColor: "#FBFCFA" });
   expect(frameStyle.padding).toBeUndefined();
   expect(flatStyle(screen.getByTestId("glass-content").props.style).padding).toBe(12);
 });
@@ -348,8 +348,8 @@ it("a drag that starts in the content below the top strip is not claimed", async
 it("variant bar uses the bar fill and solid", async () => {
   const { G } = require("../../constants/theme");
   const { LinearGradient } = require("expo-linear-gradient");
-  expect(G.bar.fill).toEqual(["rgba(255,255,255,0.94)", "rgba(250,250,247,0.9)"]);
-  expect(G.solid.bar).toBe("#FBFAF7");
+  expect(G.bar.fill).toEqual(["rgba(255,255,255,0.94)", "rgba(255,255,255,0.9)"]);
+  expect(G.solid.bar).toBe("#FBFCFA");
   a11y({ transparency: false });
   LinearGradient.mockClear();
   render(<Glass variant="bar"><Text>x</Text></Glass>);

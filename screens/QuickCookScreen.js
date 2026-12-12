@@ -3,6 +3,7 @@ import { ActivityIndicator, View, Text, TextInput, ScrollView, StyleSheet } from
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { RecipeImage } from "../components/UI/kit";
+import Button from "../components/UI/Button";
 import { Glass, GlassButton, PressableScale } from "../components/UI/glass";
 import { fetchAllRecipesWithCategories } from "../util/database";
 import { addItem, removeItem, resolveItems } from "../util/cookItems";
@@ -119,21 +120,17 @@ export default function QuickCookScreen({ navigation }) {
         ) : loadError ? (
           <View style={styles.emptyState}>
             <Text style={styles.emptyTitle}>לא הצלחנו לטעון את המתכונים</Text>
-            <PressableScale accessibilityLabel="נסו שוב" style={styles.emptyBtn} onPress={() => setAttempt((a) => a + 1)}>
-              <Text style={styles.emptyBtnText}>נסו שוב</Text>
-            </PressableScale>
+            <Button title="נסו שוב" style={styles.emptyBtn} onPress={() => setAttempt((a) => a + 1)} />
           </View>
         ) : recipes.length === 0 ? (
           <View style={styles.emptyState}>
             <Text style={styles.emptyTitle}>עדיין אין מתכונים</Text>
             <Text style={styles.sub}>הוסיפו מתכון ראשון ונתחיל לבשל.</Text>
-            <PressableScale
-              accessibilityLabel="הוספת מתכון"
+            <Button
+              title="הוספת מתכון"
               style={styles.emptyBtn}
               onPress={() => navigation.navigate("AddRecipe", { start: "link", at: Date.now() })}
-            >
-              <Text style={styles.emptyBtnText}>הוספת מתכון</Text>
-            </PressableScale>
+            />
           </View>
         ) : (
           <>
@@ -172,15 +169,11 @@ export default function QuickCookScreen({ navigation }) {
           <Text style={styles.footNote}>
             {n === 0 ? "לא נבחרו מתכונים" : `${n} ${n === 1 ? "מתכון" : "מתכונים"} · כ־${timeLabel(minutes)} במטבח`}
           </Text>
-          <PressableScale
+          <Button
+            title="המשך לתוכנית"
             disabled={!n}
-            accessibilityRole="button"
-            accessibilityState={{ disabled: !n }}
             onPress={() => navigation.navigate("CookTogether", { dishes: items })}
-            style={[styles.cta, { opacity: n ? 1 : 0.4 }]}
-          >
-            <Text style={styles.ctaText}>המשך לתוכנית</Text>
-          </PressableScale>
+          />
         </Glass>
       </View>
       )}
@@ -207,8 +200,7 @@ const styles = StyleSheet.create({
   empty: { ...T.subhead, padding: 16 },
   emptyState: { alignItems: "center", gap: 10, marginTop: 48 },
   emptyTitle: { fontFamily: F.semi, fontSize: 20, color: G.label },
-  emptyBtn: { height: 46, paddingHorizontal: 24, borderRadius: 23, backgroundColor: G.label, justifyContent: "center", marginTop: 6 },
-  emptyBtnText: { fontFamily: F.semi, fontSize: 16, color: G.white },
+  emptyBtn: { height: 46, borderRadius: 23, marginTop: 6 },
   row: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 10, paddingHorizontal: 16 },
   divider: { borderTopWidth: 1, borderTopColor: G.sep },
   thumb: { width: 48, height: 48, borderRadius: 16 },
@@ -216,10 +208,8 @@ const styles = StyleSheet.create({
   rowMeta: { ...T.footnote },
   section: { fontFamily: F.semi, fontSize: 15, color: G.label2, marginHorizontal: 4, marginBottom: -6 },
   chk: { width: 24, height: 24, borderRadius: 12, borderWidth: 1.5, borderColor: G.label3, alignItems: "center", justifyContent: "center" },
-  chkOn: { backgroundColor: G.accent, borderColor: G.accent },
+  chkOn: { backgroundColor: G.primary, borderColor: G.primary },
   footerWrap: { paddingHorizontal: 12, paddingTop: 6 },
   footer: { padding: 12, gap: 8 },
   footNote: { fontFamily: F.medium, fontSize: 14, color: G.label2, textAlign: "center" },
-  cta: { height: 52, borderRadius: 26, backgroundColor: G.label, alignItems: "center", justifyContent: "center" },
-  ctaText: { fontFamily: F.semi, fontSize: 17, color: G.white },
 });

@@ -5,6 +5,7 @@ import React from "react";
 import { StyleSheet, AccessibilityInfo } from "react-native";
 import { render, waitFor } from "@testing-library/react-native";
 import { GlassButton } from "../UI/glass";
+import { G } from "../../constants/theme";
 
 it("puts layout style (alignSelf) on the outer pressable and looks on the glass", () => {
   const { getByLabelText, getByTestId } = render(
@@ -21,11 +22,11 @@ it("puts layout style (alignSelf) on the outer pressable and looks on the glass"
 it("uses a light label on the solid dark fallback of clear when transparency is reduced", async () => {
   jest.spyOn(AccessibilityInfo, "isReduceTransparencyEnabled").mockResolvedValue(true);
   const { getByText } = render(<GlassButton label="חיפוש" variant="clear" />);
-  await waitFor(() => expect(StyleSheet.flatten(getByText("חיפוש").props.style).color).toBe("#fff"));
+  await waitFor(() => expect(StyleSheet.flatten(getByText("חיפוש").props.style).color).toBe(G.onDark));
 });
 
 it("uses a dark label on clear glass normally", () => {
   jest.spyOn(AccessibilityInfo, "isReduceTransparencyEnabled").mockResolvedValue(false);
   const { getByText } = render(<GlassButton label="חיפוש" variant="clear" />);
-  expect(StyleSheet.flatten(getByText("חיפוש").props.style).color).not.toBe("#fff");
+  expect(StyleSheet.flatten(getByText("חיפוש").props.style).color).not.toBe(G.onDark);
 });

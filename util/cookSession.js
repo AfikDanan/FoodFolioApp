@@ -2,12 +2,13 @@
 // (does it need hands, or does it cook by itself, and for how long), putting the
 // steps of all recipes in a sensible order, and the state of a live session.
 // No React and no database, so it can be tested on its own.
+import { G } from "../constants/theme";
 import { parseIngredients } from "./recipeUtils";
 import { stepIngredientsFor, stepStages } from "./stepQuantities";
 import { DEFAULT_KITCHEN, dishOvenUnits, stepResource, stepTemp, tempsFit } from "./kitchen";
 
 // One color per recipe, readable on the dark cooking background.
-export const TRACK_COLORS = ["#f0c15a", "#8ab8f0", "#5cc487", "#f2a48f", "#c9a7e8", "#7fd1c7"];
+export const TRACK_COLORS = G.lanes;
 
 // Hands-on minutes to get a passive step going (pan into the oven, lid on).
 const SETUP = 2;
