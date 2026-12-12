@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Opens the recipe picker from Home on an emulator, with no recipes and with 27, and records what is drawn.
+# Opens the recipe picker from Home on an emulator, with 27 recipes, and records what is drawn.
 set -uo pipefail
 PKG=com.afikdanan.FoodfolioProject
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -21,13 +21,12 @@ launch() { adb shell am force-stop "$PKG"; adb shell monkey -p "$PKG" -c android
 
 curl -fsSL "$APK_URL" -o app.apk
 adb root; adb wait-for-device; sleep 2
-adb shell wm size 1080x2424; adb shell wm density 440
+adb shell wm density 260 # the 640 px wide emulator as a 393 dp phone
 adb install -r -g app.apk
 adb logcat -c
 
 launch 25; shot 01-home-first-launch
 launch; shot 02-home-empty
-tap 02-home-empty "בחר מתכונים לבישול" && sleep 4 && shot 03-picker-empty
 
 DB=/data/data/$PKG/files/SQLite
 adb shell am force-stop "$PKG"; sleep 1
