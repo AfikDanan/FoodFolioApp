@@ -58,6 +58,9 @@ const SHADOW = Platform.select({
 export function Glass({ variant = "light", radius = R.card, style, children, testID, ...rest }) {
   const reduced = useReducedTransparency();
   const spec = variant === "dark" ? G.darkGlass : G[variant] || G.light;
+  // On native, a shadow on a View with no background follows the alpha of every child; a near-invisible fill
+  // makes iOS use the rounded bounds instead.
+  const shadowBase = Platform.OS === "web" ? null : { backgroundColor: "rgba(255,255,255,0.01)" };
   const frame = [{ borderRadius: radius }, SHADOW, style];
   if (reduced) {
     return (
@@ -71,7 +74,7 @@ export function Glass({ variant = "light", radius = R.card, style, children, tes
     );
   }
   return (
-    <View testID={testID} {...rest} style={frame}>
+    <View testID={testID} {...rest} style={[shadowBase, ...frame]}>
       <View style={[StyleSheet.absoluteFill, { borderRadius: radius, overflow: "hidden" }]} pointerEvents="none">
         <BlurView intensity={spec.blur} tint={spec.tint} style={StyleSheet.absoluteFill} />
         <LinearGradient colors={spec.fill} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />

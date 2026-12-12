@@ -40,3 +40,12 @@ it("shows the plan-tonight empty state and navigates", async () => {
   fireEvent.press(screen.getByText("מבשלים עכשיו"));
   expect(navigation.navigate).toHaveBeenCalledWith("QuickCook");
 });
+
+it("quick-cook entry is a single pressable that navigates to QuickCook", async () => {
+  const navigation = { navigate: jest.fn() };
+  const screen = render(<HomeScreen navigation={navigation} />);
+  await waitFor(() => expect(screen.getByTestId("home-quick-cook")).toBeTruthy());
+  expect(screen.getByLabelText("מבשלים עכשיו")).toBeTruthy();
+  fireEvent.press(screen.getByTestId("home-quick-cook"));
+  expect(navigation.navigate).toHaveBeenCalledWith("QuickCook");
+});
