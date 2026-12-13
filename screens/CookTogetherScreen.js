@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Alert, View, Text, ScrollView, StyleSheet, Vibration, Platform } from "react-native";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { useKeepAwake } from "expo-keep-awake";
+import { StatusBar } from "expo-status-bar";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { fetchAllRecipesWithCategories } from "../util/database";
 import { useToast } from "../components/UI/kit";
@@ -12,8 +13,9 @@ import { clockOf, finishDate, normalizeTime, planStart } from "../util/kitchen";
 import { cancelCookReminder, reminderTime, scheduleCookReminder } from "../util/reminders";
 import { itemsFromParams, itemsSignature, resolveItems } from "../util/cookItems";
 import { usePrefs } from "../util/prefs";
+import { count } from "../util/hebrew";
 import { useFocusEffect } from "@react-navigation/native";
-import { cancelAllTimerAlerts, cancelTimerAlert, scheduleTimerAlert, setCookingScreenActive } from "../util/timerAlerts";
+import { cancelAllTimerAlerts, cancelTimerAlert, scheduleTimerAlert, setCookingScreenActive, warnIfSilent } from "../util/timerAlerts";
 import { loadCookRun, saveCookRun } from "../util/planStore";
 import { formatQty, normalizeRecipe, timeLabel } from "../util/recipeUtils";
 import {
@@ -22,7 +24,6 @@ import {
   buildTracks,
   completeStep,
   currentTrack,
-  hmm,
   minutesLeft,
   mmss,
   simulate,
@@ -37,7 +38,7 @@ import {
 import { Glass, GlassButton, PressableScale } from "../components/UI/glass";
 import { stepCountdown } from "./countdownAnchor";
 import Button from "../components/UI/Button";
-import { F, G, R, SHADOWS, withAlpha } from "../constants/theme";
+import { ALIGN_START, F, G, R, SHADOWS, withAlpha } from "../constants/theme";
 
 const MUTED = G.onDarkMuted;
 const SOFT = G.darkLine;
@@ -168,15 +169,6 @@ function Ring({ size = 44, width = 4.5, progress = 0, color, track = G.darkFill3
   );
 }
 
-// Small dark glass round button (pause/play).
-function MiniButton({ icon, label, onPress }) {
-  return (
-    <PressableScale onPress={onPress} accessibilityLabel={label} style={styles.mini}>
-      <Ionicons name={icon} size={18} color={WHITE} />
-    </PressableScale>
-  );
-}
-
 // Dark glass capsule button with text ("מוכן כבר").
 function MiniCapsule({ label, onPress }) {
   return (
@@ -247,10 +239,10 @@ function KitchenPlan({
   const by = finish.mode === "by";
   const toast = useToast();
   const prefs = usePrefs();
-  const r = planStart({ totalMin: plan.total, finishAt: finishDate(finish.day || now, finish.time), now });
+  const r = planStart({ totalMin: plan.total, finishAt: finishDate(finish.day || now, finish.time, now), now });
   // A planned start counts from the plan; starting now (or being late) counts from now.
   const base = by && !r.late ? r.startAt : now;
-  const endAt = by && !r.late ? finishDate(finish.day || now, finish.time) : r.readyIfNow;
+  const endAt = by && !r.late ? finishDate(finish.day || now, finish.time, now) : r.readyIfNow;
   const facts = kitchenFacts(plan);
   const remind = async () => {
     if (Platform.OS === "web") return toast("תזכורות זמינות באפליקציה בטלפון");
@@ -274,13 +266,13 @@ function KitchenPlan({
         <View style={{ gap: 4 }}>
           <Text style={styles.planTitle}>מוכן ב־{clock(endAt)}</Text>
           <Text style={styles.planSub}>
-            מתחילים {clock(base)} · {tracks.length === 1 ? "מתכון אחד" : `${tracks.length} מתכונים`}
+            מתחילים {clock(base)} · {count(tracks.length, "מתכון אחד", "מתכונים")}
           </Text>
           <Text style={styles.sub}>
             {[
               `${timeLabel(facts.hands)} עבודה`,
               `${timeLabel(facts.passive)} מתבשל לבד`,
-              facts.ovenDishes ? `תנור: ${facts.ovenDishes === 1 ? "מנה אחת" : `${facts.ovenDishes} מנות`}` : null,
+              facts.ovenDishes ? `תנור: ${count(facts.ovenDishes, "מנה אחת", "מנות")}` : null,
               facts.burners ? (facts.burners === 1 ? "להבה אחת" : `עד ${facts.burners} להבות יחד`) : null,
             ]
               .filter(Boolean)
@@ -752,7 +744,8 @@ function CookTogetherScreen({ navigation, route }) {
   const [preferred, setPreferred] = useState(null);
   const [view, setView] = useState(null); // null = the default from settings
   const [now, setNow] = useState(Date.now());
-  const [openedAt] = useState(Date.now());
+  const startedAt = useRef(Date.now()); // when this cooking began, also after it is resumed
+  const leaving = useRef(false);
   const runRef = useRef(null);
   runRef.current = run;
 
@@ -782,6 +775,7 @@ function CookTogetherScreen({ navigation, route }) {
       const built = buildTracks(resolveItems(savedItems, all));
       if (fresh && same && saved.run?.length === built.length) {
         setItems(savedItems);
+        startedAt.current = saved.startedAt || saved.at;
         setRun(saved.run);
         setPhase("run");
       } else if (saved && !fresh) {
@@ -807,7 +801,7 @@ function CookTogetherScreen({ navigation, route }) {
   // Remember the place in the session.
   const persist = useCallback(
     (next) => {
-      saveCookRun(next && !allDone(next) ? { origin, items, signature, run: next, at: Date.now() } : null).catch(() => {});
+      saveCookRun(next && !allDone(next) ? { origin, items, signature, run: next, at: Date.now(), startedAt: startedAt.current } : null).catch(() => {});
     },
     [origin, items, signature]
   );
@@ -925,6 +919,7 @@ function CookTogetherScreen({ navigation, route }) {
   const start = () => {
     cancelCookReminder(params.fromCookDay ? "day" : "quick"); // cooking has begun
     cancelAllTimerAlerts("cook:"); // nothing from an earlier run
+    startedAt.current = Date.now();
     update(startRun(tracks), { record: false });
     setNow(Date.now());
     setPhase("run");
@@ -932,11 +927,13 @@ function CookTogetherScreen({ navigation, route }) {
   const current = run ? currentTrack(tracks, run, preferred, prefs.kitchen) : -1;
   const finished = run ? allDone(run) : false;
   const left = run ? minutesLeft(tracks, run, now, prefs.kitchen) : plan.total;
-  const elapsedMin = Math.max(0, Math.round((now - openedAt) / 60000));
+  const elapsedMin = Math.max(0, Math.round((now - startedAt.current) / 60000));
 
   const onDone = (ti) => {
     setPreferred(null);
-    update(completeStep(tracks, run, ti, Date.now()));
+    const next = completeStep(tracks, run, ti, Date.now());
+    update(next);
+    if (next[ti]?.phase === "waiting") warnIfSilent(toast);
   };
   const onSkip = (ti) => update(skipTimer(tracks, run, ti, Date.now()));
   const onPause = (ti) => update(toggleTimer(run, ti, Date.now()), { record: false });
@@ -949,6 +946,8 @@ function CookTogetherScreen({ navigation, route }) {
   };
   const close = () => (cooking ? confirmLeave() : navigation.goBack());
   const finishCooking = () => {
+    if (leaving.current) return; // a second tap would also close the screen under this one
+    leaving.current = true;
     persist(null);
     navigation.goBack();
   };
@@ -964,6 +963,7 @@ function CookTogetherScreen({ navigation, route }) {
         { paddingTop: insets.top + 12, paddingBottom: Math.max(insets.bottom, 16) + 8 },
       ]}
     >
+      <StatusBar style="light" />
       <Ambient color={G.cookGlowA} color2={G.cookGlowB} />
       <View style={styles.header}>
         <GlassButton variant="dark" icon="close" accessibilityLabel="יציאה מהבישול" onPress={close} />
@@ -1021,7 +1021,7 @@ function CookTogetherScreen({ navigation, route }) {
           </Glass>
           <Text style={styles.finishTitle}>הכל מוכן, בתיאבון</Text>
           <Text style={styles.finishSub}>
-            בישלתם {tracks.length} מתכונים תוך {elapsedMin} דקות.
+            בישלתם {count(tracks.length, "מתכון אחד", "מתכונים")} תוך {count(elapsedMin, "דקה אחת", "דקות")}.
           </Text>
           <Button variant="onDark" title="סיום" onPress={finishCooking} style={[styles.capsule, { alignSelf: "stretch", marginTop: 18 }]} />
         </View>
@@ -1081,7 +1081,6 @@ const styles = StyleSheet.create({
     textAlign: "center",
   },
   capsule: { height: 60, borderRadius: 30, ...SHADOWS.dark },
-  mini: { width: 40, height: 40, borderRadius: 20, backgroundColor: SOFT, alignItems: "center", justifyContent: "center" },
   miniCapsule: { height: 34, borderRadius: 17 },
   remindBtn: { flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: 9, paddingHorizontal: 16 },
   remindText: { fontFamily: F.medium, fontSize: 13, color: WHITE },
@@ -1119,7 +1118,7 @@ const styles = StyleSheet.create({
   },
   chipTop: { flexDirection: "row", alignItems: "center", gap: 5 },
   chipName: { flex: 1, fontFamily: F.semi, fontSize: 13, color: WHITE },
-  chipStatus: { fontFamily: F.bold, fontSize: 14, textAlign: "right", fontVariant: ["tabular-nums"] },
+  chipStatus: { fontFamily: F.bold, fontSize: 14, textAlign: ALIGN_START, fontVariant: ["tabular-nums"] },
   rowCenter: { flexDirection: "row", alignItems: "center", gap: 8 },
   stepCard: { padding: 20, gap: 12 },
   dot: { width: 9, height: 9, borderRadius: 5 },
@@ -1147,14 +1146,13 @@ const styles = StyleSheet.create({
   upWhen: { fontFamily: F.body, fontSize: 12, color: MUTED },
   upText: { fontFamily: F.medium, fontSize: 15, color: WHITE },
   waitTitle: { fontFamily: F.display700, fontSize: 28, lineHeight: 34, letterSpacing: -0.4, color: WHITE },
-  smallBtnText: { fontFamily: F.semi, fontSize: 13, color: WHITE },
   footer: { flexDirection: "row", gap: 10, alignItems: "center" },
   prev: { width: 60, height: 60, alignItems: "center", justifyContent: "center" },
   card: { padding: 16, gap: 10 },
   cardName: { flex: 1, fontFamily: F.semi, fontSize: 16, color: WHITE },
   bar: { height: 4, borderRadius: 2, backgroundColor: G.darkLine, flexDirection: "row" },
   cardStep: { fontFamily: F.medium, fontSize: 16, lineHeight: 27, color: WHITE, minHeight: 44 },
-  cardTimer: { fontFamily: F.medium, fontSize: 28, color: WHITE, writingDirection: "ltr", textAlign: "right", fontVariant: ["tabular-nums"] },
+  cardTimer: { fontFamily: F.medium, fontSize: 28, color: WHITE, writingDirection: "ltr", textAlign: ALIGN_START, fontVariant: ["tabular-nums"] },
   waitsYou: { flex: 1, fontFamily: F.semi, fontSize: 14 },
   doneBtn: { height: 44, borderRadius: 22 },
   finished: { flex: 1, alignItems: "center", justifyContent: "center", gap: 12 },

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   View,
   Text,
@@ -29,8 +29,10 @@ import { dietConflicts, dietParts, hasDiet, suitsDiet } from "../util/diet";
 import { usePrefs, savePrefs } from "../util/prefs";
 import { amountLabel, stepStages } from "../util/stepQuantities";
 import { shareRecipes } from "../util/shareRecipes";
+import { count } from "../util/hebrew";
 import { addToShoppingList } from "../util/shopping";
 import {
+  categoryNamesOf,
   displayUnit,
   formatQty,
   parseIngredients,
@@ -45,6 +47,8 @@ import {
   stepQuantity,
 } from "../util/recipeUtils";
 import Button from "../components/UI/Button";
+import LoadFailed from "../components/LoadFailed";
+import ScreenStatusBar from "../components/ScreenStatusBar";
 import { F, G, SCREEN_PAD } from "../constants/theme";
 
 const HERO_HEIGHT = 400;
@@ -67,17 +71,30 @@ function RecipeDetailScreen({ navigation, route }) {
   const diet = prefs.diet;
   const [nutrition, setNutrition] = useState({ status: "idle", value: null });
   const [cardOpen, setCardOpen] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [pastHero, setPastHero] = useState(false); // scrolled below the dark picture
+  // Only the newest substitutes request may fill the sheet; one tap applies once.
+  const subRequest = useRef(0);
+  const sheetOpen = useRef(false);
+  const replacing = useRef(false);
+  const subsNow = useRef({});
+  subsNow.current = subs;
 
   useEffect(() => {
     let alive = true;
+    setFailed(false);
     fetchRecipeById(recipeId).then((data) => {
-      if (!alive || !data) return;
-      const names = data.categoryNames ? data.categoryNames.split(",") : [];
+      if (!alive) return;
+      if (!data) {
+        setFailed(true);
+        return;
+      }
+      const names = categoryNamesOf(data);
       setRecipe({ ...data, category: selectedCategory || names[0] || "ללא קטגוריה" });
       setServings(data.servings || 4);
       const cached = readCached(data);
       setNutrition(cached ? { status: "ready", value: cached } : { status: "idle", value: null });
-    });
+    }).catch(() => alive && setFailed(true));
     return () => {
       alive = false;
     };
@@ -99,7 +116,7 @@ function RecipeDetailScreen({ navigation, route }) {
   );
 
   if (!recipe) {
-    return <View style={styles.root} />;
+    return failed ? <LoadFailed onBack={() => navigation.goBack()} /> : <View style={styles.root} />;
   }
 
   // The amount shown for ingredient `index`: the recipe amount, scaled by servings,
@@ -144,14 +161,25 @@ function RecipeDetailScreen({ navigation, route }) {
     return options.filter((o) => suitsDiet(o.name, diet, otherNames));
   };
 
+  const showSheet = (sheet) => {
+    sheetOpen.current = !!sheet;
+    setSubSheet(sheet);
+  };
+  const closeSheet = () => {
+    subRequest.current += 1; // a late answer must not reopen it
+    showSheet(null);
+  };
+
   const openSubstitutes = async (index) => {
-    setSubSheet({ index, loading: true, options: [], error: false });
+    const request = ++subRequest.current;
+    showSheet({ index, loading: true, options: [], error: false });
+    let next;
     try {
-      const options = await loadSubstitutes(index);
-      setSubSheet({ index, loading: false, options, error: false });
+      next = { index, loading: false, options: await loadSubstitutes(index), error: false };
     } catch (e) {
-      setSubSheet({ index, loading: false, options: [], error: true });
+      next = { index, loading: false, options: [], error: true };
     }
+    if (request === subRequest.current) showSheet(next);
   };
 
   const setSubstitute = (index, option) => {
@@ -172,20 +200,24 @@ function RecipeDetailScreen({ navigation, route }) {
   };
 
   const applySubstitute = (option) => {
+    if (!sheetOpen.current) return; // a second tap while the sheet closes
     setSubstitute(subSheet.index, option);
-    setSubSheet(null);
+    closeSheet();
     toast("הוחלף ל" + option.name);
   };
 
   // One tap for every flagged ingredient: take the best suggestion for each.
   const replaceAllFlagged = async () => {
-    if (replacingAll) return;
+    if (replacing.current) return;
+    replacing.current = true;
     setReplacingAll(true);
     let replaced = 0;
     let missed = 0;
     for (const index of flagged) {
+      if (subsNow.current[index]) continue; // replaced by hand meanwhile
       try {
         const [best] = await loadSubstitutes(index);
+        if (subsNow.current[index]) continue;
         if (best) {
           setSubstitute(index, best);
           replaced += 1;
@@ -196,6 +228,7 @@ function RecipeDetailScreen({ navigation, route }) {
         missed += 1;
       }
     }
+    replacing.current = false;
     setReplacingAll(false);
     const done = replaced === 1 ? "מרכיב אחד הוחלף" : `${replaced} מרכיבים הוחלפו`;
     if (!replaced) toast("לא מצאנו תחליפים מתאימים כרגע, נסו שוב בעוד רגע");
@@ -233,8 +266,13 @@ function RecipeDetailScreen({ navigation, route }) {
       .map(({ keep, ...item }) => item);
     setAddSheet(null);
     if (!items.length) return;
-    await addToShoppingList(items);
-    toast(`${items.length} מרכיבים נוספו לרשימת הקניות`);
+    try {
+      await addToShoppingList(items);
+    } catch (e) {
+      toast("ההוספה לרשימת הקניות נכשלה, נסו שוב");
+      return;
+    }
+    toast(items.length === 1 ? "מרכיב אחד נוסף לרשימת הקניות" : `${items.length} מרכיבים נוספו לרשימת הקניות`);
   };
 
   const confirmDelete = () => {
@@ -244,7 +282,12 @@ function RecipeDetailScreen({ navigation, route }) {
         text: "מחיקה",
         style: "destructive",
         onPress: async () => {
-          await deleteRecipeById(recipe.id);
+          try {
+            await deleteRecipeById(recipe.id);
+          } catch (e) {
+            toast("מחיקת המתכון נכשלה, נסו שוב");
+            return;
+          }
           navigation.reset({ index: 0, routes: [{ name: "Home" }] });
         },
       },
@@ -289,14 +332,19 @@ function RecipeDetailScreen({ navigation, route }) {
   const ctaBottom = Math.max(insets.bottom, 16);
   const fabBottom = ctaBottom + CTA_H + 14;
   const per = nutrition.value?.per_serving;
+  // The estimate was made for the recipe as stored, not with the replacements.
+  const stale = !!per && Object.keys(subs).length > 0;
 
   const time = recipeTimeLabel(recipe) || recipe.totalTime || "לא צוין";
   const source = sourceInfo(recipe.source_url);
 
   return (
     <View style={styles.root}>
+      <ScreenStatusBar style={pastHero ? "dark" : "light"} />
       <ScrollView
         style={{ flex: 1 }}
+        scrollEventThrottle={32}
+        onScroll={(e) => setPastHero(e.nativeEvent.contentOffset.y > HERO_HEIGHT - insets.top)}
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingBottom: buttonMode ? 120 + 64 : 120 }}
       >
@@ -343,9 +391,14 @@ function RecipeDetailScreen({ navigation, route }) {
                 <PressableScale
                   onPress={openNutrition}
                   testID="nutrition-line"
-                  accessibilityLabel={per ? `ערכים תזונתיים: ${formatLine(per)}` : "הערכת ערכים תזונתיים"}
+                  accessibilityLabel={
+                    per
+                      ? `ערכים תזונתיים: ${formatLine(per)}${stale ? " (לפני ההחלפות)" : ""}`
+                      : "הערכת ערכים תזונתיים"
+                  }
                 >
                   {per ? (
+                    <View style={{ gap: 4 }}>
                     <View style={styles.macros}>
                       {[
                         ["calories", "קלוריות"],
@@ -357,6 +410,8 @@ function RecipeDetailScreen({ navigation, route }) {
                           <Text style={styles.macroNum}>{formatValue(f, per[f])}</Text> {label}
                         </Text>
                       ))}
+                    </View>
+                    {stale && <Text style={styles.macro}>לפני ההחלפות</Text>}
                     </View>
                   ) : (
                     <Text style={styles.macro}>✦ הערכת ערכים תזונתיים</Text>
@@ -463,7 +518,7 @@ function RecipeDetailScreen({ navigation, route }) {
                       ]}
                     >
                       <View style={styles.ingMain}>
-                        <Checkbox checked={on} onPress={toggle} />
+                        <Checkbox label={nameOf(i)} checked={on} onPress={toggle} />
                         <TouchableOpacity
                           activeOpacity={0.7}
                           onPress={toggle}
@@ -589,7 +644,7 @@ function RecipeDetailScreen({ navigation, route }) {
                     style={[styles.pickRow, i > 0 && styles.divider]}
                     onPress={toggle}
                   >
-                    <Checkbox checked={!!addSheet.picked[i]} onPress={toggle} />
+                    <Checkbox label={nameOf(i)} checked={!!addSheet.picked[i]} onPress={toggle} />
                     <Text style={styles.pickName}>
                       {nameOf(i)}
                       {!!ing.group && <Text style={styles.pickGroup}> · {ing.group}</Text>}
@@ -606,14 +661,14 @@ function RecipeDetailScreen({ navigation, route }) {
               onPress={addPicked}
             >
               <Text style={styles.pickCtaText}>
-                {pickedCount === 0 ? "בחרו מרכיב אחד לפחות" : `הוספת ${pickedCount} מרכיבים`}
+                {pickedCount === 0 ? "בחרו מרכיב אחד לפחות" : `הוספת ${count(pickedCount, "מרכיב אחד", "מרכיבים")}`}
               </Text>
             </TouchableOpacity>
           </View>
         )}
       </Sheet>
 
-      <Sheet visible={!!subSheet} onClose={() => setSubSheet(null)}>
+      <Sheet visible={!!subSheet} onClose={closeSheet}>
         {subSheet && (
           <View style={{ gap: 14 }}>
             <View style={{ gap: 2 }}>

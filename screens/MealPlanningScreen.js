@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { View, Text, ScrollView, TouchableOpacity, Dimensions, StyleSheet } from "react-native";
+import { View, Text, ScrollView, TouchableOpacity, Dimensions, Platform, StyleSheet } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect } from "@react-navigation/native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { fetchAllRecipesWithCategories } from "../util/database";
 import { RecipeImage, useToast } from "../components/UI/kit";
 import Button from "../components/UI/Button";
+import LoadFailed from "../components/LoadFailed";
 import { GlassSheet, PressableScale } from "../components/UI/glass";
 import RecipePickerSheet from "../components/RecipePickerSheet";
 import AutoFillSheet, { DEFAULT_FILL_OPTIONS } from "../components/AutoFillSheet";
@@ -15,6 +16,7 @@ import { generateFill, slotKey } from "../util/planner";
 import { useMeals } from "../util/mealSettings";
 import { getPrefs } from "../util/prefs";
 import { syncDayReminder } from "../util/reminders";
+import { count } from "../util/hebrew";
 import { clockOf } from "../util/kitchen";
 import { loadPlan, savePlan, loadCookSession, saveCookSession } from "../util/planStore";
 import { dateKey, dayName, normalizeRecipe, nextDays, shortDate } from "../util/recipeUtils";
@@ -43,17 +45,25 @@ function MealPlanningScreen({ navigation, route }) {
   const [picker, setPicker] = useState(null);
   const [fillOpen, setFillOpen] = useState(false);
   const [fillOptions, setFillOptions] = useState(DEFAULT_FILL_OPTIONS);
+  // When the saved plan cannot be read nothing is shown or saved: saving an empty plan would erase the real one.
+  const [loadFailed, setLoadFailed] = useState(false);
 
   const load = useCallback(async () => {
-    const [rows, stored, cook] = await Promise.all([
-      fetchAllRecipesWithCategories(),
-      loadPlan(),
-      loadCookSession(),
-    ]);
-    setRecipes((rows || []).map(normalizeRecipe));
-    setPlan(stored.plan);
-    setPrep(stored.prep);
-    setSession(cook);
+    try {
+      const [rows, stored, cook] = await Promise.all([
+        fetchAllRecipesWithCategories(),
+        loadPlan(),
+        loadCookSession(),
+      ]);
+      setRecipes((rows || []).map(normalizeRecipe));
+      setPlan(stored.plan);
+      setPrep(stored.prep);
+      setSession(cook);
+      setLoadFailed(false);
+    } catch (e) {
+      console.warn("Meal plan load failed:", e);
+      setLoadFailed(true);
+    }
   }, []);
 
   useFocusEffect(
@@ -61,15 +71,6 @@ function MealPlanningScreen({ navigation, route }) {
       load();
     }, [load])
   );
-
-  // Home's AI card opens the sheet here.
-  const fillToken = route.params?.openAutoFill;
-  useEffect(() => {
-    if (fillToken) {
-      setMode("daily");
-      setFillOpen(true);
-    }
-  }, [fillToken]);
 
   // Home's cooking-day card opens the cooking day here.
   const cookToken = route.params?.openCookDay;
@@ -91,7 +92,7 @@ function MealPlanningScreen({ navigation, route }) {
   const commit = (nextPlan, nextPrep) => {
     setPlan(nextPlan);
     setPrep(nextPrep);
-    savePlan(nextPlan, nextPrep);
+    savePlan(nextPlan, nextPrep).catch(() => toast("לא הצלחנו לשמור את הלוח. נסו שוב"));
   };
 
   const assign = (recipe) => {
@@ -127,9 +128,14 @@ function MealPlanningScreen({ navigation, route }) {
   const buildShoppingList = async () => {
     const keys = Object.keys(plan).filter((k) => inWeek(k) && isEnabled(k) && byId(plan[k]));
     if (!keys.length) return;
-    await addToShoppingList(keys.flatMap((k) => recipeToShoppingItems(byId(plan[k]).row)));
+    try {
+      await addToShoppingList(keys.flatMap((k) => recipeToShoppingItems(byId(plan[k]).row)));
+    } catch {
+      toast("לא הצלחנו להוסיף לרשימת הקניות");
+      return;
+    }
     setReview(null);
-    toast(`נוספו מרכיבים מ־${keys.length} ארוחות, ממוזגים לפי מוצר`);
+    toast(`נוספו מרכיבים ${keys.length === 1 ? "מארוחה אחת" : `מ־${keys.length} ארוחות`}, ממוזגים לפי מוצר`);
     navigation.navigate("Shopping List");
   };
 
@@ -146,10 +152,14 @@ function MealPlanningScreen({ navigation, route }) {
     const saved = await saveCookSession(next);
     setSession(saved);
     setMode("daily");
-    toast(`יום הבישול נשמר, ${Object.keys(batchPlan).length} ארוחות שובצו בלוח`);
+    toast(`יום הבישול נשמר, שובצו בלוח ${count(Object.keys(batchPlan).length, "ארוחה אחת", "ארוחות")}`);
     // Remind me when to start (not when cooking right now: that cancels it).
     const at = await syncDayReminder({ session: saved, recipes, prefs: getPrefs(), cookingNow });
     if (at) toast(`נזכיר לך ב־${clockOf(at)} להתחיל לבשל`);
+    // null is normal when reminders are off or cooking starts now; with them on it means it could not be set.
+    else if (!cookingNow && Platform.OS !== "web" && getPrefs().reminder?.on) {
+      toast("לא הצלחנו לקבוע תזכורת. בדקו שההתראות מאושרות");
+    }
   };
 
   // params: { picks, people, finishBy, date, fromCookDay } from the cooking day.
@@ -194,6 +204,8 @@ function MealPlanningScreen({ navigation, route }) {
     toast("המרכיבים נוספו לרשימת הקניות");
     return true;
   };
+
+  if (loadFailed) return <LoadFailed message="לא הצלחנו לטעון את לוח הארוחות" onRetry={load} />;
 
   const reviewCount = review ? Object.keys(review.suggested).length : 0;
 
@@ -246,7 +258,9 @@ function MealPlanningScreen({ navigation, route }) {
         {review && (
           <View style={styles.banner}>
             <Text style={styles.bannerText}>
-              ✦ שובצו {reviewCount} ארוחות מתוך המתכונים שלך. המסומנות במסגרת הן ההצעות.
+              {reviewCount === 1
+                ? "✦ שובצה ארוחה אחת מתוך המתכונים שלך. המסומנת במסגרת היא ההצעה."
+                : `✦ שובצו ${reviewCount} ארוחות מתוך המתכונים שלך. המסומנות במסגרת הן ההצעות.`}
             </Text>
             <View style={styles.bannerBtns}>
               <Button size="sm" variant="onDark" title="אישור" onPress={() => setReview(null)} />
@@ -327,14 +341,15 @@ function MealPlanningScreen({ navigation, route }) {
         ))}
       </ScrollView>
 
-      <View style={[styles.ctaWrap, { bottom: tabSpace }]} pointerEvents="box-none">
-        <Button
-          icon="cart-outline"
-          title={`רשימת קניות מ־${planned} ארוחות`}
-          style={!planned && { opacity: 0.45 }}
-          onPress={buildShoppingList}
-        />
-      </View>
+      {planned > 0 && (
+        <View style={[styles.ctaWrap, { bottom: tabSpace }]} pointerEvents="box-none">
+          <Button
+            icon="cart-outline"
+            title={planned === 1 ? "רשימת קניות מארוחה אחת" : `רשימת קניות מ־${planned} ארוחות`}
+            onPress={buildShoppingList}
+          />
+        </View>
+      )}
 
       <GlassSheet
         visible={mode === "prep" && canBatch}

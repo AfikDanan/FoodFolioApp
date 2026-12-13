@@ -9,8 +9,8 @@ import AllRecipesScreen from "../screens/AllRecipesScreen";
 import MealPlanningScreen from "../screens/MealPlanningScreen";
 import ShoppingListScreen from "../screens/ShoppingListScreen";
 import { useUncheckedCount } from "../util/shopping";
-import { F, G, R, SPRING } from "../constants/theme";
-import { Glass, PressableScale, useReducedMotion, ltrProps, ltrStyle, rtlProps, rtlStyle } from "./UI/glass";
+import { ALIGN_START, F, G, R, SPRING } from "../constants/theme";
+import { Glass, PressableScale, useReducedMotion, useSolidGlass, ltrProps, ltrStyle, rtlProps, rtlStyle } from "./UI/glass";
 
 const Tab = createBottomTabNavigator();
 
@@ -57,6 +57,7 @@ function PlusButton({ open, onPress }) {
 // Anchored glass menu that grows from the + button's corner (scale + fade, spring); scrim dims and blurs the page.
 export function AddMenu({ visible, onClose, navigation, bottom }) {
   const reduced = useReducedMotion();
+  const solid = useSolidGlass(); // no blur under Reduce Transparency (or on Android, which draws none)
   const p = useRef(new Animated.Value(0)).current;
   const [mounted, setMounted] = useState(visible);
   const native = Platform.OS !== "web";
@@ -104,7 +105,7 @@ export function AddMenu({ visible, onClose, navigation, bottom }) {
     <Modal transparent visible animationType="none" onRequestClose={onClose} statusBarTranslucent>
       <Animated.View style={[StyleSheet.absoluteFill, { opacity: p }]}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="סגירה">
-          <BlurView intensity={20} tint="default" style={StyleSheet.absoluteFill} />
+          {!solid && <BlurView intensity={20} tint="default" style={StyleSheet.absoluteFill} />}
           <View style={[StyleSheet.absoluteFill, { backgroundColor: G.scrim }]} />
         </Pressable>
       </Animated.View>
@@ -141,7 +142,9 @@ function TabItem({ name, focused, badge, onPress }) {
   const color = focused ? G.primary : G.tabInactive;
   return (
     <PressableScale onPress={onPress} accessibilityRole="tab" accessibilityState={{ selected: focused }} accessibilityLabel={meta.label}>
-      <View style={[styles.tab, focused && styles.tabOn]}>
+      <View style={styles.tab}>
+        {/* a view of its own: Android draws square corners when a background is added to a view already on screen */}
+        {focused && <View style={[StyleSheet.absoluteFill, styles.tabOn]} />}
         <View>
           <Ionicons name={focused ? meta.icon : `${meta.icon}-outline`} size={25} color={color} />
           {badge > 0 && (
@@ -156,7 +159,8 @@ function TabItem({ name, focused, badge, onPress }) {
   );
 }
 
-// Zero-height in-flow root: the capsule and + float over the scenes, so content runs under them.
+// Floats over the scenes, so content runs under it. It must cover its own height: Android hides from TalkBack anything
+// outside its parent's box, so in a zero-height root the tabs and + could not be reached at all.
 function TabBar({ state, navigation }) {
   const insets = useSafeAreaInsets();
   const unchecked = useUncheckedCount();
@@ -172,7 +176,7 @@ function TabBar({ state, navigation }) {
   };
 
   return (
-    <View style={styles.root} pointerEvents="box-none">
+    <View style={[styles.root, { height: bottom + BAR_H }]} pointerEvents="box-none" testID="tab-bar">
       <View {...ltrProps} style={[styles.wrap, ltrStyle, { bottom }]} pointerEvents="box-none">
         <PlusButton open={menu} onPress={() => setMenu(true)} />
         <Glass variant="bar" radius={R.tabBar} style={[styles.bar, ltrStyle]} {...ltrProps}>
@@ -216,12 +220,12 @@ function MyTabs() {
 export default MyTabs;
 
 const styles = StyleSheet.create({
-  root: { height: 0, overflow: "visible", zIndex: 10 },
+  root: { position: "absolute", left: 0, right: 0, bottom: 0, zIndex: 10 },
   // LTR row on purpose: + on the left, capsule on the right, whatever the app's RTL setting
   wrap: { position: "absolute", left: SIDE, right: SIDE, flexDirection: "row", alignItems: "center", gap: 10 },
   bar: { flex: 1, height: BAR_H, flexDirection: "row", alignItems: "center", justifyContent: "space-around", paddingHorizontal: 6 },
-  tab: { width: 68, height: 54, borderRadius: 27, alignItems: "center", justifyContent: "center", gap: 1 },
-  tabOn: { backgroundColor: G.tabOn },
+  tab: { width: 68, height: 54, alignItems: "center", justifyContent: "center", gap: 1 },
+  tabOn: { borderRadius: 27, backgroundColor: G.tabOn },
   label: { fontFamily: F.semi, fontSize: 10.5 },
   badge: {
     position: "absolute",
@@ -240,6 +244,6 @@ const styles = StyleSheet.create({
   item: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 54, paddingHorizontal: 8 },
   itemSep: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: G.sep },
   itemIcon: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center" },
-  itemTitle: { fontFamily: F.semi, fontSize: 17, color: G.label, textAlign: "right" },
-  itemSub: { fontFamily: F.body, fontSize: 13, color: G.label2, textAlign: "right" },
+  itemTitle: { fontFamily: F.semi, fontSize: 17, color: G.label, textAlign: ALIGN_START },
+  itemSub: { fontFamily: F.body, fontSize: 13, color: G.label2, textAlign: ALIGN_START },
 });

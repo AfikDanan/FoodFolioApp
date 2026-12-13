@@ -5,14 +5,15 @@
 import { G } from "../constants/theme";
 import { parseIngredients } from "./recipeUtils";
 import { stepIngredientsFor, stepStages } from "./stepQuantities";
-import { DEFAULT_KITCHEN, dishOvenUnits, stepResource, stepTemp, tempsFit } from "./kitchen";
+import { DEFAULT_KITCHEN, dishOvenUnits, heatsOven, stepResource, stepTemp, tempsFit } from "./kitchen";
 
 // One color per recipe, readable on the dark cooking background.
 export const TRACK_COLORS = G.lanes;
 
 // Hands-on minutes to get a passive step going (pan into the oven, lid on).
 const SETUP = 2;
-const MAX_PASSIVE = 180;
+// A longer wait that is not on the heat (soaking, the fridge) is not part of today's cooking.
+const MAX_TODAY = 8 * 60;
 
 const NUM = "(\\d+(?:[.,]\\d+)?)";
 
@@ -27,7 +28,7 @@ export function stepMinutes(text) {
     else if (/חצי שעה/.test(s)) total += 30;
     else if (/רבע שעה/.test(s)) total += 15;
     else if (/שלושת רבעי שעה/.test(s)) total += 45;
-    else if (/(^|[^א-ת])[כלב]?שעה/.test(s)) total += 60;
+    else if (/(^|[^א-ת])[כל]?שעה/.test(s)) total += 60;
   }
   if (/שעה וחצי|שעתיים וחצי/.test(s)) total += 30;
   if (/שעה ורבע/.test(s)) total += 15;
@@ -50,6 +51,8 @@ const PASSIVE_WORDS =
   /אופים|לאפות|צולים|לצלות|מבשלים|לבשל|מכסים|מצננים|מקררים|לקרר|מתפיחים|להתפיח|התפחה|משרים|להשרות|לנוח|מרתיחים|מצמצמים|בתנור|לתנור|על אש (?:נמוכה|קטנה|בינונית)|מבעבע|מאדים|במקרר|במקפיא|מקפיאים|ממתינים|מחכים|משהים|מניחים בצד|להצטנן|להתייצב|לספוג/;
 const HANDS_ON_WORDS =
   /תוך (?:כדי )?ערבוב|מערבבים כל הזמן|בלי להפסיק|ללא הפסקה|מטגנים|מקפיצים|משחימים|צורבים|טורפים|מקציפים|לשים|קולים|מזהיבים|מאדים בצל/;
+// Knife and counter work. Only when the step has no wait of its own ("קוצצים ומבשלים 20 דקות" is a wait).
+const PREP_WORDS = /חותכים|קוצצים|פורסים|מקלפים|מגררים|מערבבים|בוחשים|ממלאים|מגלגלים|מרדדים|יוצרים|מסדרים|שוטפים|מנקים|טוחנים/;
 
 /**
  * { kind, minutes }: "passive" steps cook by themselves for `minutes` (a timer),
@@ -59,7 +62,7 @@ const HANDS_ON_WORDS =
  */
 export function classifyStep(text) {
   // What the step holds in the kitchen (oven, a burner) and at what heat.
-  return { ...stepTiming(text), resource: stepResource(text), temp: stepTemp(text) };
+  return { ...stepTiming(text), resource: stepResource(text), temp: stepTemp(text), heatsOven: heatsOven(text) };
 }
 
 function stepTiming(text) {
@@ -72,10 +75,15 @@ function stepTiming(text) {
   const minutes = stepMinutes(s);
   if (minutes !== null) {
     const stirring = /תוך (?:כדי )?ערבוב|מערבבים כל הזמן|בלי להפסיק|ללא הפסקה/.test(s);
+    const cooksAlone = PASSIVE_WORDS.test(s);
+    const handsOn = HANDS_ON_WORDS.test(s) || (!cooksAlone && PREP_WORDS.test(s));
+    // Nobody kneads or fries for half an hour straight: that long, the time is the wait.
     const passive =
-      !stirring &&
-      (minutes >= 10 || (minutes >= 5 && PASSIVE_WORDS.test(s) && !HANDS_ON_WORDS.test(s)));
-    if (passive) return { kind: "passive", minutes: Math.min(minutes, MAX_PASSIVE), stated: true };
+      !stirring && (minutes >= 30 || (minutes >= 10 && (cooksAlone || !handsOn)) || (minutes >= 5 && cooksAlone && !handsOn));
+    if (passive && minutes > MAX_TODAY && !stepResource(s)) {
+      return { kind: "active", minutes: 3, stated: true, overnight: true };
+    }
+    if (passive) return { kind: "passive", minutes, stated: true };
     return { kind: "active", minutes: Math.max(1, minutes), stated: true };
   }
   // No time given: an oven, a pot or a rise still cooks by itself. Warming the
@@ -128,13 +136,14 @@ export function buildTracks(items) {
       color: TRACK_COLORS[index % TRACK_COLORS.length],
       factor: x.factor || 1,
       servings: Math.round((x.r.servings || 4) * (x.factor || 1)),
-      steps: steps.map(({ text, kind, minutes, resource, temp, units: u }) => ({
+      steps: steps.map(({ text, kind, minutes, resource, temp, units: u, heatsOven: heats }) => ({
         text,
         kind,
         minutes,
         resource,
         temp,
         units: u,
+        heatsOven: heats,
       })),
       ingredients,
       stages: stepStages(x.r.steps, ingredients),
@@ -205,8 +214,10 @@ export function lastWorked(run) {
  * Can `step` start while `holds` ([{ resource, units, temp }]) are in use?
  * The oven fits dishes up to its slots, at temperatures within 15° of each
  * other; a dish bigger than the oven takes the whole oven. One burner per pot.
+ * Heating the oven takes no slot, but not while a dish bakes at another heat.
  */
 function fits(step, holds, kitchen) {
+  if (step?.heatsOven) return holds.every((h) => h.resource !== "oven" || tempsFit(h.temp, step.temp));
   if (!step || !step.resource) return true;
   const same = holds.filter((h) => h.resource === step.resource);
   if (step.resource === "oven") {
@@ -216,6 +227,9 @@ function fits(step, holds, kitchen) {
   }
   return same.length + 1 <= kitchen.burners;
 }
+
+// What a step that does not fit is waiting for.
+const neededBy = (step) => (step.heatsOven ? "oven" : step.resource);
 
 // Unlike simulate (oven held from setup, active stove steps hold a burner), only
 // running/paused timers hold here: with one cook the active step is the cook's
@@ -239,7 +253,7 @@ export function blockedBy(tracks, run, ti, kitchen = DEFAULT_KITCHEN) {
   const s = run[ti];
   if (!s || s.phase !== "ready") return null;
   const step = tracks[ti].steps[s.i];
-  return fits(step, liveHolds(tracks, run, ti), kitchen) ? null : step.resource;
+  return fits(step, liveHolds(tracks, run, ti), kitchen) ? null : neededBy(step);
 }
 
 /**
@@ -286,7 +300,7 @@ export function simulate(tracks, init, last = null, kitchen = DEFAULT_KITCHEN) {
       const step = tracks[x.ti].steps[x.i];
       if (fits(step, holds, kitchen)) return true;
       const key = `${x.ti}:${x.i}`;
-      if (!blockedSince[key]) blockedSince[key] = { at: t, resource: step.resource };
+      if (!blockedSince[key]) blockedSince[key] = { at: t, resource: neededBy(step) };
       return false;
     });
     if (!ready.length) {

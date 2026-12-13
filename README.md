@@ -98,7 +98,7 @@ sam deploy --stack-name foodfolio-api --region eu-central-1 --resolve-s3 \
 
 Before the first deploy, store the model API key as a SecureString parameter named `/foodfolio/llm-api-key` in the same region. The deploy output prints the API address.
 
-To run the API locally (needs Docker or Python 3.13), put `OPENAI_API_KEY` in `.env` and run `python Backend/dev_server.py`. Point `EXPO_PUBLIC_API_URL` at `http://<your-pc-ip>:8787`.
+To run the API locally (needs Docker or Python 3.13), put `OPENAI_API_KEY` in `.env` and run `python Backend/dev_server.py --lan` on a network you trust. Point `EXPO_PUBLIC_API_URL` at `http://<your-pc-ip>:8787`.
 
 Tests and lint:
 

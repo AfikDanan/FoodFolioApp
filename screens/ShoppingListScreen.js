@@ -36,6 +36,7 @@ import {
   stepQuantity,
 } from "../util/recipeUtils";
 import Button from "../components/UI/Button";
+import LoadFailed from "../components/LoadFailed";
 import { F, G, SCREEN_PAD, useTabBarSpace } from "../constants/theme";
 
 function ShoppingListScreen({ navigation }) {
@@ -45,16 +46,35 @@ function ShoppingListScreen({ navigation }) {
   const [items, setItems] = useState([]);
   const [text, setText] = useState("");
   const [clearOpen, setClearOpen] = useState(false);
+  // When the saved list cannot be read nothing is shown or saved: saving an empty list would erase the real one.
+  const [loadFailed, setLoadFailed] = useState(false);
 
-  useFocusEffect(
-    useCallback(() => {
-      loadShoppingList().then(setItems);
-    }, [])
-  );
+  const load = useCallback(() => {
+    loadShoppingList()
+      .then((list) => {
+        setItems(list);
+        setLoadFailed(false);
+      })
+      .catch((e) => {
+        console.warn("Shopping list load failed:", e);
+        setLoadFailed(true);
+      });
+  }, []);
 
+  useFocusEffect(load);
+
+  // Resolves true once saved; when saving fails the list goes back and the user is told.
   const update = async (next) => {
+    const before = items;
     setItems(next);
-    await persistShoppingList(next);
+    try {
+      await persistShoppingList(next);
+      return true;
+    } catch {
+      setItems(before);
+      toast("לא הצלחנו לשמור את הרשימה. נסו שוב");
+      return false;
+    }
   };
 
   const groups = useMemo(
@@ -80,16 +100,14 @@ function ShoppingListScreen({ navigation }) {
     const parsed = parseIngredientLine(text);
     if (!parsed.name) return;
     setText("");
-    await update(mergeItems(items, [parsed]));
-    toast(`${parsed.name} נוסף ל״${parsed.department}״`);
+    if (await update(mergeItems(items, [parsed]))) toast(`${parsed.name} נוסף ל״${parsed.department}״`);
   };
 
   // + / - on a row. At the smallest amount the minus removes the item.
   const changeQty = (item, direction) => {
     const next = stepQuantity(item.quantity, item.unit, direction);
     if (next <= 0) {
-      update(items.filter((i) => i !== item));
-      toast(`${item.name} הוסר מהרשימה`);
+      update(items.filter((i) => i !== item)).then((ok) => ok && toast(`${item.name} הוסר מהרשימה`));
       return;
     }
     update(items.map((i) => (i === item ? { ...i, quantity: next } : i)));
@@ -104,12 +122,12 @@ function ShoppingListScreen({ navigation }) {
   };
 
   // Clearing happens right away, with one tap to bring everything back.
-  const clear = (onlyChecked) => {
+  const clear = async (onlyChecked) => {
     const before = items;
     const next = onlyChecked ? items.filter((i) => !i.checked) : [];
     const removed = before.length - next.length;
     setClearOpen(false);
-    update(next);
+    if (!(await update(next))) return;
     toast(removed === 1 ? "מוצר אחד הוסר מהרשימה" : `${removed} מוצרים הוסרו מהרשימה`, {
       label: "ביטול",
       onPress: () => update(before),
@@ -129,6 +147,8 @@ function ShoppingListScreen({ navigation }) {
       console.error("Share failed", e);
     }
   };
+
+  if (loadFailed) return <LoadFailed message="לא הצלחנו לטעון את רשימת הקניות" onRetry={load} />;
 
   return (
     <View style={styles.root}>
@@ -199,7 +219,7 @@ function ShoppingListScreen({ navigation }) {
                     key={`${item.name}-${item.unit}-${idx}`}
                     style={[styles.itemRow, idx > 0 && styles.divider, item.checked && { opacity: 0.45 }]}
                   >
-                    <Checkbox round={false} checked={item.checked} onPress={() => toggle(item)} />
+                    <Checkbox label={item.name} round={false} checked={item.checked} onPress={() => toggle(item)} />
                     <Text style={[styles.itemText, { flex: 1 }, item.checked && styles.struck]}>
                       {item.name}
                     </Text>
@@ -224,9 +244,11 @@ function ShoppingListScreen({ navigation }) {
           <View style={{ gap: 2 }}>
             <Text style={styles.sheetTitle}>ניקוי הרשימה</Text>
             <Text style={styles.sheetSub}>
-              {done > 0
-                ? `ברשימה ${items.length} מוצרים, ${done} מהם כבר נאספו.`
-                : `ברשימה ${items.length} מוצרים, ואף אחד מהם עוד לא נאסף.`}
+              {items.length === 1
+                ? done > 0 ? "ברשימה מוצר אחד, והוא כבר נאסף." : "ברשימה מוצר אחד, והוא עוד לא נאסף."
+                : done > 0
+                  ? `ברשימה ${items.length} מוצרים, ${done} מהם כבר נאספו.`
+                  : `ברשימה ${items.length} מוצרים, ואף אחד מהם עוד לא נאסף.`}
             </Text>
           </View>
           {done > 0 && done < items.length && (

@@ -8,6 +8,7 @@ import {
   StyleSheet,
   Alert,
   Image,
+  ActivityIndicator,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
@@ -18,9 +19,10 @@ import {
   fetchAllCategories,
   deleteCategoryById,
 } from "../util/database";
-import { Segmented, Chip, RecipeImage, Checkbox } from "../components/UI/kit";
+import { Segmented, Chip, RecipeImage, Checkbox, EmptyState, useToast } from "../components/UI/kit";
 import { shareRecipes } from "../util/shareRecipes";
 import getImageSource from "../util/image";
+import { count } from "../util/hebrew";
 import Button from "../components/UI/Button";
 import { F, G, SCREEN_PAD, useTabBarSpace } from "../constants/theme";
 import {
@@ -37,6 +39,7 @@ const DEFAULT_CATEGORY = "מועדפים";
 function AllRecipesScreen({ navigation, route }) {
   const insets = useSafeAreaInsets();
   const tabSpace = useTabBarSpace();
+  const toast = useToast();
   const searchRef = useRef(null);
   const [mode, setMode] = useState("all");
   const [recipes, setRecipes] = useState([]);
@@ -47,14 +50,22 @@ function AllRecipesScreen({ navigation, route }) {
   // Picking recipes to share as one PDF: null when not picking, else a Set of ids.
   const [picked, setPicked] = useState(null);
   const [sharing, setSharing] = useState(false);
+  const [status, setStatus] = useState("loading"); // loading | ready | error
 
   const load = useCallback(async () => {
-    const [r, c] = await Promise.all([
-      fetchAllRecipesWithCategories(),
-      fetchAllCategories(),
-    ]);
-    setRecipes(r || []);
-    setCategories(c || []);
+    try {
+      const [r, c] = await Promise.all([
+        fetchAllRecipesWithCategories(),
+        fetchAllCategories(),
+      ]);
+      setRecipes(r || []);
+      setCategories(c || []);
+      setStatus("ready");
+    } catch (e) {
+      console.warn("Loading recipes failed:", e);
+      // a failed refresh keeps what is already on screen
+      setStatus((prev) => (prev === "ready" ? "ready" : "error"));
+    }
   }, []);
 
   useFocusEffect(
@@ -140,7 +151,13 @@ function AllRecipesScreen({ navigation, route }) {
         text: "מחיקה",
         style: "destructive",
         onPress: async () => {
-          await deleteCategoryById(cat.id);
+          try {
+            await deleteCategoryById(cat.id);
+          } catch (e) {
+            console.warn("Deleting category failed:", e);
+            toast("לא הצלחנו למחוק את הקטגוריה. נסו שוב");
+            return;
+          }
           if (catFilter === cat.name) setCatFilter(null);
           load();
         },
@@ -174,7 +191,7 @@ function AllRecipesScreen({ navigation, route }) {
           <Text style={styles.catName} numberOfLines={1}>
             {cat.name}
           </Text>
-          <Text style={styles.catCount}>{inCat.length} מתכונים</Text>
+          <Text style={styles.catCount}>{count(inCat.length, "מתכון אחד", "מתכונים")}</Text>
         </LinearGradient>
       </TouchableOpacity>
     );
@@ -203,7 +220,7 @@ function AllRecipesScreen({ navigation, route }) {
               <Text style={styles.pickToggleText}>{picked ? "ביטול" : "שיתוף כמה"}</Text>
             </TouchableOpacity>
           ) : (
-            <Text style={styles.count}>{recipes.length} מתכונים</Text>
+            <Text style={styles.count}>{count(recipes.length, "מתכון אחד", "מתכונים")}</Text>
           )}
         </View>
 
@@ -219,7 +236,13 @@ function AllRecipesScreen({ navigation, route }) {
           ]}
         />
 
-        {mode === "all" ? (
+        {status === "loading" ? (
+          <ActivityIndicator testID="recipes-loading" size="large" color={G.primary} style={styles.state} />
+        ) : status === "error" ? (
+          <EmptyState text="לא הצלחנו לטעון את המתכונים">
+            <Button size="sm" variant="secondary" title="ניסיון חוזר" onPress={load} />
+          </EmptyState>
+        ) : mode === "all" ? (
           <>
             <View style={styles.searchBox}>
               <Ionicons name="search" size={18} color={G.label} />
@@ -276,8 +299,7 @@ function AllRecipesScreen({ navigation, route }) {
             )}
 
             {filtered.length === 0 ? (
-              <View style={styles.emptyBox}>
-                <Text style={styles.emptyText}>{recipes.length ? "לא נמצאו מתכונים" : "עדיין אין מתכונים"}</Text>
+              <EmptyState text={recipes.length ? "לא נמצאו מתכונים" : "עדיין אין מתכונים"}>
                 {/* never a dead end: drop the filters, or add the first recipe */}
                 {recipes.length > 0 ? (
                   <Button
@@ -293,7 +315,7 @@ function AllRecipesScreen({ navigation, route }) {
                 ) : (
                   <Button size="sm" title="הוספת מתכון" onPress={() => navigation.navigate("AddRecipe", { start: "link", at: Date.now() })} />
                 )}
-              </View>
+              </EmptyState>
             ) : (
               <View style={styles.grid}>
                 {filtered.map((r) => (
@@ -313,7 +335,7 @@ function AllRecipesScreen({ navigation, route }) {
                     >
                       {!!picked && (
                         <View style={styles.pickBadge} pointerEvents="none">
-                          <Checkbox checked={picked.has(r.id)} onPress={() => togglePick(r.id)} />
+                          <Checkbox label={r.title} checked={picked.has(r.id)} onPress={() => togglePick(r.id)} />
                         </View>
                       )}
                       {!!recipeTimeLabel(r) && (
@@ -360,7 +382,7 @@ function AllRecipesScreen({ navigation, route }) {
             style={styles.pickShare}
             disabled={picked.size === 0 || sharing}
             onPress={sharePicked}
-            title={sharing ? "מכין PDF…" : picked.size === 0 ? "בחרו מתכונים לשיתוף" : `שיתוף ${picked.size} מתכונים כ-PDF`}
+            title={sharing ? "מכין PDF…" : picked.size === 0 ? "בחרו מתכונים לשיתוף" : `שיתוף ${count(picked.size, "מתכון אחד", "מתכונים")} כ-PDF`}
           />
         </View>
       )}
@@ -450,8 +472,7 @@ const styles = StyleSheet.create({
   timeText: { fontFamily: F.semi, fontSize: 12, color: G.label },
   cardTitle: { fontFamily: F.semi, fontSize: 15, lineHeight: 19, color: G.label },
   cardCat: { fontFamily: F.body, fontSize: 12, color: G.label2, marginTop: -3 },
-  emptyBox: { alignItems: "center", gap: 4 },
-  emptyText: { fontFamily: F.medium, fontSize: 15, color: G.label2, textAlign: "center", paddingVertical: 40 },
+  state: { marginTop: 40 },
   catGrid: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: 12 },
   catTile: { width: "48%", height: 150, borderRadius: 20, overflow: "hidden" },
   catFade: {

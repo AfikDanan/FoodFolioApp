@@ -1,7 +1,8 @@
 import React from "react";
 import { render, waitFor, fireEvent } from "@testing-library/react-native";
 import HomeScreen from "../HomeScreen";
-import { loadCookRun } from "../../util/planStore";
+import { fetchAllRecipesWithCategories } from "../../util/database";
+import { loadCookRun, loadPlannedCook } from "../../util/planStore";
 
 const row = (id, title, extra = {}) => ({
   id,
@@ -106,4 +107,28 @@ it("with no recipes offers adding one", async () => {
   } finally {
     mockRows = [row(1, "פשטידה")];
   }
+});
+
+it("shows an error with a retry when the recipes fail to load", async () => {
+  fetchAllRecipesWithCategories.mockRejectedValueOnce(new Error("db"));
+  const { screen } = open();
+  await waitFor(() => expect(screen.getByText("לא הצלחנו לטעון את המתכונים")).toBeTruthy());
+  expect(screen.queryByText("עדיין אין מתכונים. מוסיפים את הראשון ומתחילים לבשל.")).toBeNull();
+  fireEvent.press(screen.getByText("ניסיון חוזר"));
+  await waitFor(() => expect(screen.getByText("נוספו לאחרונה")).toBeTruthy());
+  expect(screen.queryByText("לא הצלחנו לטעון את המתכונים")).toBeNull();
+});
+
+it("still shows the recipes when the planned cook cannot be read", async () => {
+  loadPlannedCook.mockRejectedValueOnce(new Error("storage"));
+  const { screen } = open();
+  await waitFor(() => expect(screen.getByText("נוספו לאחרונה")).toBeTruthy());
+  expect(screen.queryByText("לא הצלחנו לטעון את המתכונים")).toBeNull();
+});
+
+it("says one recipe in the singular", async () => {
+  mockRows = [row(1, "פשטידה")];
+  const { screen } = open();
+  await waitFor(() => expect(screen.getByText("חיפוש במתכון אחד")).toBeTruthy());
+  mockRows = [row(1, "פשטידה"), row(2, "קציצות"), row(3, "לברק"), row(4, "מג׳דרה")];
 });

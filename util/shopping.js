@@ -57,10 +57,18 @@ export function mergeItems(list, incoming) {
   return out;
 }
 
-export async function addToShoppingList(items) {
-  const merged = mergeItems(await loadShoppingList(), items);
-  await persistShoppingList(merged);
-  return merged;
+let lastAdd = Promise.resolve();
+
+// One add at a time: each reads the list and writes it back, so two at once would drop the first one's items.
+export function addToShoppingList(items) {
+  const add = async () => {
+    const merged = mergeItems(await loadShoppingList(), items);
+    await persistShoppingList(merged);
+    return merged;
+  };
+  const done = lastAdd.then(add);
+  lastAdd = done.catch(() => {});
+  return done;
 }
 
 // Ingredients of a stored recipe row, scaled by `factor`.

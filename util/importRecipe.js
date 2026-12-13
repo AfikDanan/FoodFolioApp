@@ -42,8 +42,8 @@ export function toDraft(raw) {
   };
 }
 
-async function postImport(body) {
-  const data = await apiPost("/import", body);
+async function postImport(body, opts) {
+  const data = await apiPost("/import", body, opts);
   return toDraft(data.recipe);
 }
 
@@ -52,8 +52,9 @@ async function postImport(body) {
 // the API cannot read the page we fetch it here and send the HTML instead.
 const MAX_HTML_CHARS = 1_800_000;
 
-async function fetchPageOnDevice(url) {
+async function fetchPageOnDevice(url, signal) {
   const controller = new AbortController();
+  signal?.addEventListener("abort", () => controller.abort());
   const timer = setTimeout(() => controller.abort(), 12000);
   try {
     const res = await fetch(url, { signal: controller.signal });
@@ -66,31 +67,58 @@ async function fetchPageOnDevice(url) {
   }
 }
 
+// The API takes at most this much text.
+export const MAX_TEXT_CHARS = 30000;
+
+const checkText = (text) => {
+  if (text.length > MAX_TEXT_CHARS) throw new ApiError("text-too-long", String(text.length));
+  return text;
+};
+
+// "example.com/cake" -> "https://example.com/cake"; a full link is left alone.
+export function normalizeUrl(url) {
+  const u = String(url || "").trim();
+  return u && !/^[a-z][a-z0-9+.-]*:\/\//i.test(u) ? `https://${u}` : u;
+}
+
+// The path keeps its case: Instagram and YouTube ids differ only by it.
+const sourceKey = (url) =>
+  String(url || "")
+    .trim()
+    .replace(/^https?:\/\/(www\.)?/i, "")
+    .replace(/#.*$/, "")
+    .replace(/\/+$/, "")
+    .replace(/^[^/?]+/, (host) => host.toLowerCase());
+
+// True when two links point at the same page (scheme, www, hash and a trailing slash do not matter).
+export const sameSource = (a, b) => !!sourceKey(a) && sourceKey(a) === sourceKey(b);
+
 // `text` is optional: a caption shared or pasted along with the link.
-export async function importFromUrl(url, categories = [], text = "") {
-  const caption = String(text || "").trim().slice(0, 30000);
+export async function importFromUrl(url, categories = [], text = "", opts = {}) {
+  const link = normalizeUrl(url);
+  const caption = checkText(String(text || "").trim());
   const extra = caption ? { text: caption } : {};
   try {
-    return await postImport({ type: "url", url: String(url), categories, ...extra });
+    return await postImport({ type: "url", url: link, categories, ...extra }, opts);
   } catch (e) {
     if (e.code !== "fetch-blocked") throw e;
-    const html = await fetchPageOnDevice(String(url));
-    return postImport({ type: "html", url: String(url), html, categories, ...extra });
+    const html = await fetchPageOnDevice(link, opts.signal);
+    return postImport({ type: "html", url: link, html, categories, ...extra }, opts);
   }
 }
 
-export const importFromText = (text, categories = []) =>
-  postImport({ type: "text", text: String(text).trim(), categories });
+export const importFromText = async (text, categories = [], opts = {}) =>
+  postImport({ type: "text", text: checkText(String(text).trim()), categories }, opts);
 
 // Downscale before upload: a 12 MP photo costs far more tokens and bandwidth
 // than the model needs to read a recipe page.
-export async function importFromImage(uri, categories = []) {
+export async function importFromImage(uri, categories = [], opts = {}) {
   const { base64 } = await manipulateAsync(uri, [{ resize: { width: 1600 } }], {
     compress: 0.7,
     format: SaveFormat.JPEG,
     base64: true,
   });
-  return postImport({ type: "image", image: base64, categories });
+  return postImport({ type: "image", image: base64, categories }, opts);
 }
 
 export const MAX_SCREENSHOTS = 4;
@@ -98,9 +126,9 @@ export const MAX_SCREENSHOTS = 4;
 // Several screenshots of one post (the caption, the rest of it, a comment with
 // the recipe). Phone screenshots are already about 1080 px wide, so they are
 // only recompressed, at that width, to keep the upload small.
-export async function importFromImages(uris, categories = []) {
+export async function importFromImages(uris, categories = [], opts = {}) {
   const list = uris.slice(0, MAX_SCREENSHOTS);
-  if (list.length === 1) return importFromImage(list[0], categories);
+  if (list.length === 1) return importFromImage(list[0], categories, opts);
   const images = [];
   for (const uri of list) {
     const { base64 } = await manipulateAsync(uri, [{ resize: { width: 1080 } }], {
@@ -110,17 +138,25 @@ export async function importFromImages(uris, categories = []) {
     });
     images.push(base64);
   }
-  return postImport({ type: "image", images, categories });
+  return postImport({ type: "image", images, categories }, opts);
 }
 
 // The API takes a 6 MB body; base64 makes a file a third larger.
 const MAX_PDF_BASE64 = 5_900_000;
+const MAX_PDF_BYTES = Math.floor((MAX_PDF_BASE64 * 3) / 4);
 
 // A PDF shared into the app. FoodFolio's own PDFs can hold many recipes, and come
 // back exactly as they were saved; any other PDF yields one recipe.
-export async function importFromPdf(uri, categories = []) {
+export async function importFromPdf(uri, categories = [], opts = {}) {
+  // Check the size on disk first: reading a huge file into memory is what we avoid.
+  const info = await FileSystem.getInfoAsync(uri);
+  if (info.size > MAX_PDF_BYTES) throw new ApiError("too-large", "pdf");
   const pdf = await FileSystem.readAsStringAsync(uri, { encoding: "base64" });
   if (pdf.length > MAX_PDF_BASE64) throw new ApiError("too-large", "pdf");
-  const data = await apiPost("/import-pdf", { pdf, categories });
-  return (data.recipes || []).map(toDraft);
+  try {
+    const data = await apiPost("/import-pdf", { pdf, categories }, opts);
+    return (data.recipes || []).map(toDraft);
+  } catch (e) {
+    throw e.code === "bad-request" ? new ApiError("bad-file", e.message) : e;
+  }
 }

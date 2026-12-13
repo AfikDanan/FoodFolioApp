@@ -9,6 +9,9 @@ module has no per-site knowledge and nothing to maintain when a site redesigns.
 import json
 import re
 from html.parser import HTMLParser
+from itertools import islice
+
+MAX_JSONLD_BLOCKS = 50  # real pages have a handful; more is padding
 
 _SKIP_TAGS = {
     "script",
@@ -39,10 +42,9 @@ _BLOCK_TAGS = {
     "section",
     "article",
 }
-_JSONLD_RE = re.compile(
-    r'<script[^>]+type=["\']application/ld\+json["\'][^>]*>(.*?)</script>',
-    re.DOTALL | re.IGNORECASE,
-)
+_SCRIPT_OPEN = re.compile(r"<script(?=[\s>/])", re.IGNORECASE)
+_SCRIPT_CLOSE = re.compile(r"</script", re.IGNORECASE)
+_JSONLD_TYPE = re.compile(r"""\btype\s*=\s*["']?\s*application/ld\+json""", re.IGNORECASE)
 _RECIPE_KEYS = (
     "name",
     "recipeYield",
@@ -54,9 +56,32 @@ _RECIPE_KEYS = (
 )
 
 
+def _jsonld_blocks(html: str):
+    """The text of each <script type="application/ld+json"> block, in page order.
+
+    One forward pass: every search starts where the previous one ended, and the
+    patterns are literals, so hostile markup (thousands of unclosed tags) costs
+    time proportional to its length rather than its square.
+    """
+    pos = 0
+    while True:
+        opening = _SCRIPT_OPEN.search(html, pos)
+        if not opening:
+            return
+        tag_end = html.find(">", opening.end())
+        if tag_end < 0:
+            return
+        closing = _SCRIPT_CLOSE.search(html, tag_end + 1)
+        if not closing:
+            return
+        if _JSONLD_TYPE.search(html, opening.end(), tag_end):
+            yield html[tag_end + 1 : closing.start()]
+        pos = closing.end()
+
+
 def find_jsonld_recipe(html: str) -> dict | None:
     """First schema.org Recipe object in the page's JSON-LD blocks, if any."""
-    for block in _JSONLD_RE.findall(html):
+    for block in islice(_jsonld_blocks(html), MAX_JSONLD_BLOCKS):
         try:
             data = json.loads(block.strip())
         except json.JSONDecodeError:

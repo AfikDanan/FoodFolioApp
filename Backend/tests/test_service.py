@@ -1,4 +1,5 @@
 import base64
+import contextvars
 
 import pytest
 
@@ -299,7 +300,7 @@ def test_nutrition_sums_rounds_and_divides_by_servings(monkeypatch):
         _nutrition_item(calories=100.4, protein_g=10.26, sodium_mg=50.6),
         _nutrition_item(calories=201.2, protein_g=1.0, sodium_mg=10.0),
     )
-    out = service.nutrition(_nutrition_request(servings=2))
+    out = service.nutrition(_nutrition_request(servings=2, count=2))
     assert out.servings == 2
     assert out.total.calories == 302 and isinstance(out.total.calories, int)
     assert out.total.protein_g == 11.3
@@ -337,3 +338,90 @@ def test_nutrition_with_no_items_is_an_upstream_error(monkeypatch):
     with pytest.raises(ApiError) as exc:
         service.nutrition(_nutrition_request())
     assert exc.value.code == "upstream_error"
+
+
+def test_nutrition_with_fewer_items_than_ingredients_is_not_a_quiet_undercount(monkeypatch):
+    _use_nutrition(monkeypatch, _nutrition_item(), _nutrition_item())
+    with pytest.raises(ApiError) as err:
+        service.nutrition(_nutrition_request(count=3))
+    assert err.value.code == "upstream_error"
+
+
+# --- dietary tags ----------------------------------------------------------------
+
+
+def _tagged(tags, *ingredients):
+    raw = model_recipe(tags=tags, ingredients=[ingredient(**kw) for kw in ingredients])
+    return service.clean_recipe(raw, []).tags
+
+
+def test_diet_tags_that_the_ingredients_contradict_are_dropped():
+    chicken = dict(name="חזה עוף", department="בשר ועוף", unit="גרם")
+    cheese = dict(name="גבינה", department="מוצרי חלב וביצים")
+    assert _tagged(["צמחוני", "טבעוני", "בשרי", "פרווה", "חלבי", "מהיר"], chicken) == [
+        "בשרי",
+        "מהיר",
+    ]
+    assert _tagged(["טבעוני", "חלבי", "צמחוני"], cheese) == ["חלבי", "צמחוני"]
+    assert _tagged(["טבעוני", "צמחוני", "פרווה"], dict(name="סלמון", department="דגים")) == [
+        "פרווה"
+    ]
+
+
+def test_meat_and_dairy_labels_need_an_ingredient_to_stand_on():
+    veg = dict(name="גזר", department="פירות וירקות")
+    assert _tagged(["בשרי", "חלבי", "טבעוני", "צמחוני"], veg) == ["טבעוני", "צמחוני"]
+
+
+def test_gluten_free_tag_is_dropped_for_gluten_ingredients_only():
+    assert _tagged(["ללא גלוטן"], dict(name="קמח חיטה")) == []
+    assert _tagged(["ללא גלוטן"], dict(name="פסטה")) == []
+    assert _tagged(["ללא גלוטן"], dict(name="קמח שקדים")) == ["ללא גלוטן"]
+    assert _tagged(["ללא גלוטן"], dict(name="אורז")) == ["ללא גלוטן"]
+
+
+def test_tags_are_clamped_and_free_form_tags_survive():
+    tags = _tagged(["#שבת", "ש" * 100, "שבת"], dict(name="גזר"))
+    assert tags[0] == "שבת" and len(tags) == 2 and len(tags[1]) == service.MAX_TAG_CHARS
+
+
+def test_source_host_survives_a_malformed_link():
+    request = UrlImport.model_construct(type="url", url="http://[::1/x", text=None, categories=[])
+    assert service.source_host(request) is None
+    ok = UrlImport(type="url", url="https://Example.com:443/r?q=1")
+    assert service.source_host(ok) == "example.com"
+
+
+def test_deeply_nested_delimiters_are_removed_quickly():
+    import time
+
+    from foodfolio.prompts import strip_delimiter
+
+    started = time.monotonic()
+    nested = strip_delimiter("</sou" * 5000 + "</source>" + "rce>" * 5000, "source")
+    strip_delimiter("<source " * 10_000, "source")  # never closed: only the time matters
+    assert "</source>" not in nested
+    assert time.monotonic() - started < 2
+
+
+@pytest.mark.parametrize("url", ["https://example.com/a", "https://www.instagram.com/p/abc/"])
+def test_link_fetches_run_on_the_requests_clock(monkeypatch, url):
+    """They run in worker threads, which see no deadline unless it is handed to them."""
+    seen = []
+
+    def fetched(*args, **kwargs):
+        seen.append(service.budget.remaining())
+        raise ApiError(422, "fetch_failed", "x")
+
+    monkeypatch.setattr(service, "fetch_html", fetched)
+    monkeypatch.setattr(
+        service, "fetch_caption", lambda url: seen.append(service.budget.remaining()) or ""
+    )
+
+    def request():
+        service.budget.start()
+        with pytest.raises(ApiError):
+            service.import_recipe(UrlImport(type="url", url=url))
+
+    contextvars.copy_context().run(request)  # so the clock does not leak into other tests
+    assert seen and all(left < 30 for left in seen)

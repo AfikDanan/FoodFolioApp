@@ -1,6 +1,6 @@
 // Pure planning logic ported from the design prototype: week auto-fill, batch
-// cooking distribution and the cook-day timeline. No React, no database.
-import { dateKey, formatQty, timeLabel } from "./recipeUtils";
+// cooking distribution. No React, no database.
+import { dateKey } from "./recipeUtils";
 
 // Every meal slot a day can have, in order. Which ones a person uses is a setting.
 export const ALL_MEALS = ["בוקר", "ביניים 1", "צהריים", "ביניים 2", "ערב"];
@@ -91,11 +91,6 @@ export function coverFrom(date, count) {
   );
 }
 
-// Days (from the cook day, max 5, clipped to the week) the batch has to cover.
-export function coverDays(days, cookIndex) {
-  return days.slice(cookIndex, Math.min(cookIndex + 5, days.length));
-}
-
 /**
  * Hand out portions to slots: shortest fridge life first, never the same dish
  * twice in a row, and anything that won't last until its day goes to the freezer.
@@ -139,45 +134,4 @@ export function autoCompletePicks({ recipes, picks, need }) {
     left -= k;
   }
   return next;
-}
-
-const clock = (m) => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}`;
-
-/** Cook-day plan: longest dish first, the others fitted in while it cooks. */
-export function buildTimeline({ picks, people, slots }) {
-  const sorted = picks.slice().sort((a, b) => b.r.time - a.r.time);
-  const items = [];
-  let kitchenMinutes = 0;
-  if (sorted.length) {
-    const first = sorted[0];
-    const scale = (x) => formatQty((x.k * people) / x.r.servings);
-    items.push({
-      at: clock(0),
-      title: first.r.title,
-      text: `מתחילים במתכון הארוך (${timeLabel(first.r.time)}), פי ${scale(first)} מהכמות. ${
-        first.r.steps?.[0] || ""
-      }`.trim(),
-    });
-    let cur = 10;
-    sorted.slice(1).forEach((x) => {
-      items.push({
-        at: clock(cur),
-        title: x.r.title,
-        text: `בזמן ש${first.r.title} מתבשל: פי ${scale(x)} מהמתכון, ${timeLabel(x.r.time)}.`,
-      });
-      cur += Math.max(10, Math.round((x.r.time * 0.5) / 5) * 5);
-    });
-    const end = Math.max(first.r.time, cur);
-    const have = picks.reduce((a, x) => a + x.k, 0);
-    const frozen = slots.filter((s) => s.freeze).length;
-    items.push({
-      at: clock(end),
-      title: "חלוקה לקופסאות",
-      text: `מקררים כשעה, מחלקים ל־${have} קופסאות ומסמנים תאריך.${
-        frozen ? ` ${frozen} מהן נכנסות למקפיא.` : ""
-      }`,
-    });
-    kitchenMinutes = end + 20;
-  }
-  return { items, kitchenMinutes };
 }

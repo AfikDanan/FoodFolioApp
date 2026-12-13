@@ -125,3 +125,103 @@ def test_route_returns_a_list(monkeypatch):
     res = handler.lambda_handler(event, None)
     body = json.loads(res["body"])
     assert res["statusCode"] == 200 and len(body["recipes"]) == 3
+
+
+def _bomb_pdf(inflated_bytes: int) -> bytes:
+    """A small valid PDF whose page content stream inflates to `inflated_bytes`."""
+    import io
+    import zlib
+
+    import pypdf
+    from pypdf.generic import EncodedStreamObject, NameObject
+
+    writer = pypdf.PdfWriter()
+    page = writer.add_blank_page(100, 100)
+    stream = EncodedStreamObject()
+    stream._data = zlib.compress(b"BT ET " * (inflated_bytes // 6), 1)
+    stream[NameObject("/Filter")] = NameObject("/FlateDecode")
+    page[NameObject("/Contents")] = writer._add_object(stream)
+    out = io.BytesIO()
+    writer.write(out)
+    return out.getvalue()
+
+
+def test_pypdf_decompression_limits_are_tightened_while_reading(monkeypatch):
+    import pypdf
+
+    seen = {}
+
+    class Reader:
+        is_encrypted = False
+        pages = []
+
+        def __init__(self, *a, **k):
+            config = pypdf.get_configuration()
+            seen["zlib"] = config.zlib_maximum_output_length
+            seen["declared"] = config.maximum_declared_stream_length
+
+    monkeypatch.setattr(pdf, "PdfReader", Reader)
+    pdf.pdf_text(b"%PDF")
+    assert seen["zlib"] <= 8_000_000 and seen["declared"] <= 8_000_000
+    assert pypdf.get_configuration().zlib_maximum_output_length == 75_000_000  # restored
+
+
+def test_decompression_bomb_yields_no_text_quickly():
+    import time
+
+    data = _bomb_pdf(60_000_000)  # a quarter of a megabyte on the wire, 60 MB inflated
+    assert len(data) < 400_000
+    started = time.monotonic()
+    try:
+        text = pdf.pdf_text(data)
+    except ApiError as err:
+        assert err.status == 400
+    else:
+        assert text.strip() == ""
+    assert time.monotonic() - started < pdf.MAX_PARSE_SECONDS
+
+
+@pytest.mark.parametrize("error", [ValueError("x"), KeyError("x"), RecursionError(), MemoryError()])
+def test_any_pypdf_failure_is_the_user_facing_error(monkeypatch, error):
+    def boom(*args, **kwargs):
+        raise error
+
+    monkeypatch.setattr(pdf, "PdfReader", boom)
+    with pytest.raises(ApiError) as err:
+        pdf.pdf_text(b"%PDF-1.4 garbage")
+    assert err.value.status == 400 and "could not be read" in err.value.message
+
+
+def test_extracted_text_is_capped(monkeypatch):
+    class Page:
+        def extract_text(self):
+            return "x" * 400_000
+
+    class Reader:
+        is_encrypted = False
+        pages = [Page()] * 80
+
+        def __init__(self, *a, **k):
+            pass
+
+    monkeypatch.setattr(pdf, "PdfReader", Reader)
+    assert len(pdf.pdf_text(b"%PDF")) <= pdf.MAX_TEXT_CHARS
+
+
+def test_parse_deadline(monkeypatch):
+    class Page:
+        def extract_text(self):
+            return "x"
+
+    class Reader:
+        is_encrypted = False
+        pages = [Page()] * 5
+
+        def __init__(self, *a, **k):
+            pass
+
+    monkeypatch.setattr(pdf, "PdfReader", Reader)
+    monkeypatch.setattr(pdf, "MAX_PARSE_SECONDS", -1.0)
+    with pytest.raises(ApiError) as err:
+        pdf.pdf_text(b"%PDF")
+    assert err.value.status == 400

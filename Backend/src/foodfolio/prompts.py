@@ -1,6 +1,8 @@
 """The model's instructions. Kept stable and first in the request so prompt
 caching can reuse it across imports (cached input is ~10x cheaper)."""
 
+import re
+
 from .schemas import DEPARTMENTS, UNITS
 
 SYSTEM_PROMPT = f"""You extract one cooking recipe from a web page or a photo and return it as structured data for a Hebrew recipe app used in Israel.
@@ -35,12 +37,31 @@ Fields
 """
 
 
+MAX_STRIP_PASSES = 5
+
+
+def strip_delimiter(value: str, tag: str) -> str:
+    """Remove every `<tag>` / `</tag>` from untrusted text, however it is nested or cased.
+
+    One replace pass is not enough: "</sou</source>rce>" turns back into "</source>"
+    once the inner one is gone. So it repeats, and it also catches "< /SOURCE >" and
+    attributes. Text nested deeper than any honest page loses its "<" signs altogether.
+    """
+    pattern = re.compile(rf"<\s*/?\s*{re.escape(tag)}\b[^<>]*>", re.IGNORECASE)
+    for _ in range(MAX_STRIP_PASSES):
+        cleaned = pattern.sub("", value)
+        if cleaned == value:
+            return cleaned
+        value = cleaned
+    return value.replace("<", " ")
+
+
 def build_user_text(*, content: str | None, categories: list[str], photos: int = 1) -> str:
     """The user turn. For photos `content` is None and the image carries the text."""
     parts = []
     if content is not None:
         # The source must not be able to close its own delimiter.
-        content = content.replace("<source>", "").replace("</source>", "")
+        content = strip_delimiter(content, "source")
     if categories:
         parts.append("User categories: " + " | ".join(categories))
     if content is not None:
@@ -94,7 +115,7 @@ Rules
 
 def _one_line(value: str, limit: int) -> str:
     """Untrusted text on a single line that cannot close the delimiter."""
-    value = value.replace("<ingredients>", "").replace("</ingredients>", "")
+    value = strip_delimiter(value, "ingredients")
     return " ".join(value.split())[:limit]
 
 

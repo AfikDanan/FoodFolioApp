@@ -7,7 +7,6 @@ import {
   ScrollView,
   TouchableOpacity,
   KeyboardAvoidingView,
-  Platform,
   Alert,
   StyleSheet,
 } from "react-native";
@@ -20,15 +19,18 @@ import {
   updateRecipeWithCategories,
 } from "../util/database";
 import Button from "../components/UI/Button";
+import LoadFailed from "../components/LoadFailed";
 import { Chip, RoundButton, Stepper } from "../components/UI/kit";
 import getImageSource from "../util/image";
 import {
+  categoryNamesOf,
   displayUnit,
   formatQty,
   hasPhoto,
   ingredientsToText,
-  parseIngredientLine,
+  ingredientResolver,
   parseIngredients,
+  parseJsonList,
   parseQty,
   parseSteps,
   stepsToObject,
@@ -45,9 +47,11 @@ function EditRecipeScreen({ navigation, route }) {
   const insets = useSafeAreaInsets();
   const { recipeId } = route.params;
   const [ready, setReady] = useState(false);
+  const [failed, setFailed] = useState(false);
   const [categories, setCategories] = useState([]);
   const [selected, setSelected] = useState([]);
   const [original, setOriginal] = useState([]);
+  const [estimated, setEstimated] = useState([]);
   const [form, setForm] = useState({
     title: "",
     totalTime: "",
@@ -59,17 +63,20 @@ function EditRecipeScreen({ navigation, route }) {
   });
 
   useEffect(() => {
+    let alive = true;
     (async () => {
       const [recipe, cats] = await Promise.all([fetchRecipeById(recipeId), fetchAllCategories()]);
+      if (!alive) return;
       if (!recipe) {
-        navigation.goBack();
+        setFailed(true);
         return;
       }
       const ings = parseIngredients(recipe.ingredients);
-      const names = recipe.categoryNames ? recipe.categoryNames.split(",") : [];
+      const names = categoryNamesOf(recipe);
       setCategories(cats || []);
       setSelected((cats || []).filter((c) => names.includes(c.name)).map((c) => c.id));
       setOriginal(ings);
+      setEstimated(parseJsonList(recipe.est_idx));
       setForm({
         title: recipe.title,
         totalTime: recipe.totalTime || "",
@@ -80,8 +87,11 @@ function EditRecipeScreen({ navigation, route }) {
         steps: parseSteps(recipe.instructions).join("\n"),
       });
       setReady(true);
-    })();
-  }, [recipeId, navigation]);
+    })().catch(() => alive && setFailed(true));
+    return () => {
+      alive = false;
+    };
+  }, [recipeId]);
 
   const set = (key) => (value) => setForm((f) => ({ ...f, [key]: value }));
 
@@ -99,10 +109,12 @@ function EditRecipeScreen({ navigation, route }) {
     }
     // Lines that were not touched keep their stored quantity and department.
     // A line ending with ":" ("לציפוי:") starts a part of the dish.
-    const ingredients = textToIngredients(
-      form.ingredients,
-      (line) => original.find((o) => ingredientLine(o) === line) || parseIngredientLine(line)
-    );
+    const resolve = ingredientResolver(original, ingredientLine);
+    const ingredients = textToIngredients(form.ingredients, resolve);
+    // Estimated-amount markers follow their ingredients to the new positions.
+    const estimatedIdx = estimated.length
+      ? resolve.untouched.flatMap((from, to) => (estimated.includes(from) ? [to] : []))
+      : undefined;
     const steps = form.steps.split("\n").filter((l) => l.trim());
     const ok = await updateRecipeWithCategories(
       recipeId,
@@ -114,6 +126,7 @@ function EditRecipeScreen({ navigation, route }) {
         totalTime: form.totalTime.trim() || "לא צוין",
         servings: form.servings,
         sourceUrl: form.sourceUrl.trim() || null,
+        estimatedIdx,
       },
       selected
     );
@@ -127,12 +140,13 @@ function EditRecipeScreen({ navigation, route }) {
     });
   };
 
+  if (failed) return <LoadFailed onBack={() => navigation.goBack()} />;
   if (!ready) return <View style={styles.root} />;
 
   return (
     <KeyboardAvoidingView
       style={styles.root}
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
+      behavior="padding"
     >
       <View style={[styles.header, { paddingTop: insets.top + 10 }]}>
         <Text style={styles.title}>עריכת מתכון</Text>

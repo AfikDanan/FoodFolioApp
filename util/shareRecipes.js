@@ -24,6 +24,23 @@ async function photoFor(row, width) {
   }
 }
 
+// All photos together stay under this many base64 characters, so a big book
+// cannot make a PDF too large to share or to import back.
+export const PHOTO_BUDGET = 3_000_000;
+
+// Photos by recipe id, in order, skipping any that would push the total past the budget.
+export async function collectPhotos(rows, width, load = photoFor) {
+  const images = {};
+  let used = 0;
+  for (const row of rows) {
+    const photo = await load(row, width);
+    if (!photo || used + photo.length > PHOTO_BUDGET) continue;
+    images[row.id] = photo;
+    used += photo.length;
+  }
+  return images;
+}
+
 // The app's font, embedded in the PDF so it looks the same on every device and
 // in every PDF viewer (the print engine has no network access to fetch it).
 const FONT_FILES = {
@@ -67,11 +84,7 @@ export async function shareRecipes(rows, { title } = {}) {
   const many = rows.length > 1;
   const width = rows.length > 6 ? 500 : many ? 700 : 900;
   try {
-    const images = {};
-    for (const row of rows) {
-      const photo = await photoFor(row, width);
-      if (photo) images[row.id] = photo;
-    }
+    const images = await collectPhotos(rows, width);
     const fonts = await loadFonts();
     const html = recipesToHtml(rows, { images, fonts, title });
     // A4 in points, no margins: the pages paint their own background edge to edge.

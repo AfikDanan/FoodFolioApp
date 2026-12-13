@@ -2,24 +2,25 @@
   "expo": {
     "name": "FoodFolio",
     "slug": "FoodfolioProject",
-    "version": "1.2.0",
+    "version": "1.2.1",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "ios": {
-      "buildNumber": "1.2.0",
+      "buildNumber": "1.2.1",
       "supportsTablet": true,
       "bundleIdentifier": "com.afikdanan.FoodfolioProject"
     },
     "android": {
-      "versionCode": 4,
+      "versionCode": 5,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#ffffff"
       },
       "permissions": [
         "android.permission.CAMERA",
-        "android.permission.SCHEDULE_EXACT_ALARM"
+        "android.permission.SCHEDULE_EXACT_ALARM",
+        "android.permission.USE_EXACT_ALARM"
       ],
       "package": "com.afikdanan.FoodfolioProject"
     },

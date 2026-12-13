@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from "react";
 import { View, Text, TextInput, ScrollView, TouchableOpacity, Pressable, StyleSheet } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { RecipeImage, useToastBottom } from "./UI/kit";
+import { EmptyState, RecipeImage, useToastBottom } from "./UI/kit";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Button from "./UI/Button";
 import { Glass, GlassButton, PressableScale, ltrProps, ltrStyle, rtlProps, rtlStyle } from "./UI/glass";
@@ -17,9 +17,10 @@ import {
 import { buildTracks, kitchenTotal } from "../util/cookSession";
 import { normalizeTime, startLine } from "../util/kitchen";
 import { usePrefs } from "../util/prefs";
+import { count as counted } from "../util/hebrew";
 import { dateKey, dayName, longDate, shortDate, timeLabel } from "../util/recipeUtils";
 import { recipeToShoppingItems } from "../util/shopping";
-import { F, G, R, SHADOWS, T } from "../constants/theme";
+import { ALIGN_START, F, G, R, SHADOWS, T } from "../constants/theme";
 
 const STEPS = ["מתי", "מה מבשלים", "התוכנית"];
 const DAY_LETTERS = ["א׳", "ב׳", "ג׳", "ד׳", "ה׳", "ו׳", "ש׳"];
@@ -405,8 +406,7 @@ function BatchCooking({ recipes, meals: dayMeals, session, onSave, onShopping, o
             </ScrollView>
             <View style={styles.group}>
               {shown.length === 0 && (
-                <View style={styles.emptyBox}>
-                  <Text style={styles.empty}>{candidates.length ? "לא נמצאו מתכונים" : "עדיין אין מתכונים"}</Text>
+                <EmptyState text={candidates.length ? "לא נמצאו מתכונים" : "עדיין אין מתכונים"}>
                   {/* never a dead end: clear the filters, or add a recipe */}
                   {candidates.length > 0 && (query.trim() || category) && (
                     <Button
@@ -420,7 +420,7 @@ function BatchCooking({ recipes, meals: dayMeals, session, onSave, onShopping, o
                     />
                   )}
                   {candidates.length === 0 && !!onAddRecipe && <Button size="sm" title="הוספת מתכון" onPress={onAddRecipe} />}
-                </View>
+                </EmptyState>
               )}
               {shown.map((r, i) => {
                 const k = picks[r.id] || 0;
@@ -454,7 +454,7 @@ function BatchCooking({ recipes, meals: dayMeals, session, onSave, onShopping, o
                           onInc={() => setK(r.id, k + 1)}
                         />
                         <Text style={styles.rowMeta}>
-                          {k} ארוחות · {k * people} מנות
+                          {counted(k, "ארוחה אחת", "ארוחות")} · {counted(k * people, "מנה אחת", "מנות")}
                         </Text>
                       </View>
                     )}
@@ -495,7 +495,7 @@ function BatchCooking({ recipes, meals: dayMeals, session, onSave, onShopping, o
                     <Text style={styles.rowTitle} numberOfLines={1}>
                       {x.r.title}
                     </Text>
-                    <Text style={styles.rowMeta}>{x.k} ארוחות</Text>
+                    <Text style={styles.rowMeta}>{counted(x.k, "ארוחה אחת", "ארוחות")}</Text>
                   </View>
                   <Button size="sm" variant="secondary" title="החלפה" onPress={() => setSwapId(x.r.id)} />
                   <PressableScale
@@ -621,7 +621,7 @@ const styles = StyleSheet.create({
   dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: G.hairlineDot },
   srOnly: { position: "absolute", width: 1, height: 1, opacity: 0, overflow: "hidden" },
   dotOn: { width: 22, backgroundColor: G.primary },
-  title: { ...T.largeTitle, fontSize: 32, marginTop: 14, marginBottom: 10, paddingHorizontal: PAD, textAlign: "right" },
+  title: { ...T.largeTitle, fontSize: 32, marginTop: 14, marginBottom: 10, paddingHorizontal: PAD, textAlign: ALIGN_START },
   content: { paddingHorizontal: PAD, gap: 12 },
   bleed: { marginHorizontal: -PAD - 16, flexGrow: 0 },
   days: { paddingHorizontal: PAD + 16, gap: 8, paddingVertical: 2 },
@@ -665,8 +665,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
   },
   searchInput: { flex: 1, fontFamily: F.body, fontSize: 16, color: G.label, padding: 0, textAlign: "right" },
-  empty: { fontFamily: F.body, fontSize: 15, color: G.label2, padding: 16 },
-  emptyBox: { alignItems: "center", gap: 6, paddingBottom: 12 },
   listRow: { paddingVertical: 10, paddingHorizontal: 14, gap: 8 },
   pickMain: { flexDirection: "row", alignItems: "center", gap: 12 },
   dishRow: { flexDirection: "row", alignItems: "center", gap: 8 },

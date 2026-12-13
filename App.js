@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { View, Text, ActivityIndicator, Platform } from "react-native";
+import { View, Text, ActivityIndicator, Platform, StyleSheet } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import { NavigationContainer, createNavigationContainerRef } from "@react-navigation/native";
 import Constants from "expo-constants";
@@ -36,7 +36,8 @@ import AddCategoryScreen from "./screens/AddCategory/AddCategoryScreen";
 import SettingsScreen from "./screens/SettingsScreen";
 import MyTabs from "./components/MyTabs";
 import { ToastProvider } from "./components/UI/kit";
-import { F, G } from "./constants/theme";
+import Button from "./components/UI/Button";
+import { F, G, T } from "./constants/theme";
 
 I18nManager.forceRTL(true);
 I18nManager.allowRTL(true);
@@ -107,10 +108,46 @@ const headerOptions = {
   cardStyle: { backgroundColor: G.bg },
 };
 
+// A short message with one button: used when startup fails and when a screen crashes.
+function Problem({ message, action, onPress }) {
+  return (
+    <View style={styles.center}>
+      <Text style={styles.problemText}>{message}</Text>
+      <Button title={action} onPress={onPress} />
+    </View>
+  );
+}
+
+// A crash inside a screen shows this instead of a white screen; the button starts the navigator over at Home.
+export class NavigatorBoundary extends React.Component {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  componentDidCatch(error) {
+    console.warn("Screen crashed:", error);
+  }
+  render() {
+    if (!this.state.failed) return this.props.children;
+    return (
+      <Problem
+        message="משהו השתבש"
+        action="חזרה להתחלה"
+        onPress={() => {
+          this.setState({ failed: false });
+          this.props.onReset?.();
+        }}
+      />
+    );
+  }
+}
+
 export default function App() {
   const [dbInitialized, setDbInitialized] = useState(false);
+  const [startupFailed, setStartupFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [navReady, setNavReady] = useState(false);
-  const [fontsLoaded] = useFonts({
+  const [fontsLoaded, fontError] = useFonts({
     Heebo_300Light,
     Heebo_400Regular,
     Heebo_500Medium,
@@ -135,22 +172,26 @@ export default function App() {
         setDbInitialized(true);
       } catch (e) {
         console.warn("Application setup failed:", e);
+        setStartupFailed(true);
       }
     }
 
     loadResourcesAndDataAsync();
-  }, []);
+  }, [attempt]);
 
-  if (!dbInitialized || !fontsLoaded) {
+  const retry = () => {
+    setStartupFailed(false);
+    setAttempt((n) => n + 1);
+  };
+
+  if (startupFailed) {
+    return <Problem message="לא הצלחנו לפתוח את האפליקציה" action="ניסיון חוזר" onPress={retry} />;
+  }
+
+  // If only the fonts fail, carry on with the system fonts rather than waiting forever.
+  if (!dbInitialized || !(fontsLoaded || fontError)) {
     return (
-      <View
-        style={{
-          flex: 1,
-          alignItems: "center",
-          justifyContent: "center",
-          backgroundColor: G.bg,
-        }}
-      >
+      <View style={styles.center}>
         <ActivityIndicator size="large" color={G.primary} />
         <Text style={{ marginTop: 10, color: G.label2 }}>טוען...</Text>
       </View>
@@ -163,6 +204,7 @@ export default function App() {
     <SafeAreaProvider>
       <ToastProvider>
         <StatusBar style="dark" />
+        <NavigatorBoundary onReset={() => setNavReady(false)}>
         <NavigationContainer ref={navigationRef} onReady={() => setNavReady(true)}>
           <ShareHandler ready={navReady} />
           <Stack.Navigator
@@ -202,8 +244,9 @@ export default function App() {
               options={{
                 headerShown: false,
                 presentation: "modal",
+                // iOS shows a card over the page; on Android that left a black band behind the status bar
                 cardStyleInterpolator:
-                  CardStyleInterpolators.forModalPresentationIOS,
+                  Platform.OS === "ios" ? CardStyleInterpolators.forModalPresentationIOS : CardStyleInterpolators.forVerticalIOS,
               }}
             />
             <Stack.Screen
@@ -223,9 +266,15 @@ export default function App() {
             />
           </Stack.Navigator>
         </NavigationContainer>
+        </NavigatorBoundary>
       </ToastProvider>
     </SafeAreaProvider>
     </RtlRoot>
     </ShareIntentProvider>
   );
 }
+
+const styles = StyleSheet.create({
+  center: { flex: 1, alignItems: "center", justifyContent: "center", gap: 16, padding: 24, backgroundColor: G.bg },
+  problemText: { ...T.subhead, textAlign: "center" },
+});

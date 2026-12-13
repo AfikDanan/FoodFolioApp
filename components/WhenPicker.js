@@ -60,7 +60,7 @@ export function TimeStepper({ value, onChange, p = WHEN_PALETTE.light }) {
 /** The line under a finish time: when to start to be ready by `time` on `day`; late when that start has passed. */
 export function finishLine({ totalMin, day, time, now = new Date() }) {
   if (!(totalMin > 0)) return { line: `מוכן ב־${time}`, late: false };
-  const r = planStart({ totalMin, finishAt: finishDate(day, time), now });
+  const r = planStart({ totalMin, finishAt: finishDate(day, time, now), now });
   return {
     late: r.late,
     line: r.late

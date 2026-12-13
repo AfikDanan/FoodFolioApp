@@ -15,8 +15,11 @@ const SOFT = G.darkFill;
 // The dishes of one cooking: change servings, swap a recipe, remove it, add another.
 function DishEditor({ items, recipes, onChange }) {
   const [picker, setPicker] = useState(null); // null | { swapId } | { add: true }
-  // Only recipes that have steps can be cooked together.
-  const cookable = useMemo(() => recipes.filter((r) => r.steps && r.steps.length), [recipes]);
+  // Only recipes that have steps can be cooked together, and one that is already here has its own servings buttons.
+  const cookable = useMemo(
+    () => recipes.filter((r) => r.steps?.length && !items.some((it) => it.id === r.id)),
+    [recipes, items]
+  );
 
   const pick = (r) => {
     if (picker?.swapId != null) onChange(swapItem(items, picker.swapId, r.id));
@@ -73,6 +76,7 @@ function DishEditor({ items, recipes, onChange }) {
         visible={!!picker}
         title={picker?.swapId != null ? "להחליף במתכון" : "להוסיף מתכון"}
         recipes={cookable}
+        emptyText="אין עוד מתכונים עם שלבי הכנה"
         onPick={pick}
         onClose={() => setPicker(null)}
       />

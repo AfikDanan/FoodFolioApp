@@ -4,9 +4,9 @@ import { getMeta, setMeta } from "./database";
 
 // Cooking timers as local notifications, so they ring when the app is in the background.
 // Every native call is wrapped: a failure here never breaks cooking. Skipped on web.
-// SCHEDULE_EXACT_ALARM is declared in app.json, but on Android 14+ it is not granted by default.
-// Without it the alarms may be inexact (a few minutes late in Doze) unless the user allows
-// "Alarms & reminders" for the app in system settings. The app is side-loaded, not on Play.
+// Exact alarms: app.json declares USE_EXACT_ALARM, which Android 13+ grants at install, and SCHEDULE_EXACT_ALARM for
+// Android 12. Without them a timer may ring minutes late while the phone sleeps. Google Play allows USE_EXACT_ALARM only
+// for alarm, timer and calendar apps, so revisit it before publishing there.
 const CHANNEL = "timers";
 const META = "timer_alerts";
 
@@ -41,6 +41,24 @@ async function hasPermission() {
   let p = await Notifications.getPermissionsAsync();
   if (!p.granted && p.canAskAgain !== false) p = await Notifications.requestPermissionsAsync();
   return !!p.granted;
+}
+
+let warned = false;
+/**
+ * Tells the cook once, when a timer starts, that timers cannot ring outside the app because notifications are off.
+ * The timer itself keeps working on screen.
+ */
+export async function warnIfSilent(toast) {
+  if (Platform.OS === "web" || warned) return;
+  let allowed = false;
+  try {
+    allowed = await serialized(hasPermission);
+  } catch (e) {
+    // no native support: the same warning holds
+  }
+  if (allowed || warned) return;
+  warned = true;
+  toast("הטיימר יצלצל רק כשהאפליקציה פתוחה. אפשר לאשר התראות בהגדרות הטלפון");
 }
 
 async function cancelNow(key) {
@@ -120,4 +138,5 @@ export const notificationBehavior = (notification) => {
 export const _resetTimerAlerts = () => {
   ids = null;
   channelReady = false;
+  warned = false;
 };

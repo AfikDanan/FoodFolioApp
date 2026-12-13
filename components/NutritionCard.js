@@ -5,7 +5,7 @@ import { BlurView } from "expo-blur";
 import { F, G, R, SPRING } from "../constants/theme";
 import { FIELDS, formatValue, scaleTotal } from "../util/nutrition";
 import Button from "./UI/Button";
-import { Glass, PressableScale, useReducedMotion, ltrProps, ltrStyle, rtlProps, rtlStyle } from "./UI/glass";
+import { Glass, PressableScale, useReducedMotion, useSolidGlass, ltrProps, ltrStyle, rtlProps, rtlStyle } from "./UI/glass";
 
 export const FAB = 64;
 const SIDE = 16;
@@ -78,6 +78,7 @@ function Switch({ on, onPress, label }) {
  */
 export default function NutritionCard({ visible, onClose, bottom, state, servings, always, onAlwaysChange, onRetry }) {
   const reduced = useReducedMotion();
+  const solid = useSolidGlass(); // no blur under Reduce Transparency (or on Android, which draws none)
   const p = useRef(new Animated.Value(0)).current;
   const [mounted, setMounted] = useState(visible);
   const [scope, setScope] = useState("serving");
@@ -117,7 +118,7 @@ export default function NutritionCard({ visible, onClose, bottom, state, serving
     <Modal transparent visible animationType="none" onRequestClose={onClose} statusBarTranslucent>
       <Animated.View style={[StyleSheet.absoluteFill, { opacity: p }]}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="סגירה">
-          <BlurView intensity={20} tint="default" style={StyleSheet.absoluteFill} />
+          {!solid && <BlurView intensity={20} tint="default" style={StyleSheet.absoluteFill} />}
           <View style={[StyleSheet.absoluteFill, { backgroundColor: G.scrim }]} />
         </Pressable>
       </Animated.View>

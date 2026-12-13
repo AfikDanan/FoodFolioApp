@@ -24,13 +24,4 @@ const singularUnits = {
   קורט: "קורט",
 };
 
-export const formatUnit = (quantity, unit) => {
-  if (quantity > 1 && pluralUnits[unit]) {
-    return pluralUnits[unit];
-  } else if (quantity <= 1) {
-    return singularUnits[unit] || unit;
-  }
-  return unit;
-};
-
 export { pluralUnits, singularUnits };

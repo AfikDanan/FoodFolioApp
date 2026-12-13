@@ -48,3 +48,32 @@ def test_visible_text_drops_scripts_navigation_and_collapses_space():
 
 def test_text_is_truncated():
     assert len(visible_text("<p>" + "א" * 500 + "</p>", 100)) == 100
+
+
+def test_jsonld_tag_is_matched_case_insensitively_and_among_other_scripts():
+    html = (
+        "<SCRIPT>var x=1</SCRIPT>"
+        f"<Script id=a TYPE='application/LD+JSON' >{json.dumps(RECIPE)}</SCRIPT >"
+    )
+    assert find_jsonld_recipe(html)["name"] == "שקשוקה"
+
+
+def test_other_script_types_are_not_read_as_structured_data():
+    html = f'<script type="text/javascript">{json.dumps(RECIPE)}</script>'
+    assert find_jsonld_recipe(html) is None
+
+
+def test_hostile_html_is_scanned_in_linear_time():
+    import time
+
+    n = 300_000
+    cases = [
+        "<script " * n,  # a tag that never closes
+        '<script type="application/ld+json">' * n,  # blocks that never close
+        '<script type="application/ld+json">{}</script' * n,
+        "<script" + " a" * n,
+    ]
+    for html in cases:
+        started = time.monotonic()
+        assert find_jsonld_recipe(html) is None
+        assert time.monotonic() - started < 2.0, html[:40]

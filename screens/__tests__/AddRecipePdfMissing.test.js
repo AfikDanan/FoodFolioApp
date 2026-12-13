@@ -1,3 +1,4 @@
+jest.mock("../../components/ScreenStatusBar", () => () => null);
 jest.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) }));
 jest.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
 jest.mock("expo-clipboard", () => ({}));
@@ -5,6 +6,7 @@ jest.mock("../../components/CaptionReader", () => () => null);
 jest.mock("expo-image-picker", () => ({}));
 jest.mock("../../util/database", () => ({
   fetchAllCategories: jest.fn(async () => [{ id: 1, name: "עיקריות" }]),
+  fetchAllRecipesWithCategories: jest.fn(async () => []),
   insertRecipeWithCategories: jest.fn(),
 }));
 jest.mock("../../util/importRecipe", () => ({
@@ -13,6 +15,8 @@ jest.mock("../../util/importRecipe", () => ({
   importFromPdf: jest.fn(async () => []),
   importFromText: jest.fn(),
   toDraft: (x) => x,
+  normalizeUrl: (x) => x,
+  sameSource: jest.fn(() => false),
   MAX_SCREENSHOTS: 4,
 }));
 // a dev client built without the native module: requiring it throws
