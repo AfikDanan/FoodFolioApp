@@ -16,8 +16,10 @@ import { EVENTS } from "../constants/telemetryEvents";
 
 // Links shared into the app are saved in the import_queue table and imported one at a time, without a review step.
 // Job states: pending (waiting) -> running -> deleted (saved) | failed (kept, with an error code, until the person
-// retries or removes it). A network or timeout error puts the job back to pending, up to MAX_ATTEMPTS times in all.
+// retries or removes it, or FAILED_KEEP_DAYS pass). A network or timeout error puts the job back to pending, up to MAX_ATTEMPTS times in all.
 export const MAX_ATTEMPTS = 3;
+// Failed jobs are not shown anywhere but the notification, so old ones are deleted at the start of a run.
+export const FAILED_KEEP_DAYS = 7;
 const RETRYABLE = ["network", "timeout"];
 
 const defaultDeps = {
@@ -117,6 +119,12 @@ export function createImportQueue(overrides = {}) {
       let jobs = [...(await listJobs())].reverse(); // oldest first
       if (first) {
         first = false;
+        const expired = jobs.filter((j) => j.status === "failed" && Date.now() - j.created_at > FAILED_KEEP_DAYS * 86400000);
+        for (const j of expired) await d.deleteImportJob(j.id);
+        if (expired.length) {
+          jobs = jobs.filter((j) => !expired.includes(j));
+          await emit();
+        }
         const stale = jobs.filter((j) => j.status === "running");
         for (const j of stale) await d.updateImportJob(j.id, { status: "pending" });
         if (stale.length) jobs = [...(await listJobs())].reverse();

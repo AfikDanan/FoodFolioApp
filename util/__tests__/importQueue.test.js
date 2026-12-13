@@ -4,7 +4,7 @@ jest.mock("../importLink", () => ({}));
 jest.mock("../importAlerts", () => ({}));
 jest.mock("../telemetry", () => ({ track: jest.fn() }));
 
-import { createImportQueue, MAX_ATTEMPTS } from "../importQueue";
+import { createImportQueue, MAX_ATTEMPTS, FAILED_KEEP_DAYS } from "../importQueue";
 import { sameSource } from "../importRecipe";
 
 const draft = (title = "פשטידה") => ({ title, ingredients: [], steps: ["א"], suggestedCategory: null });
@@ -234,4 +234,38 @@ it("tells subscribers about every change until they unsubscribe", async () => {
   await queue.enqueueShare({ url: "https://z.com/1" });
   await queue.runQueue();
   expect(seen).toHaveLength(n);
+});
+
+describe("cleanup of failed jobs", () => {
+  const DAY = 86400000;
+  const failedJob = (id, daysOld, status = "failed") => ({ id, url: `https://example.com/${id}`, text: null, status, error: "no-recipe", attempts: 1, created_at: Date.now() - daysOld * DAY });
+
+  it("keeps failed jobs for FAILED_KEEP_DAYS = 7", () => expect(FAILED_KEEP_DAYS).toBe(7));
+
+  it("start() deletes failed jobs older than 7 days and keeps recent ones", async () => {
+    const { queue, jobs, setJobs, deps } = setup();
+    setJobs([failedJob(1, 8), failedJob(2, 6), failedJob(3, 30), failedJob(4, 0)]);
+    const stop = queue.start();
+    await queue.runQueue();
+    expect(jobs().map((j) => j.id).sort()).toEqual([2, 4]);
+    expect(deps.deleteImportJob).toHaveBeenCalledTimes(2);
+    stop();
+  });
+
+  it("never deletes pending or running jobs, however old", async () => {
+    const { queue, jobs, setJobs } = setup({ importLink: jest.fn(async () => { throw codeError("network"); }) });
+    setJobs([failedJob(1, 20, "pending"), failedJob(2, 20, "running"), failedJob(3, 20)]);
+    await queue.runQueue();
+    expect(jobs().map((j) => j.id)).not.toContain(3);
+    expect(jobs().map((j) => j.id).sort()).toEqual([1, 2]); // still queued (the network is down), not cleaned up
+  });
+
+  it("tells subscribers when old failed jobs were deleted", async () => {
+    const { queue, setJobs } = setup();
+    setJobs([failedJob(1, 9)]);
+    const seen = jest.fn();
+    queue.subscribe(seen);
+    await queue.runQueue();
+    expect(seen).toHaveBeenCalledWith([]);
+  });
 });

@@ -22,10 +22,8 @@ const rowStyle = { flexDirection: "row", alignItems: "center", gap: 12, paddingV
 const divider = { borderTopWidth: StyleSheet.hairlineWidth };
 const lay = () => nativeLayout(screen.toJSON(), WIN);
 
-it.each([
-  ["importing", "running", "מייבאים מטיקטוק…", "בדרך כלל עד חצי דקה"],
-  ["failed", "failed", "לא נשמר", "הקישו לפרטים"],
-])("the %s row is a full-width row with its title and meta drawn inside it", async (_n, status, title, meta) => {
+it("the importing row is a full-width row with its title and meta drawn inside it", async () => {
+  const [status, title, meta] = ["running", "מייבאים מטיקטוק…", "בדרך כלל עד חצי דקה"];
   render(
     <View style={{ flex: 1, paddingHorizontal: 16 }}>
       <View style={{ borderRadius: 26, overflow: "hidden" }}>

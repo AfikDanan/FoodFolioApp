@@ -70,6 +70,8 @@ function HomeScreen({ navigation, route }) {
   // Links being imported in the background; a saved one leaves the list, and the recipes are reloaded to show it.
   const { jobs, loaded: jobsLoaded } = useImportJobs(load);
   const [sheetId, setSheetId] = useState(null);
+  // Only imports in progress are shown; a failure is told by the notification, whose tap opens the sheet below.
+  const activeJobs = useMemo(() => jobs.filter((j) => j.status === "pending" || j.status === "running"), [jobs]);
   const sheetJob = jobs.find((j) => j.id === sheetId && j.status === "failed") || null;
   const manualJob = useRef(null); // "הוספה ידנית": navigate once the sheet has closed
 
@@ -198,7 +200,7 @@ function HomeScreen({ navigation, route }) {
               <Text style={styles.emptyText}>לא הצלחנו לטעון את המתכונים</Text>
               <Button title="ניסיון חוזר" variant="secondary" style={styles.cta} onPress={load} />
             </View>
-          ) : loaded && recipes.length === 0 && !jobs.length ? (
+          ) : loaded && recipes.length === 0 && !activeJobs.length ? (
             <View style={styles.empty}>
               <Text style={styles.emptyText}>עדיין אין מתכונים. מוסיפים את הראשון ומתחילים לבשל.</Text>
               <Button
@@ -250,13 +252,8 @@ function HomeScreen({ navigation, route }) {
 
               <Text style={styles.sectionTitle}>נוספו לאחרונה</Text>
               <View style={styles.group}>
-                {jobs.map((job, i) => (
-                  <ImportJobRow
-                    key={`job-${job.id}`}
-                    job={job}
-                    style={[styles.row, i > 0 && styles.divider]}
-                    onPress={() => setSheetId(job.id)}
-                  />
+                {activeJobs.map((job, i) => (
+                  <ImportJobRow key={`job-${job.id}`} job={job} style={[styles.row, i > 0 && styles.divider]} />
                 ))}
                 {recent.map((r, i) => {
                   const source = sourceInfo(r.row?.source_url)?.label;
@@ -265,7 +262,7 @@ function HomeScreen({ navigation, route }) {
                     <PressableScale
                       key={r.id}
                       scaleTo={0.98}
-                      style={[styles.row, (i > 0 || jobs.length > 0) && styles.divider]}
+                      style={[styles.row, (i > 0 || activeJobs.length > 0) && styles.divider]}
                       onPress={() => openRecipe(r)}
                     >
                       <RecipeImage recipe={r} style={styles.thumb} />
