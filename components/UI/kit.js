@@ -242,6 +242,8 @@ export function useSheetDrag({ y, onClose, shouldClose, native, visibleRef }) {
   // parent and, inside an Android Modal, can be off by the status bar, which shrank the drag zone to nothing.
   const topRef = useRef(null); // null until measured: then any downward drag is allowed
   const dragRef = useRef(null);
+  const downRef = useRef(null); // pageY where the claimed finger went down
+  const travel = (g) => (downRef.current === null || !Number.isFinite(g.moveY) || g.moveY === 0 ? g.dy : g.moveY - downRef.current);
   const pan = useRef(
     PanResponder.create({
       onStartShouldSetPanResponderCapture: () => {
@@ -258,12 +260,16 @@ export function useSheetDrag({ y, onClose, shouldClose, native, visibleRef }) {
         const startY = h.touchBank[h.indexOfSingleActiveTouch].startPageY ?? 0;
         const inZone = topRef.current !== null && startY - topRef.current <= DRAG_ZONE;
         if (scrolled.current && !inZone) return false; // the content scrolls back up first
-        return g.dy > 6 && Math.abs(g.dy) > Math.abs(g.dx);
+        const claim = g.dy > 6 && Math.abs(g.dy) > Math.abs(g.dx);
+        if (claim) downRef.current = startY;
+        return claim;
       },
       onPanResponderTerminationRequest: () => false,
-      onPanResponderMove: (_, g) => y.setValue(Math.max(0, g.dy)), // 1:1 with the finger
+      // Distances count from where the finger went down, not from where the card took over the drag: on a slow
+      // device the takeover can come late in the swipe, and counting from there made full swipes fall short.
+      onPanResponderMove: (_, g) => y.setValue(Math.max(0, travel(g))), // 1:1 with the finger
       onPanResponderRelease: (_, g) => {
-        if (closeIf.current(g)) {
+        if (closeIf.current({ ...g, dy: travel(g) })) {
           closeRef.current?.();
           // a parent that ignores onClose (stays visible) would leave the sheet stuck where it was dropped
           clearTimeout(backRef.current);

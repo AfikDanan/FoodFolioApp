@@ -73,26 +73,31 @@ go 15-add-menu "מקישור" 16-add-link
 launch; go 10-home "הגדרות" 17-settings
 launch; go 10-home "$(grep -o 'content-desc="מתכון לדוגמה [^"]*"' "$OUT/10-home.xml" | head -1 | sed 's/content-desc="//;s/"//')" 18-recipe
 
-# drag-to-close: a real finger swipe (adb input swipe) from the middle of each card, then check the card is gone
-swipe_from() { # swipe_from <xml name> <label> [dy]: press on the label's centre and drag straight down
-  local at
-  at=$(python3 "$HERE/ui.py" "$OUT/$1.xml" "$2") || { echo "MISSING $2 on $1"; return 1; }
-  set -- $at "${3:-450}"
-  adb shell input swipe "$1" "$2" "$1" "$(( $2 + $3 ))" 350; sleep 2
+# drag-to-close: a real finger swipe (adb input swipe) from the middle of each card, then check the card is gone.
+# A card that never opened is reported as DRAG NOT RUN, never as a pass.
+center() { python3 "$HERE/ui.py" "$OUT/$1.xml" "$2"; } # center <xml name> <label> -> "x y"
+swipe_down() { # swipe_down <x> <y> <dy>: a slow, long drag straight down
+  local end=$(( $2 + $3 )); [ "$end" -gt 1270 ] && end=1270 # stay on the 1280px screen
+  adb shell input swipe "$1" "$2" "$1" "$end" 700; sleep 2
 }
-gone() { # gone <xml name> <label>: report whether the label is still on screen
-  if python3 "$HERE/ui.py" "$OUT/$1.xml" "$2" > /dev/null 2>&1; then echo "DRAG FAIL: '$2' still on $1"; else echo "DRAG OK: '$2' closed on $1"; fi
+drag_check() { # drag_check <open shot> <label on the card> <x> <y> <dy> <after shot>
+  if ! center "$1" "$2" > /dev/null 2>&1; then echo "DRAG NOT RUN: '$2' never opened on $1"; return 1; fi
+  swipe_down "$3" "$4" "$5"; shot "$6"
+  if center "$6" "$2" > /dev/null 2>&1; then echo "DRAG FAIL: '$2' still on $6"; else echo "DRAG OK: '$2' closed on $6"; fi
 }
 launch; shot 20-home
 go 20-home "הוספת מתכון" 21-add-menu
-swipe_from 21-add-menu "מקישור"; shot 22-add-menu-dragged; gone 22-add-menu-dragged "מקישור"
+read X Y < <(center 21-add-menu "מקישור") && drag_check 21-add-menu "מקישור" "$X" "$Y" 450 22-add-menu-dragged
 launch; go 20-home "$(grep -o 'content-desc="מתכון לדוגמה [^"]*"' "$OUT/20-home.xml" | head -1 | sed 's/content-desc="//;s/"//')" 23-recipe
-go 23-recipe "ערכים תזונתיים" 24-nutrition
-swipe_from 24-nutrition "ערכים תזונתיים · הערכה" 400; shot 25-nutrition-dragged; gone 25-nutrition-dragged "ערכים תזונתיים · הערכה"
+# the button reads "ערכים תזונתיים" once a recipe has an estimate, "הערכת ערכים תזונתיים" before
+go 23-recipe "ערכים תזונתיים" 24-nutrition || go 23-recipe "הערכת ערכים תזונתיים" 24-nutrition
+read X Y < <(center 24-nutrition "ערכים תזונתיים · הערכה") && drag_check 24-nutrition "ערכים תזונתיים · הערכה" "$X" "$(( Y + 60 ))" 450 25-nutrition-dragged \
+  || echo "DRAG NOT RUN: nutrition card never opened"
 adb shell input swipe 320 1000 320 400 300; sleep 2; shot 26-recipe-scrolled
 go 26-recipe-scrolled "+ לרשימת הקניות" 27-add-sheet
-adb shell input swipe 320 1000 320 1260 300; sleep 2; # from the ingredient list, not the top strip
- shot 28-add-sheet-dragged; gone 28-add-sheet-dragged "בחרו אילו מרכיבים להוסיף"
+# start well below the title, on the ingredient list (not the top strip)
+read X Y < <(center 27-add-sheet "בחרו אילו מרכיבים להוסיף") && drag_check 27-add-sheet "בחרו אילו מרכיבים להוסיף" 320 "$(( Y + 220 ))" 450 28-add-sheet-dragged \
+  || echo "DRAG NOT RUN: add-to-list sheet never opened"
 
 adb logcat -d > "$OUT/logcat.txt"
 grep -E " E (ReactNative|AndroidRuntime)|FATAL|ReactNativeJS.*([Ee]rror|[Ww]arn)" "$OUT/logcat.txt" | tail -40

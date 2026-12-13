@@ -209,3 +209,26 @@ it("springs back to 0 when onClose is ignored and the sheet is still visible", (
   spring.mockRestore();
   jest.useRealTimers();
 });
+
+it("counts the swipe from where the finger went down, even when the card takes over late (slow device)", () => {
+  const { useSheetDrag } = require("../UI/kit");
+  const { renderHook } = require("@testing-library/react-native");
+  const onClose = jest.fn();
+  const y = new Animated.Value(0);
+  const { result } = renderHook(() =>
+    useSheetDrag({ y, onClose, shouldClose: (g) => g.dy > 120, native: false })
+  );
+  const h = result.current.panHandlers;
+  dt = 1000; // slow, so velocity doesn't close it
+  // finger down at 10; the first move the card sees is already at 70 (takeover after 60px)
+  const late = touch(10, 60, 10000, 10);
+  h.onStartShouldSetResponderCapture(late);
+  expect(h.onMoveShouldSetResponderCapture(late)).toBe(true);
+  act(() => {
+    h.onResponderGrant(late);
+    const end = touch(10, 140, 11000, 70); // 140px from the finger-down point, only 80 since the takeover
+    h.onResponderMove(end);
+    h.onResponderRelease(end);
+  });
+  expect(onClose).toHaveBeenCalledTimes(1);
+});
