@@ -1,7 +1,7 @@
 import React from "react";
-import { View, Text, StyleSheet } from "react-native";
+import { View, Text, StyleSheet, Linking } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { POLICY_EFFECTIVE, POLICY_SECTIONS, POLICY_VERSION } from "../constants/privacyPolicy";
+import { POLICY_EFFECTIVE, POLICY_SECTIONS, POLICY_VERSION, PRIVACY_URL } from "../constants/privacyPolicy";
 import { formatConsentDate, hasConsent } from "../util/privacyConsent";
 import { usePrefs } from "../util/prefs";
 import { F, G } from "../constants/theme";
@@ -72,6 +72,12 @@ export default function PrivacyPolicyContent() {
           ))}
         </View>
       ))}
+      <Text style={styles.web}>
+        {"המדיניות מפורסמת גם באתר: "}
+        <Text accessibilityRole="link" style={styles.webLink} onPress={() => Linking.openURL(PRIVACY_URL).catch(() => {})}>
+          {PRIVACY_URL.replace(/^https:\/\//, "")}
+        </Text>
+      </Text>
     </View>
   );
 }
@@ -95,4 +101,6 @@ const styles = StyleSheet.create({
   providerRole: { fontFamily: F.body, color: G.label2 },
   providerLine: { fontFamily: F.body, fontSize: 14, lineHeight: 21, color: G.label },
   providerKey: { fontFamily: F.medium, color: G.label2 },
+  web: { fontFamily: F.body, fontSize: 13, lineHeight: 20, color: G.label2, marginTop: 16 },
+  webLink: { fontFamily: F.medium, color: G.primary },
 });

@@ -24,3 +24,14 @@ it("shows the approval banner for the current version only", () => {
   const b = render(<PrivacyPolicyContent />);
   expect(b.queryByText(/אישרתם גרסה זו/)).toBeNull();
 });
+
+it("links to the public web copy of the policy", () => {
+  const { Linking } = require("react-native");
+  const open = jest.spyOn(Linking, "openURL").mockResolvedValue(true);
+  mockPrefs = { privacyConsent: null };
+  const screen = render(<PrivacyPolicyContent />);
+  const { fireEvent } = require("@testing-library/react-native");
+  fireEvent.press(screen.getByText("afikdanan.github.io/FoodFolioApp/privacy/"));
+  expect(open).toHaveBeenCalledWith("https://afikdanan.github.io/FoodFolioApp/privacy/");
+  expect(screen.getAllByText(/afikdanan@gmail\.com/).length).toBeGreaterThan(0);
+});
