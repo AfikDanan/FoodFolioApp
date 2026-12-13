@@ -7,7 +7,8 @@ fit in what is left rather than assume a whole budget of its own.
 
 import math
 import time
-from contextvars import ContextVar
+from concurrent.futures import Executor, Future
+from contextvars import ContextVar, copy_context
 
 LAMBDA_TIMEOUT_S = 27.0  # keep in step with Timeout in template.yaml
 RESERVE_S = 2.0  # for building and returning the response
@@ -28,3 +29,8 @@ def remaining() -> float:
     """Seconds left for work; infinite when no request is being timed (tests, scripts)."""
     deadline = _deadline.get()
     return math.inf if deadline is None else deadline - time.monotonic()
+
+
+def submit(pool: Executor, work, *args) -> Future:
+    """`pool.submit` that keeps the request's clock: a worker thread does not inherit it."""
+    return pool.submit(copy_context().run, work, *args)

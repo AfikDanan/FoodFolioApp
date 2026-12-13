@@ -6,7 +6,7 @@ import math
 import re
 from concurrent.futures import ThreadPoolExecutor
 
-from . import llm, pdf
+from . import budget, llm, pdf
 from .config import get_settings
 from .errors import ApiError, bad_request, caption_needed, not_a_recipe, upstream_error
 from .extract import page_to_model_input
@@ -96,8 +96,8 @@ def _link_text(request: UrlImport | HtmlImport, limit: int) -> str:
     else:
         # In parallel: both are network calls and the API has 30 s in total.
         with ThreadPoolExecutor(max_workers=2) as pool:
-            lookup = pool.submit(fetch_caption, request.url) if social else None
-            page = pool.submit(_fetch_page, request.url)
+            lookup = budget.submit(pool, fetch_caption, request.url) if social else None
+            page = budget.submit(pool, _fetch_page, request.url)
             caption = lookup.result() if lookup else ""
             try:
                 html = page.result()

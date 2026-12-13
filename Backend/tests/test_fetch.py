@@ -340,3 +340,26 @@ def test_a_dripping_site_stops_while_there_is_time_for_the_model(monkeypatch):
     with pytest.raises(ApiError) as err:
         fetch.fetch_html("https://example.com/a", timeout=5, max_bytes=1000)
     assert err.value.code == "fetch_failed"
+
+
+def test_one_slow_read_leaves_the_model_its_time(monkeypatch):
+    resolves_to(monkeypatch, "93.184.216.34")
+    monkeypatch.setattr(fetch.budget, "remaining", lambda: 9.0)
+    calls = fake_session(monkeypatch, [FakeResponse()])
+    fetch.fetch_html("https://example.com/a", timeout=8, max_bytes=1000)
+    assert calls[0][1]["timeout"] == pytest.approx(9.0 - fetch.MODEL_RESERVE_S)
+
+
+def test_the_connect_timeout_is_shared_by_the_pinned_addresses(monkeypatch):
+    waited = []
+
+    def unreachable(address, timeout, **kwargs):
+        waited.append(timeout)
+        raise TimeoutError
+
+    monkeypatch.setattr(fetch, "create_connection", unreachable)
+    with requests.Session() as session:
+        session.mount("http://", fetch._pinned_adapter(["1.1.1.1", "1.0.0.1"]))
+        with pytest.raises(requests.ConnectTimeout):
+            session.get("http://slow.example/", timeout=4)
+    assert waited == [2.0, 2.0]

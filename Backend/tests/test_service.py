@@ -1,4 +1,5 @@
 import base64
+import contextvars
 
 import pytest
 
@@ -401,3 +402,26 @@ def test_deeply_nested_delimiters_are_removed_quickly():
     strip_delimiter("<source " * 10_000, "source")  # never closed: only the time matters
     assert "</source>" not in nested
     assert time.monotonic() - started < 2
+
+
+@pytest.mark.parametrize("url", ["https://example.com/a", "https://www.instagram.com/p/abc/"])
+def test_link_fetches_run_on_the_requests_clock(monkeypatch, url):
+    """They run in worker threads, which see no deadline unless it is handed to them."""
+    seen = []
+
+    def fetched(*args, **kwargs):
+        seen.append(service.budget.remaining())
+        raise ApiError(422, "fetch_failed", "x")
+
+    monkeypatch.setattr(service, "fetch_html", fetched)
+    monkeypatch.setattr(
+        service, "fetch_caption", lambda url: seen.append(service.budget.remaining()) or ""
+    )
+
+    def request():
+        service.budget.start()
+        with pytest.raises(ApiError):
+            service.import_recipe(UrlImport(type="url", url=url))
+
+    contextvars.copy_context().run(request)  # so the clock does not leak into other tests
+    assert seen and all(left < 30 for left in seen)

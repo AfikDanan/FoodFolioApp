@@ -32,6 +32,7 @@ from .schemas import split_url
 ALLOWED_PORTS = {80, 443}
 MAX_REDIRECTS = 4
 MAX_PINNED_ADDRESSES = 4
+MIN_READ_S = 0.5
 MODEL_RESERVE_S = 6.0  # the fetch stops when only this much is left, so the model call still fits
 MAX_META_BYTES = 4096  # how far into the page a <meta charset> may sit
 USER_AGENT = (
@@ -86,11 +87,14 @@ def _pinned_adapter(addresses: list[str]) -> HTTPAdapter:
     class _Pinned:
         def _new_conn(self):
             error: OSError | None = None
+            timeout = self.timeout
+            if isinstance(timeout, int | float):  # shared by the addresses, not one timeout each
+                timeout = timeout / len(pinned)
             for address in pinned:
                 try:
                     return create_connection(
                         (address, self.port),
-                        self.timeout,
+                        timeout,
                         source_address=self.source_address,
                         socket_options=self.socket_options,
                     )
@@ -131,7 +135,7 @@ def _get(session: requests.Session, url: str, *, timeout: float) -> requests.Res
         return session.get(
             url,
             headers=_HEADERS,
-            timeout=min(timeout, budget.remaining()),
+            timeout=min(timeout, max(MIN_READ_S, budget.remaining() - MODEL_RESERVE_S)),
             allow_redirects=False,
             stream=True,
         )
