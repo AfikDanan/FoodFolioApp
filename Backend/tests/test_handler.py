@@ -3,7 +3,7 @@ import json
 import pytest
 
 from foodfolio import handler
-from foodfolio.errors import ApiError, rate_limited
+from foodfolio.errors import ApiError, rate_limited, upstream_error
 from foodfolio.schemas import Ingredient, Recipe
 
 RECIPE = Recipe(
@@ -166,3 +166,72 @@ def test_nutrition_route(monkeypatch):
 def test_nutrition_validates_input(payload):
     status, body = call(event(payload, path="/nutrition"))
     assert status == 400 and body["error"]["code"] == "bad_request"
+
+
+def test_our_failure_hands_the_quota_back(monkeypatch):
+    refunded = []
+    monkeypatch.setattr(handler, "enforce_limits", lambda **kw: ("ip#a", "global#a"))
+    monkeypatch.setattr(handler, "refund", lambda charge: refunded.append(charge))
+
+    def model_down(request):
+        raise upstream_error(refundable=True)
+
+    monkeypatch.setattr(handler, "import_recipe", model_down)
+    status, body = call(event({"type": "url", "url": "https://example.com/r"}))
+    assert status == 502 and body["error"]["code"] == "upstream_error"
+    assert refunded == [("ip#a", "global#a")]
+
+
+@pytest.mark.parametrize(
+    "error",
+    [upstream_error(), ApiError(422, "not_a_recipe", "no"), RuntimeError("bug")],
+)
+def test_other_failures_keep_the_quota_spent(monkeypatch, error):
+    monkeypatch.setattr(handler, "enforce_limits", lambda **kw: ("ip#a",))
+    monkeypatch.setattr(handler, "refund", lambda charge: pytest.fail("must not refund"))
+
+    def fail(request):
+        raise error
+
+    monkeypatch.setattr(handler, "import_recipe", fail)
+    assert call(event({"type": "url", "url": "https://example.com/r"}))[0] >= 422
+
+
+def test_a_rejected_request_is_not_refunded_twice(monkeypatch):
+    monkeypatch.setattr(handler, "refund", lambda charge: pytest.fail("nothing was charged"))
+    assert call(event({"type": "url"}))[0] == 400
+
+
+def test_each_request_starts_its_time_budget(monkeypatch):
+    seen = []
+    monkeypatch.setattr(handler.budget, "start", lambda context: seen.append(context))
+    handler.lambda_handler(event({"type": "url", "url": "https://example.com/r"}), "ctx")
+    assert seen == ["ctx"]
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://[::1/recipe",
+        "https://example.com:notaport/x",
+        "http://[fe80::1%25eth0/",
+        "https://[x]/",
+    ],
+)
+def test_malformed_urls_are_a_400_not_a_crash(url):
+    for kind in ({"type": "url", "url": url}, {"type": "html", "url": url, "html": "<p>" * 40}):
+        status, body = call(event(kind))
+        assert status == 400 and body["error"]["code"] == "bad_request"
+
+
+def test_malformed_url_that_reaches_the_service_is_still_a_400(monkeypatch):
+    """Even if validation were skipped, neither the route nor the log line may blow up."""
+    from foodfolio import service
+    from foodfolio.schemas import UrlImport
+
+    request = UrlImport.model_construct(type="url", url="http://[::1/x", text=None, categories=[])
+    assert service.source_host(request) is None
+    monkeypatch.setattr(service.llm, "extract_recipe", lambda **kw: pytest.fail("no model call"))
+    with pytest.raises(ApiError) as err:
+        service.import_recipe(request)
+    assert err.value.status == 400

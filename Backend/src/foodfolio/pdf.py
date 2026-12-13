@@ -13,11 +13,11 @@ import io
 import json
 import logging
 import re
+import time
 
-from pypdf import PdfReader
-from pypdf.errors import PdfReadError
+from pypdf import PdfReader, apply_configuration
 
-from .errors import bad_request
+from .errors import ApiError, bad_request
 from .schemas import APP_UNIT, DEPARTMENTS, UNITS
 
 log = logging.getLogger(__name__)
@@ -25,6 +25,27 @@ log = logging.getLogger(__name__)
 MAX_PDF_BYTES = 4_400_000
 MAX_PAGES = 80
 MAX_RECIPES = 40
+MAX_TEXT_CHARS = 1_000_000  # extracted text we are willing to hold; the model gets far less
+MAX_PARSE_SECONDS = 8.0  # the Lambda has 27 s in total
+# pypdf's own decompression and structure limits, tightened from its 75 MB defaults:
+# the upload is at most 4.4 MB, so no honest stream needs more than this once inflated.
+_PYPDF_LIMITS = {
+    "maximum_declared_stream_length": 8_000_000,
+    "array_based_stream_maximum_output_length": 8_000_000,
+    "zlib_maximum_output_length": 8_000_000,
+    "lzw_maximum_output_length": 8_000_000,
+    "run_length_maximum_output_length": 8_000_000,
+    "jbig2_maximum_output_length": 8_000_000,
+    "brotli_maximum_output_length": 8_000_000,
+    "image_maximum_buffer_size": 16_000_000,
+    "stream_decoding_work_maximum_length": 32_000_000,
+    "xmp_maximum_input_length": 1_000_000,
+    "page_tree_maximum_entries": 5_000,
+    "page_tree_maximum_page_entries": 100_000,
+    "outline_maximum_entries": 1_000,
+    "form_fields_maximum_entries": 1_000,
+    "xform_maximum_invocations_per_extraction": 500,
+}
 _BLOCK = re.compile(r"#FFREC1#([A-Za-z0-9+/=\s]+?)#FFEND#")
 _APP_UNITS = {APP_UNIT.get(u, u) for u in UNITS}
 
@@ -42,14 +63,34 @@ def decode_pdf(b64: str) -> bytes:
 
 
 def pdf_text(data: bytes) -> str:
-    """All the text in the PDF, page by page (capped at MAX_PAGES)."""
+    """The text in the PDF, page by page, bounded in pages, size and time.
+
+    A small file can inflate to gigabytes (a "zip bomb" stream), so pypdf's decompression
+    limits are tightened, text is collected only up to MAX_TEXT_CHARS and a deadline stops
+    slow files. Whatever pypdf (or the interpreter) does with a hostile file, the person
+    sees the same "could not be read" answer.
+    """
+    deadline = time.monotonic() + MAX_PARSE_SECONDS
     try:
-        reader = PdfReader(io.BytesIO(data))
-        if reader.is_encrypted:
-            raise bad_request("The PDF is password protected.")
-        pages = reader.pages[:MAX_PAGES]
-        return "\n".join(page.extract_text() or "" for page in pages)
-    except PdfReadError as exc:
+        with apply_configuration(**_PYPDF_LIMITS):
+            reader = PdfReader(io.BytesIO(data))
+            if reader.is_encrypted:
+                raise bad_request("The PDF is password protected.")
+            parts: list[str] = []
+            size = 0
+            for index in range(min(len(reader.pages), MAX_PAGES)):
+                if time.monotonic() > deadline:
+                    raise bad_request("The PDF took too long to read.")
+                text = reader.pages[index].extract_text() or ""
+                parts.append(text)
+                size += len(text)
+                if size > MAX_TEXT_CHARS:
+                    break
+            return "\n".join(parts)[:MAX_TEXT_CHARS]
+    except ApiError:
+        raise
+    except Exception as exc:  # pypdf raises almost anything on bad files
+        log.info("unreadable PDF: %s", type(exc).__name__)
         raise bad_request("The PDF could not be read.") from exc
 
 

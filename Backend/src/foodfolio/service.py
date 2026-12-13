@@ -5,7 +5,6 @@ import binascii
 import math
 import re
 from concurrent.futures import ThreadPoolExecutor
-from urllib.parse import urlsplit
 
 from . import llm, pdf
 from .config import get_settings
@@ -27,6 +26,7 @@ from .schemas import (
     SubstituteRequest,
     TextImport,
     UrlImport,
+    split_url,
 )
 from .social import caption_from_page, fetch_caption
 from .social import platform as social_platform
@@ -36,6 +36,28 @@ MIN_SOCIAL_PAGE_CHARS = 25  # "Instagram" alone is a login wall or error page
 MAX_STEPS = 60
 MAX_TAGS = 5
 MAX_MINUTES = 3 * 24 * 60  # a three-day ferment is the longest we believe
+MAX_TAG_CHARS = 30
+VEGETARIAN, VEGAN, GLUTEN_FREE, PARVE, MEAT, DAIRY = (
+    "צמחוני",
+    "טבעוני",
+    "ללא גלוטן",
+    "פרווה",
+    "בשרי",
+    "חלבי",
+)
+_MEAT_DEPT, _FISH_DEPT, _DAIRY_DEPT = "בשר ועוף", "דגים", "מוצרי חלב וביצים"
+# Words for ingredients that contain gluten, unless the name says it is another grain or nut.
+_GLUTEN = re.compile(
+    r"קמח|פסטה|ספגטי|לחם|פיתה|חלה|בצק|פירורי|פרורי|בורגול|קוסקוס|סולת|שיבולת שועל|"
+    r"רוטב סויה|בירה|טורטיה|לזניה|אטריות|עוגיות|קרקר|פתיבר|שעורה|שיפון|כוסמין|"
+    r"\b(?:flour|pasta|bread|soy sauce|beer|couscous|bulgur|noodles)\b",
+    re.IGNORECASE,
+)
+_GLUTEN_FREE_WORD = re.compile(
+    r"ללא גלוטן|אורז|תירס|שקדים|חומוס|קוקוס|טפיוקה|תפוחי אדמה|עדשים|קינואה|כוסמת|"
+    r"gluten[- ]free|rice|corn|almond|chickpea|coconut",
+    re.IGNORECASE,
+)
 _STEP_NUMBER = re.compile(r"^\s*(?:\d+\s*[.)]|[-•*])\s*")
 
 
@@ -191,8 +213,8 @@ def clean_recipe(raw: ModelRecipe, categories: list[str]) -> Recipe:
     if not raw.is_recipe or not raw.title.strip() or not ingredients or not steps:
         raise not_a_recipe()
 
-    tags = list(dict.fromkeys(tag.strip().lstrip("#").strip() for tag in raw.tags))
-    tags = [tag for tag in tags if tag][:MAX_TAGS]
+    tags = list(dict.fromkeys(tag.strip().lstrip("#").strip()[:MAX_TAG_CHARS] for tag in raw.tags))
+    tags = _supported_tags([tag for tag in tags if tag], ingredients)[:MAX_TAGS]
     minutes = raw.total_minutes
     return Recipe(
         title=raw.title.strip()[:120],
@@ -208,9 +230,45 @@ def clean_recipe(raw: ModelRecipe, categories: list[str]) -> Recipe:
     )
 
 
+def _supported_tags(tags: list[str], ingredients: list[dict]) -> list[str]:
+    """Drop dietary tags the ingredient list contradicts.
+
+    The prompt asks the model to use these tags only when the list supports them, but a
+    model slip ("טבעוני" on a cheese cake) would mislead a person who filters by it, so
+    the checkable ones are enforced here from the ingredients' departments and names.
+    Tags that are free-form (מהיר, שבת, ...) are untouched.
+    """
+    departments = {item["department"] for item in ingredients}
+    has_meat, has_fish = _MEAT_DEPT in departments, _FISH_DEPT in departments
+    has_dairy = _DAIRY_DEPT in departments
+    has_gluten = any(
+        _GLUTEN.search(item["name"]) and not _GLUTEN_FREE_WORD.search(item["name"])
+        for item in ingredients
+    )
+    banned: set[str] = set()
+    if has_meat:
+        banned |= {VEGETARIAN, VEGAN, PARVE, DAIRY}
+    if has_fish:
+        banned |= {VEGETARIAN, VEGAN}
+    if has_dairy:
+        banned |= {VEGAN}
+    if has_gluten:
+        banned.add(GLUTEN_FREE)
+    if not has_meat:
+        banned.add(MEAT)  # "meat" needs a meat or poultry ingredient to stand on
+    if not has_dairy:
+        banned.add(DAIRY)
+    return [tag for tag in tags if tag not in banned]
+
+
 def source_host(request: ImportRequest) -> str | None:
     """Host only, for logging; never the full URL or its query string."""
-    return urlsplit(request.url).hostname if isinstance(request, UrlImport | HtmlImport) else None
+    if not isinstance(request, UrlImport | HtmlImport):
+        return None
+    try:
+        return split_url(request.url).hostname
+    except ValueError:  # logging must never be what fails the request
+        return None
 
 
 MAX_SUBSTITUTES = 3
@@ -261,7 +319,10 @@ def _nutrients(sums: dict[str, float], divisor: int = 1) -> Nutrients:
 def nutrition(request: NutritionRequest) -> Nutrition:
     """Total and per-serving nutrition: the model estimates items, code does the sums."""
     raw = llm.estimate_nutrition(request)
-    if not raw.items:
+    # One item per ingredient is the contract. Fewer would quietly under-count the
+    # recipe (a shorter total that looks plausible), so that is a failed estimate;
+    # extra items are a model slip and are ignored below.
+    if len(raw.items) < len(request.ingredients):
         raise upstream_error()
     fields = (*_NUTRIENT_FIELDS, "sodium_mg")
     sums = dict.fromkeys(fields, 0.0)

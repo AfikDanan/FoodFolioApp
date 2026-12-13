@@ -25,8 +25,9 @@ from typing import NamedTuple
 
 from pydantic import TypeAdapter, ValidationError
 
+from . import budget
 from .errors import ApiError, bad_request
-from .ratelimit import enforce_limits
+from .ratelimit import enforce_limits, refund
 from .schemas import ImportRequest, NutritionRequest, PdfImport, SubstituteRequest
 from .service import import_pdf, import_recipe, nutrition, source_host, substitute
 
@@ -69,9 +70,11 @@ ROUTES = {
 
 def lambda_handler(event, context):
     started = time.monotonic()
+    budget.start(context)
     outcome = "ok"
     path = "?"
     request = None
+    charge = None  # the quota this request used, to hand back if the failure is ours
     try:
         http = event.get("requestContext", {}).get("http", {})
         path = http.get("path", "").rstrip("/")
@@ -85,10 +88,12 @@ def lambda_handler(event, context):
         if not _INSTALL_ID.match(install_id):
             raise bad_request("Missing or invalid X-Install-Id header.")
 
-        enforce_limits(install_id=install_id, source_ip=http.get("sourceIp", "unknown"))
+        charge = enforce_limits(install_id=install_id, source_ip=http.get("sourceIp", "unknown"))
         return _response(200, route.render(route.run(request)))
     except ApiError as exc:
         outcome = exc.code
+        if exc.refundable:
+            refund(charge)
         return _response(exc.status, {"error": {"code": exc.code, "message": exc.message}})
     except Exception:
         outcome = "internal_error"

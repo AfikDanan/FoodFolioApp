@@ -1,16 +1,22 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
 [project]
 name = "foodfolio-backend"
 version = "2.0.0"
 requires-python = ">=3.12"
-dependencies = [
-    "openai>=2.0,<3",
-    "pydantic>=2.7,<3",
-    "requests>=2.32,<3",
-    "pypdf>=5,<7",
-]
+# One list of pins, in src/requirements.txt (what `sam build` installs).
+dynamic = ["dependencies"]
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "ruff>=0.6", "boto3>=1.35"]
+
+[tool.setuptools.dynamic]
+dependencies = { file = ["src/requirements.txt"] }
+
+[tool.setuptools.packages.find]
+where = ["src"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]

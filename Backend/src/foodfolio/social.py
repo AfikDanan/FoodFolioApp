@@ -35,7 +35,10 @@ _MAX_BYTES = 2_000_000
 
 def platform(url: str) -> str | None:
     """'tiktok', 'instagram' or None for any other link."""
-    host = (urlsplit(url).hostname or "").lower()
+    try:
+        host = (urlsplit(url).hostname or "").lower()
+    except ValueError:  # a malformed link is rejected later, where the error is reported
+        return None
     if host in TIKTOK_HOSTS:
         return "tiktok"
     if host in INSTAGRAM_HOSTS:

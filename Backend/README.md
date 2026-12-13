@@ -48,18 +48,30 @@ Errors are `{"error": {"code", "message"}}`: `bad_request` 400, `rate_limited` 4
 | `social.py` | Instagram and TikTok captions from public preview endpoints |
 | `extract.py` | HTML → JSON-LD recipe, or preview tags plus visible text (no per-site scrapers) |
 | `llm.py`, `prompts.py` | The only code that knows about the model |
-| `ratelimit.py` | Daily caps in DynamoDB |
+| `ratelimit.py` | Daily caps in DynamoDB, and giving a call's quota back when our side failed |
+| `budget.py` | The request's remaining time, so the page fetch, model call and retry fit in the Lambda's 27 s |
 | `schemas.py`, `config.py`, `errors.py` | Shapes, settings, HTTP errors |
 
 ## Security model
 
 - **Untrusted URLs:** http(s) only, ports 80/443, every hop (including redirects) must resolve to public
-  addresses, size and time capped. The Lambda runtime API and metadata endpoints are unreachable.
-- **Untrusted page text:** wrapped in a delimiter the page cannot close; the model has no tools and can only
-  return a schema-bound recipe, so injected instructions have nothing to act on. Output is validated and clamped.
+  addresses, size and time capped. Each hop resolves the host once and connects to exactly the addresses it
+  checked (the socket is pinned, TLS still verifies the certificate against the host name), so DNS rebinding
+  cannot swap in a private address between the check and the connection. The Lambda runtime API and metadata
+  endpoints are unreachable. Malformed links are a 400.
+- **Untrusted page text:** wrapped in a delimiter the page cannot close, even by nesting or odd casing (the
+  delimiter is stripped repeatedly until none is left); the model has no tools and can only return a
+  schema-bound recipe, so injected instructions have nothing to act on. Output is validated and clamped,
+  including dietary tags the ingredients contradict (a "vegan" cheese cake loses its tag).
+- **Hostile files:** a PDF is read with tighter pypdf decompression limits than its defaults, a page, text and
+  time cap, and any failure inside pypdf is the same "could not be read" answer. JSON-LD is found with a
+  single linear scan, never a backtracking regex.
 - **Abuse and cost:** per-install, per-IP and global daily caps are checked *before* any model call, on top of
-  API throttling, a Lambda timeout, an output-token cap and an AWS Budget alert. The global cap is the hard
-  ceiling on daily spend.
+  API throttling (HTTP API: 5 requests/s, burst 10), the Lambda timeout (27 s), an output-token cap and an AWS
+  Budget alert. The global cap is the hard ceiling on daily spend.
+- **Time budget:** the model call and its single retry share what is left of the 27 s (`budget.py`), never
+  more; the SDK's own retries are off. If the model host fails (timeout, 5xx, 429, bad key) the person's
+  daily quota is given back. A refusal or truncated answer is not refunded, because that call was paid for.
 - **Secrets:** the API key lives in SSM Parameter Store, never in the template or the app.
 - **Privacy:** requests are sent with `store=false`; logs hold outcome, type, host and timing only, never recipe
   text, full URLs or images.
@@ -74,11 +86,27 @@ is a few thousand input tokens and ~1.5k output tokens, so well under $0.002 per
 
 ## Develop
 
+The Lambda runs Python 3.13 (`template.yaml`); the code and tests also run on 3.12.
+
 ```bash
 cd Backend
 pip install -e ".[dev]"
 ruff check . && pytest
 ```
+
+Dependencies are pinned once, in `src/requirements.txt` (what `sam build` installs); `pyproject.toml` reads
+that file, so there is nothing to keep in sync.
+
+### Run the API locally
+
+```bash
+python dev_server.py          # this computer only: http://127.0.0.1:8787
+python dev_server.py --lan    # also reachable from a phone on your Wi-Fi: http://<pc-ip>:8787
+```
+
+It reads `OPENAI_API_KEY` (or `LLM_API_KEY`) from the environment or `../.env`, and applies no daily caps. It
+listens on 127.0.0.1 unless you pass `--lan`; with `--lan` every device on the network can use your model key,
+so do that only on a network you trust.
 
 ## Deploy
 
@@ -90,8 +118,13 @@ sam deploy --guided --parameter-overrides AlertEmail=you@example.com
 
 Then set `EXPO_PUBLIC_API_URL` to the `ApiUrl` output for the app build.
 
-Config knobs (template parameters or env): `LlmModel`, `LlmBaseUrl` (any OpenAI-compatible endpoint, e.g. Bedrock's),
-`LLM_REASONING_EFFORT`, `LLM_SERVICE_TIER`, the three `LIMIT_*` caps, `ReservedConcurrency`, `MonthlyBudgetUsd`.
+Template parameters: `LlmModel`, `LlmBaseUrl` (any OpenAI-compatible endpoint, e.g. Bedrock's), `LlmApiKeyParam`,
+`AlertEmail`, `MonthlyBudgetUsd`, `ReservedConcurrency`.
+
+Environment variables the code reads that the template does not expose as parameters (set them under
+`Globals.Function.Environment.Variables`): `LIMIT_PER_INSTALL` / `LIMIT_PER_IP` / `LIMIT_GLOBAL` (the template
+fixes them at 15 / 40 / 1500 per UTC day), `LLM_REASONING_EFFORT` (default `low`), `LLM_SERVICE_TIER`,
+`MAX_PAGE_CHARS`, `FETCH_TIMEOUT_S`, `FETCH_MAX_BYTES`, `MAX_IMAGE_BYTES`.
 
 > The template and model call have not been deployed or run against the live API yet; the unit tests use fakes.
 

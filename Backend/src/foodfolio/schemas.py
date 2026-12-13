@@ -5,8 +5,9 @@ two in sync: the app shows exactly the strings returned here.
 """
 
 from typing import Annotated, Literal
+from urllib.parse import urlsplit
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import AfterValidator, BaseModel, Field, model_validator
 
 UNITS = (
     "מיליליטר",
@@ -80,9 +81,29 @@ class ModelRecipe(BaseModel):
 # --- API ---------------------------------------------------------------------
 
 
+def split_url(value: str):
+    """`urlsplit`, with every way it can fail on a malformed link turned into ValueError.
+
+    urlsplit rejects things like "http://[::1" outright, and `.port` raises later for
+    "http://host:abc/"; both must surface as a bad request, not as a crash.
+    """
+    parts = urlsplit(value)  # ValueError: invalid IPv6 URL, and similar
+    parts.port  # noqa: B018 - ValueError when the port is not a number in range
+    return parts
+
+
+def _parseable_url(value: str) -> str:
+    split_url(value)
+    return value
+
+
+# A link the standard library can take apart; whether it is allowed is `fetch`'s decision.
+LinkUrl = Annotated[str, Field(min_length=8, max_length=2048), AfterValidator(_parseable_url)]
+
+
 class UrlImport(BaseModel):
     type: Literal["url"]
-    url: Annotated[str, Field(min_length=8, max_length=2048)]
+    url: LinkUrl
     # Text the other app shared along with the link (an Instagram or TikTok caption).
     text: Annotated[str, Field(max_length=30_000)] | None = None
     categories: list[Annotated[str, Field(max_length=40)]] = Field(
@@ -118,7 +139,7 @@ class HtmlImport(BaseModel):
     """A page the phone fetched itself, for sites that refuse requests from data centres."""
 
     type: Literal["html"]
-    url: Annotated[str, Field(min_length=8, max_length=2048)]
+    url: LinkUrl
     html: Annotated[str, Field(min_length=100, max_length=2_000_000)]
     # Text the other app shared along with the link (an Instagram or TikTok caption).
     text: Annotated[str, Field(max_length=30_000)] | None = None
