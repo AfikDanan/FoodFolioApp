@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Opens the recipe picker from Home on an emulator, with 27 recipes, and records what is drawn.
+# Walks through the app on an emulator with 27 sample recipes and records what is drawn on each screen.
 set -uo pipefail
 PKG=com.afikdanan.FoodfolioProject
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -49,8 +49,30 @@ adb shell "rm -f $DB/recipes.db-wal $DB/recipes.db-shm"
 adb push db/recipes.db "$DB/recipes.db"; adb shell "chown $OWNER $DB/recipes.db; restorecon $DB/recipes.db"
 
 launch; shot 04-home-27
-tap 04-home-27 "בחר מתכונים לבישול" && sleep 4 && shot 05-picker-27
-sleep 5; shot 06-picker-27-later
+# go <from> <label> <to>: tap a label on one captured screen, wait, and capture the next one
+go() { tap "$1" "$2" && sleep "${4:-3}" && shot "$3"; }
+back() { adb shell input keyevent BACK; sleep 2; }
+
+# cook: pick recipes, then a day, then now
+go 04-home-27 "בחר מתכונים לבישול" 05-picker
+R=$(grep -o 'content-desc="מתכון לדוגמה [0-9]*"' "$OUT/05-picker.xml" | head -2 | sed 's/content-desc="//;s/"//')
+A=$(echo "$R" | sed -n 1p); B=$(echo "$R" | sed -n 2p)
+tap 05-picker "$A"; sleep 1; go 05-picker "$B" 06-picked 2
+go 06-picked "בוחרים יום" 07-date-sheet; back
+go 06-picked "מבשלים עכשיו" 08-cook-plan 4
+go 08-cook-plan "מתחילים לבשל" 09-cooking 4
+
+# the other screens, each from a fresh start
+launch; shot 10-home
+go 10-home "מתכונים" 11-all-recipes
+go 11-all-recipes "תכנון" 12-meal-plan
+go 12-meal-plan "יום בישול" 13-cooking-day 4
+launch; go 10-home "קניות" 14-shopping
+go 10-home "הוספת מתכון" 15-add-menu
+go 15-add-menu "מקישור" 16-add-link
+launch; go 10-home "הגדרות" 17-settings
+launch; go 10-home "$(grep -o 'content-desc="מתכון לדוגמה [^"]*"' "$OUT/10-home.xml" | head -1 | sed 's/content-desc="//;s/"//')" 18-recipe
+
 adb logcat -d > "$OUT/logcat.txt"
-grep -iE "ReactNative|FATAL|AndroidRuntime" "$OUT/logcat.txt" | tail -60
-ls -la "$OUT"
+grep -E " E (ReactNative|AndroidRuntime)|FATAL|ReactNativeJS.*([Ee]rror|[Ww]arn)" "$OUT/logcat.txt" | tail -40
+ls "$OUT"
