@@ -20,6 +20,18 @@ tap() { # tap <xml name> <label>
 launch() { adb shell am force-stop "$PKG"; adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 > /dev/null; sleep "${1:-12}"; }
 
 curl -fsSL "$APK_URL" -o app.apk
+# Put this checkout's JavaScript into the APK (native code stays as built), so a JS change is checked without a full build.
+if [ "${USE_LOCAL_JS:-false}" = "true" ]; then
+  mkdir -p swap/assets
+  npx expo export:embed --platform android --dev false --entry-file node_modules/expo/AppEntry.js \
+    --bundle-output swap/assets/index.android.bundle --assets-dest swap/res || exit 1
+  (cd swap && zip -q -0 ../app.apk assets/index.android.bundle)
+  zip -q -d app.apk 'META-INF/*.SF' 'META-INF/*.RSA' 'META-INF/*.MF' || true
+  TOOLS=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+  "$TOOLS/zipalign" -p -f 4 app.apk aligned.apk && mv aligned.apk app.apk
+  keytool -genkeypair -keystore test.jks -storepass android -keypass android -alias test -dname CN=test -keyalg RSA -validity 30 2> /dev/null
+  "$TOOLS/apksigner" sign --ks test.jks --ks-pass pass:android app.apk || exit 1
+fi
 adb root; adb wait-for-device; sleep 2
 adb shell wm size 640x1280; adb shell wm density 260 # the default 320x640 device as a 393 dp wide phone
 adb install -r -g app.apk

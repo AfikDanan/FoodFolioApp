@@ -7,13 +7,20 @@ on:
       apk_url:
         type: string
         required: true
+      local_js:
+        type: boolean
+        default: false
+        description: Run this checkout's JavaScript inside that APK
 jobs:
   check:
     runs_on: linux-medium-nested-virtualization
     env:
       APK_URL: ${{ inputs.apk_url }}
+      USE_LOCAL_JS: ${{ inputs.local_js }}
     steps:
       - uses: eas/checkout
+      - uses: eas/install_node_modules
+        if: ${{ inputs.local_js }}
       - uses: eas/start_android_emulator
       - name: Drive the app
         run: bash testing/native/check.sh

@@ -7,11 +7,20 @@
 //
 // Text is measured roughly (0.55em per character, wrapped to the width it gets), which is enough to tell
 // "has room" from "has none". Modal children are laid out over the whole window, like the native Modal.
-import { loadYoga, Align, Direction, Display, Edge, FlexDirection, Gutter, Justify, MeasureMode, Overflow, PositionType, Wrap } from "yoga-layout/load";
+import { loadYoga, Align, Direction, Display, Edge, Errata, FlexDirection, Gutter, Justify, MeasureMode, Overflow, PositionType, Wrap } from "yoga-layout/load";
 import { StyleSheet } from "react-native";
 
 let yogaPromise;
 const yoga = () => (yogaPromise ||= loadYoga());
+
+// React Native lays out with every Yoga "errata" (old behaviours it keeps for compatibility) turned on, while the
+// yoga-layout package starts with none. One of them stretches a `flexGrow` child over all the free height while it
+// is measured, so without this a test passes on a screen that is blank on the phone.
+const newNode = (Y) => {
+  const config = Y.Config.create();
+  config.setErrata(Errata.All);
+  return Y.Node.createWithConfig(config);
+};
 
 const ALIGN = {
   auto: Align.Auto,
@@ -122,7 +131,7 @@ function build(Y, json, entries, parent) {
   if (json == null || typeof json === "string" || typeof json === "number") return null;
   if (Array.isArray(json)) return json.map((j) => build(Y, j, entries, parent));
   const style = StyleSheet.flatten(json.props?.style) || {};
-  const yn = Y.Node.create();
+  const yn = newNode(Y);
   applyStyle(Y, yn, style);
   const entry = { json, yn, parent, style, children: [] };
   entries.push(entry);
@@ -167,7 +176,7 @@ export async function nativeLayout(json, { width = 393, height = 852, rtl = true
   const Y = await yoga();
   const entries = [];
   const rootJson = Array.isArray(json) ? { type: "View", props: { style: { flex: 1 } }, children: json } : json;
-  const screen = Y.Node.create();
+  const screen = newNode(Y);
   screen.setWidth(width);
   screen.setHeight(height);
   const root = build(Y, rootJson, entries, null);

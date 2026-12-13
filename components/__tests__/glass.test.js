@@ -125,7 +125,7 @@ it("PressableScale puts layout props on the Pressable and looks on the scaled in
   );
   await act(async () => {});
   const flat = (st) => Object.assign({}, ...[st].flat(5).filter(Boolean));
-  expect(flat(screen.getByLabelText("x").props.style)).toEqual({ flex: 1 });
+  expect(flat(screen.getByLabelText("x").props.style)).toEqual({ flex: 1, flexDirection: "row" }); // see fillFrame
   const innerStyle = flat(screen.getByTestId("pressable-scale-inner").props.style);
   expect(innerStyle).toMatchObject({ backgroundColor: "red", flexGrow: 1 });
   expect(innerStyle.flex).toBeUndefined();
@@ -289,9 +289,8 @@ it("Glass puts padding and child layout on an inner view, frame styles on the fr
   const frameStyle = flatStyle(screen.getByTestId("g").props.style);
   expect(frameStyle.width).toBe(50);
   expect(frameStyle.padding).toBeUndefined();
-  expect(frameStyle.flexDirection).toBeUndefined();
   const innerStyle = flatStyle(screen.getByTestId("glass-content").props.style);
-  expect(innerStyle).toMatchObject({ padding: 12, flexDirection: "row", flexGrow: 1, alignSelf: "stretch" });
+  expect(innerStyle).toMatchObject({ padding: 12, flexDirection: "row", flexGrow: 1 });
 });
 
 it("the reduced-transparency Glass also keeps padding off the frame", async () => {

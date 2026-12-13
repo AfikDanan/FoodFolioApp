@@ -61,8 +61,16 @@ export function splitGlassStyle(style) {
   return { frame, content };
 }
 
-// Fills the frame so the layout is the same as when the children sat in it directly.
-const FILL = { flexGrow: 1, flexShrink: 1, alignSelf: "stretch" };
+// How an inner view fills the frame around it (frame styles in, { frame, inner } additions out).
+// Never `flexGrow: 1` in a frame whose height is left open: React Native then stretches it over all the free height while
+// it measures (Yoga's StretchFlexBasis), so a 44pt button becomes screen-tall and pushes the page off the screen.
+export function fillFrame(style) {
+  const has = (k) => style[k] !== undefined && style[k] !== null;
+  // The width is given: lay the frame out as a row, so the inner view grows sideways and stretches down to the real height.
+  if (has("flex") || has("flexGrow") || has("width")) return { frame: { flexDirection: "row" }, inner: { flexGrow: 1, flexShrink: 1 } };
+  if (has("height")) return { frame: null, inner: { flexGrow: 1, flexShrink: 1 } };
+  return { frame: null, inner: { flexShrink: 1, ...(has("minHeight") && { minHeight: style.minHeight }) } };
+}
 
 // Floating glass surface: blur + translucent gradient + bright border + shadow; solid when transparency is reduced.
 // The frame carries only frame styles; padding and child layout go to an inner view (see splitGlassStyle).
@@ -71,8 +79,9 @@ export function Glass({ variant = "light", radius = R.card, style, children, tes
   const solid = useSolidGlass();
   const spec = variant === "dark" ? G.darkGlass : G[variant] || G.light;
   const { frame: frameStyle, content } = splitGlassStyle(style);
-  const frame = [{ borderRadius: radius }, SHADOW, frameStyle];
-  const inner = <View testID="glass-content" style={[FILL, content]}>{children}</View>;
+  const fill = fillFrame(frameStyle);
+  const frame = [{ borderRadius: radius }, SHADOW, fill.frame, frameStyle];
+  const inner = <View testID="glass-content" style={[fill.inner, content]}>{children}</View>;
   if (solid) {
     return (
       <View
@@ -129,17 +138,18 @@ export function PressableScale({ onPress, style, scaleTo = 0.96, children, disab
     Animated.spring(scale, { toValue: v, ...SPRING.press, useNativeDriver: Platform.OS !== "web" }).start();
   };
   const { outer, inner } = splitLayoutStyle(style);
+  const fill = fillFrame(outer);
   return (
     <Pressable
       accessibilityRole="button"
       {...rest}
-      style={outer}
+      style={[fill.frame, outer]}
       disabled={disabled}
       onPress={onPress}
       onPressIn={() => to(scaleTo)}
       onPressOut={() => to(1)}
     >
-      <Animated.View testID="pressable-scale-inner" style={[{ flexGrow: 1 }, inner, { transform: [{ scale }] }]}>
+      <Animated.View testID="pressable-scale-inner" style={[fill.inner, inner, { transform: [{ scale }] }]}>
         {children}
       </Animated.View>
     </Pressable>
