@@ -243,6 +243,7 @@ export function useSheetDrag({ y, onClose, shouldClose, native, visibleRef }) {
   const topRef = useRef(null); // null until measured: then any downward drag is allowed
   const dragRef = useRef(null);
   const downRef = useRef(null); // pageY where the claimed finger went down
+  const startGrant = useRef(false); // the card took the touch when it began (nothing else wanted it)
   const travel = (g) => (downRef.current === null || !Number.isFinite(g.moveY) || g.moveY === 0 ? g.dy : g.moveY - downRef.current);
   const pan = useRef(
     PanResponder.create({
@@ -252,6 +253,18 @@ export function useSheetDrag({ y, onClose, shouldClose, native, visibleRef }) {
         });
         return false; // only observes; taps still reach buttons and rows
       },
+      // A touch that no button or row takes (plain text, the grabber, empty space) belongs to the card, so a drag
+      // that starts there works too. Android only offers the later move to the card when something owns the touch.
+      onStartShouldSetPanResponder: (e) => {
+        const h = e.touchHistory;
+        if (h && h.numberActiveTouches > 1) return false;
+        startGrant.current = true;
+        downRef.current = e.nativeEvent?.pageY ?? null;
+        return true;
+      },
+      // A drag claimed from the start may still be a scroll of content inside the card: let a native scroll view take
+      // it. A drag claimed on a downward move blocks native scrolling while the card follows the finger.
+      onShouldBlockNativeResponder: () => !startGrant.current,
       onMoveShouldSetPanResponderCapture: (e, g) => {
         // g.y0 is only set once this view is granted the touch, so read where the finger went down from the history
         const h = e.touchHistory;
@@ -261,7 +274,10 @@ export function useSheetDrag({ y, onClose, shouldClose, native, visibleRef }) {
         const inZone = topRef.current !== null && startY - topRef.current <= DRAG_ZONE;
         if (scrolled.current && !inZone) return false; // the content scrolls back up first
         const claim = g.dy > 6 && Math.abs(g.dy) > Math.abs(g.dx);
-        if (claim) downRef.current = startY;
+        if (claim) {
+          downRef.current = startY;
+          startGrant.current = false;
+        }
         return claim;
       },
       onPanResponderTerminationRequest: () => false,

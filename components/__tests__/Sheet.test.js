@@ -232,3 +232,38 @@ it("counts the swipe from where the finger went down, even when the card takes o
   });
   expect(onClose).toHaveBeenCalledTimes(1);
 });
+
+it("a drag that starts on plain text (no button takes the touch) belongs to the card and closes it", () => {
+  const { useSheetDrag } = require("../UI/kit");
+  const { renderHook } = require("@testing-library/react-native");
+  const onClose = jest.fn();
+  const y = new Animated.Value(0);
+  const { result } = renderHook(() => useSheetDrag({ y, onClose, shouldClose: (g) => g.dy > 100, native: false }));
+  const h = result.current.panHandlers;
+  dt = 1000;
+  const down = touch(300, 0, 20000, 300);
+  expect(h.onStartShouldSetResponder(down)).toBe(true);
+  act(() => {
+    h.onResponderGrant(down);
+    const end = touch(300, 180, 21000, 300);
+    h.onResponderMove(end);
+    h.onResponderRelease(end);
+  });
+  expect(onClose).toHaveBeenCalledTimes(1);
+});
+
+it("a tap on plain text in the card does not close it", () => {
+  const { useSheetDrag } = require("../UI/kit");
+  const { renderHook } = require("@testing-library/react-native");
+  const onClose = jest.fn();
+  const y = new Animated.Value(0);
+  const { result } = renderHook(() => useSheetDrag({ y, onClose, shouldClose: (g) => g.dy > 100 || g.vy > 1, native: false }));
+  const h = result.current.panHandlers;
+  const down = touch(300, 0, 30000, 300);
+  h.onStartShouldSetResponder(down);
+  act(() => {
+    h.onResponderGrant(down);
+    h.onResponderRelease(touch(300, 0, 30100, 300));
+  });
+  expect(onClose).not.toHaveBeenCalled();
+});

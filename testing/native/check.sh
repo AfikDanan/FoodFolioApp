@@ -100,6 +100,11 @@ go 26-recipe "+ לרשימת הקניות" 27-add-sheet
 read X Y < <(center 27-add-sheet "בחרו אילו מרכיבים להוסיף") && read IX IY < <(center 27-add-sheet "עגבניות" "$Y") \
   && echo "add-sheet swipe from $IX $IY" && drag_check 27-add-sheet "בחרו אילו מרכיבים להוסיף" "$IX" "$IY" 450 28-add-sheet-dragged \
   || echo "DRAG NOT RUN: add-to-list sheet never opened"
+# the same sheet again, dragged by its title (plain text, nothing tappable under the finger)
+go 28-add-sheet-dragged "+ לרשימת הקניות" 29-add-sheet-again
+read TX TY < <(center 29-add-sheet-again "הוספה לרשימת הקניות") \
+  && drag_check 29-add-sheet-again "הוספה לרשימת הקניות" "$TX" "$TY" 450 30-add-sheet-title-dragged \
+  || echo "DRAG NOT RUN: add-to-list sheet did not reopen"
 
 adb logcat -d > "$OUT/logcat.txt"
 grep -E " E (ReactNative|AndroidRuntime)|FATAL|ReactNativeJS.*([Ee]rror|[Ww]arn)" "$OUT/logcat.txt" | tail -40
