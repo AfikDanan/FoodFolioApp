@@ -3,16 +3,18 @@
 //
 // Raise POLICY_VERSION on any material change: every user sees the consent screen again,
 // with POLICY_CHANGES as the "what changed" line. Draft pending a lawyer's review (Linear AFI-25).
-// Text in [square brackets] is a placeholder the controller must fill before public launch.
+// Public web copy: docs/privacy/index.html (GitHub Pages), see PRIVACY_URL.
 
 export const POLICY_VERSION = "1.0";
-export const POLICY_EFFECTIVE = "[תאריך תחילה]";
+export const POLICY_EFFECTIVE = "13.12.2026";
 // One short line shown on the consent screen when an existing user is asked to approve a new version.
 export const POLICY_CHANGES = "";
 
-export const CONTROLLER = "[שם בעל השליטה במאגר]";
-export const CONTACT_EMAIL = "[כתובת דוא״ל לפניות פרטיות]";
-export const CONTACT_ADDRESS = "[כתובת למשלוח דואר]";
+export const CONTROLLER = "אפיק דנן (Afik Danan)";
+export const CONTACT_EMAIL = "afikdanan@gmail.com";
+export const CONTACT_ADDRESS = "אברהם עמיר 57 דירה 10, באר שבע";
+// The same text on the web (GitHub Pages from docs/), for the store listings.
+export const PRIVACY_URL = "https://afikdanan.github.io/FoodFolioApp/privacy/";
 
 // The consent screen's short summary. Each item: an Ionicons name and two lines.
 export const POLICY_SUMMARY = [
