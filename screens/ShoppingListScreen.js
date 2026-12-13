@@ -38,6 +38,8 @@ import {
 import Button from "../components/UI/Button";
 import LoadFailed from "../components/LoadFailed";
 import { F, G, SCREEN_PAD, useTabBarSpace } from "../constants/theme";
+import { track } from "../util/telemetry";
+import { EVENTS } from "../constants/telemetryEvents";
 
 function ShoppingListScreen({ navigation }) {
   const insets = useSafeAreaInsets();
@@ -141,6 +143,7 @@ function ShoppingListScreen({ navigation }) {
       Alert.alert(items.length ? "הכל כבר נאסף" : "הרשימה ריקה", "אין מוצרים לשיתוף");
       return;
     }
+    track(EVENTS.feature_used, { feature: "shopping_list_share" });
     try {
       await Share.share({ message });
     } catch (e) {

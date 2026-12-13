@@ -30,6 +30,8 @@ export function normalizePrefs(raw) {
     kitchen: normalizeKitchen(p.kitchen),
     reminder: normalizeReminder(p.reminder),
     nutritionMode: NUTRITION_MODES.includes(p.nutritionMode) ? p.nutritionMode : "inline",
+    // Share anonymous usage data (util/telemetry.js); on until the person switches it off.
+    telemetry: p.telemetry !== false,
   };
 }
 

@@ -16,6 +16,8 @@ import { fetchRecipeById, deleteRecipeById } from "../util/database";
 import { Glass, GlassButton, PressableScale } from "../components/UI/glass";
 import NutritionCard, { NutritionButton } from "../components/NutritionCard";
 import { fetchNutrition, formatLine, formatValue, readCached } from "../util/nutrition";
+import { track } from "../util/telemetry";
+import { EVENTS } from "../constants/telemetryEvents";
 import {
   Checkbox,
   QuantityStepper,
@@ -317,6 +319,7 @@ function RecipeDetailScreen({ navigation, route }) {
   // On demand: the first tap asks the backend, later taps use the cached estimate.
   const loadNutrition = async () => {
     setNutrition({ status: "loading", value: null });
+    track(EVENTS.feature_used, { feature: "nutrition" });
     try {
       const value = await fetchNutrition(recipe);
       setNutrition({ status: "ready", value });

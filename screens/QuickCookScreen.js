@@ -16,6 +16,8 @@ import { savePlannedCook } from "../util/planStore";
 import { syncPlannedReminder } from "../util/reminders";
 import { normalizeRecipe, relativeDay, timeLabel } from "../util/recipeUtils";
 import { F, G, R, T, SCREEN_PAD } from "../constants/theme";
+import { track } from "../util/telemetry";
+import { EVENTS } from "../constants/telemetryEvents";
 
 // Round selection mark: filled dark green with a check, or an empty grey ring.
 function Check({ on }) {
@@ -82,6 +84,7 @@ export default function QuickCookScreen({ navigation }) {
     const planned = { date, finishBy, items, at: Date.now() };
     try {
       await savePlannedCook(planned);
+      track(EVENTS.feature_used, { feature: "plan_cook_day" });
     } catch {
       toast("לא הצלחנו לשמור. נסו שוב");
       return;

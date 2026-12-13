@@ -38,3 +38,11 @@ describe("nutrition mode", () => {
     expect(normalizePrefs({ nutritionMode: "x" }).nutritionMode).toBe("inline");
   });
 });
+
+describe("telemetry", () => {
+  it("is on by default and only an explicit false turns it off", () => {
+    expect(normalizePrefs(null).telemetry).toBe(true);
+    expect(normalizePrefs({ telemetry: false }).telemetry).toBe(false);
+    expect(normalizePrefs({ telemetry: "no" }).telemetry).toBe(true);
+  });
+});
