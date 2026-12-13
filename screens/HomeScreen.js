@@ -17,7 +17,7 @@ import { clockOf } from "../util/kitchen";
 import { count } from "../util/hebrew";
 import { getPrefs } from "../util/prefs";
 import { mealForTime, mealHeading, suggestForMeal } from "../util/mealSuggestions";
-import { greeting, longDate, normalizeRecipe, relativeDay, sourceInfo, timeLabel } from "../util/recipeUtils";
+import { greeting, normalizeRecipe, relativeDay, sourceInfo, timeLabel } from "../util/recipeUtils";
 import { F, G, R, T, useTabBarSpace } from "../constants/theme";
 
 const PAD = 16;
@@ -128,7 +128,6 @@ function HomeScreen({ navigation }) {
         <View style={styles.body}>
           <View style={styles.header}>
             <View style={{ flex: 1 }}>
-              <Text style={styles.date}>{longDate(today)}</Text>
               <Text style={styles.greeting}>{greeting()}</Text>
             </View>
             <GlassButton icon="settings-outline" accessibilityLabel="הגדרות" onPress={() => navigation.navigate("Settings")} />
@@ -174,19 +173,7 @@ function HomeScreen({ navigation }) {
                 <Text style={styles.searchText}>{recipes.length === 1 ? "חיפוש במתכון אחד" : `חיפוש ב־${recipes.length} מתכונים`}</Text>
               </PressableScale>
 
-              <View style={styles.sectionRow}>
-                <View style={{ flex: 1 }}>
-                  {suggestions.length > 0 && (
-                    <>
-                      <Text style={styles.sectionTitle}>{mealHeading(meal)}</Text>
-                      <Text style={styles.sectionSub}>לפי השעה ביום</Text>
-                    </>
-                  )}
-                </View>
-                <PressableScale onPress={() => navigation.navigate("All Recipes")}>
-                  <Text style={styles.link}>כל המתכונים</Text>
-                </PressableScale>
-              </View>
+              {suggestions.length > 0 && <Text style={[styles.sectionTitle, styles.firstSection]}>{mealHeading(meal)}</Text>}
               {suggestions.length > 0 && (
                 <ScrollView
                   horizontal
@@ -215,7 +202,6 @@ function HomeScreen({ navigation }) {
                     style={styles.cta}
                     onPress={() => navigation.navigate("QuickCook")}
                   />
-                  <Text style={styles.caption}>מתכון אחד או כמה, עכשיו או ביום אחר</Text>
                 </View>
               )}
 
@@ -256,22 +242,18 @@ export default HomeScreen;
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: G.bg },
   body: { paddingHorizontal: PAD, gap: 14 },
-  header: { flexDirection: "row", alignItems: "flex-end", gap: 12 },
-  date: { fontFamily: F.body, fontSize: 15, color: G.label2 },
+  header: { flexDirection: "row", alignItems: "center", gap: 12 },
   greeting: { ...T.largeTitle },
   search: { height: 40, borderRadius: 20, backgroundColor: G.fill, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 14 },
   searchText: { fontFamily: F.body, fontSize: 16, color: G.label3 },
-  sectionRow: { flexDirection: "row", alignItems: "flex-start", marginTop: 10, marginHorizontal: 4, marginBottom: -4 },
   sectionTitle: { fontFamily: F.bold, fontSize: 20, color: G.label, marginHorizontal: 4, marginTop: 10 },
-  sectionSub: { fontFamily: F.body, fontSize: 13, color: G.label2, marginTop: 2 },
-  link: { fontFamily: F.medium, fontSize: 15, color: G.primary, marginTop: 4 },
+  firstSection: { marginTop: 20, marginHorizontal: 8, marginBottom: -4 },
   bleed: { marginHorizontal: -PAD, flexGrow: 0 },
   card: { width: 150, gap: 2 },
   cardImg: { width: 150, height: 150, borderRadius: 18, marginBottom: 6 },
   cardTitle: { fontFamily: F.semi, fontSize: 15, lineHeight: 19, color: G.label },
   cardMeta: { fontFamily: F.body, fontSize: 13, color: G.label2 },
   cta: { marginTop: 8 },
-  caption: { fontFamily: F.body, fontSize: 13, color: G.label2, textAlign: "center", marginTop: 6 },
   group: { backgroundColor: G.white, borderRadius: R.card, overflow: "hidden" },
   row: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 10, paddingHorizontal: 16, minHeight: 68 },
   divider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: G.sep },

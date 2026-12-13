@@ -2,6 +2,7 @@ import React from "react";
 import { render, waitFor, fireEvent } from "@testing-library/react-native";
 import HomeScreen from "../HomeScreen";
 import { fetchAllRecipesWithCategories } from "../../util/database";
+import { greeting, longDate } from "../../util/recipeUtils";
 import { loadCookRun, loadPlannedCook } from "../../util/planStore";
 
 const row = (id, title, extra = {}) => ({
@@ -60,17 +61,15 @@ it("shows the evening heading, the 3 newest recipes and the quick-cook button", 
   expect(navigation.navigate).toHaveBeenCalledWith("QuickCook");
 });
 
-it("hides the suggestions row when nothing suits the meal, but keeps the all-recipes link", async () => {
+it("hides the suggestions row when nothing suits the meal", async () => {
   jest.setSystemTime(new Date(2026, 11, 12, 8, 0)); // breakfast: the rows are mains and a meat dish
   const saved = mockRows;
   mockRows = [row(1, "עוף בבצל וערמונים"), row(2, "סטייק פרגית על ירקות בתנור"), row(3, "פרגיות עם אטריות ואורז"), row(4, "מרק כתומים", { categoryNames: "מרקים" })];
   try {
-    const { screen, navigation } = open();
-    await waitFor(() => expect(screen.getByText("כל המתכונים")).toBeTruthy());
+    const { screen } = open();
+    await waitFor(() => expect(screen.getByText("חיפוש ב־4 מתכונים")).toBeTruthy());
     expect(screen.queryByText("מתאים לארוחת בוקר")).toBeNull();
     expect(screen.queryByText("לפי השעה ביום")).toBeNull();
-    fireEvent.press(screen.getByText("כל המתכונים"));
-    expect(navigation.navigate).toHaveBeenCalledWith("All Recipes");
   } finally {
     mockRows = saved;
   }
@@ -89,13 +88,16 @@ it("suggests crepes at breakfast", async () => {
   }
 });
 
-it("search and all-recipes link navigate", async () => {
+it("search navigates, and the removed date line, all-recipes link, subtitle and caption are not on Home", async () => {
   const { screen, navigation } = open();
-  await waitFor(() => expect(screen.getByText("כל המתכונים")).toBeTruthy());
+  await waitFor(() => expect(screen.getByText("חיפוש ב־4 מתכונים")).toBeTruthy());
   fireEvent.press(screen.getByText("חיפוש ב־4 מתכונים"));
   expect(navigation.navigate).toHaveBeenCalledWith("All Recipes", { focusSearch: expect.any(Number) });
-  fireEvent.press(screen.getByText("כל המתכונים"));
-  expect(navigation.navigate).toHaveBeenCalledWith("All Recipes");
+  expect(screen.getByText(greeting())).toBeTruthy();
+  expect(screen.queryByText(longDate(new Date()))).toBeNull();
+  expect(screen.queryByText("כל המתכונים")).toBeNull();
+  expect(screen.queryByText("לפי השעה ביום")).toBeNull();
+  expect(screen.queryByText("מתכון אחד או כמה, עכשיו או ביום אחר")).toBeNull();
 });
 
 it("shows a resume hero for a fresh cook run and hides the quick-cook button", async () => {
