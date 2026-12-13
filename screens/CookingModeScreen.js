@@ -2,14 +2,17 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Alert, Platform, Vibration, View, Text, ScrollView, TouchableOpacity, StyleSheet } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useKeepAwake } from "expo-keep-awake";
+import { StatusBar } from "expo-status-bar";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { fetchRecipeById } from "../util/database";
 import { RoundButton, useToast } from "../components/UI/kit";
 import StepText from "../components/StepText";
+import LoadFailed from "../components/LoadFailed";
 import { parseIngredients, parseSteps } from "../util/recipeUtils";
 import { stepIngredientsFor, stepStages } from "../util/stepQuantities";
 import { useFocusEffect } from "@react-navigation/native";
-import { cancelAllTimerAlerts, cancelTimerAlert, scheduleTimerAlert, setCookingScreenActive } from "../util/timerAlerts";
+import { loadCookStep, saveCookStep } from "../util/planStore";
+import { cancelAllTimerAlerts, cancelTimerAlert, scheduleTimerAlert, setCookingScreenActive, warnIfSilent } from "../util/timerAlerts";
 import Button from "../components/UI/Button";
 import { F, G } from "../constants/theme";
 
@@ -29,14 +32,30 @@ function CookingModeScreen({ navigation, route }) {
   const insets = useSafeAreaInsets();
   const toast = useToast();
   const [recipe, setRecipe] = useState(null);
+  const [failed, setFailed] = useState(false);
   const [step, setStep] = useState(0);
   // Each step keeps its own timer: { endAt: ms, running: bool, remaining: seconds } (remaining is set while stopped)
   const [timers, setTimers] = useState({});
   const [, setTick] = useState(0); // re-render each second while a timer runs
 
   useEffect(() => {
-    fetchRecipeById(route.params.recipeId).then(setRecipe);
+    const id = route.params.recipeId;
+    (async () => {
+      const row = await fetchRecipeById(id).catch(() => null);
+      if (!row) return setFailed(true);
+      const saved = await loadCookStep(id);
+      if (saved) {
+        setStep(Math.min(saved.step, Math.max(0, parseSteps(row.instructions).length - 1)));
+        setTimers(saved.timers);
+      }
+      setRecipe(row);
+    })();
   }, [route.params.recipeId]);
+  useEffect(() => {
+    if (recipe && (step > 0 || Object.keys(timers).length)) {
+      saveCookStep({ recipeId: route.params.recipeId, step, timers }).catch(() => {});
+    }
+  }, [recipe, step, timers, route.params.recipeId]);
 
   const steps = useMemo(() => (recipe ? parseSteps(recipe.instructions) : []), [recipe]);
   // Amounts shown inside the steps: what the recipe page had on screen (servings,
@@ -107,6 +126,7 @@ function CookingModeScreen({ navigation, route }) {
         style: "destructive",
         onPress: () => {
           cancelAllTimerAlerts(`single:${recipeId}:`);
+          saveCookStep(null).catch(() => {});
           go();
         },
       },
@@ -124,7 +144,9 @@ function CookingModeScreen({ navigation, route }) {
     [navigation]
   );
 
+  if (failed) return <LoadFailed onBack={() => navigation.goBack()} />;
   if (!recipe) return <View style={styles.root} />;
+  if (!steps.length) return <LoadFailed message="במתכון הזה אין שלבי הכנה" onBack={() => navigation.goBack()} />;
 
   const text = steps[step] || "";
   const match = text.match(MINUTES_RE);
@@ -134,8 +156,10 @@ function CookingModeScreen({ navigation, route }) {
   const isLast = step === steps.length - 1;
   const finished = !!timer && !timer.running && timer.remaining === 0;
 
-  const ring = (k, endAt) =>
+  const ring = (k, endAt) => {
     scheduleTimerAlert({ key: `single:${recipeId}:${k}`, endAt, title: `⏰ ${recipe.title}`, body: "הטיימר הסתיים" });
+    warnIfSilent(toast);
+  };
 
   const timerAction = () => {
     const now = Date.now();
@@ -154,6 +178,10 @@ function CookingModeScreen({ navigation, route }) {
   };
 
   const close = () => (anyRunning ? confirmLeave() : navigation.goBack());
+  const finish = () => {
+    if (!anyRunning) saveCookStep(null).catch(() => {});
+    navigation.goBack();
+  };
 
   const timerLabel = !timer
     ? "הפעלת טיימר"
@@ -166,6 +194,7 @@ function CookingModeScreen({ navigation, route }) {
 
   return (
     <View style={[styles.root, { paddingTop: insets.top + 12, paddingBottom: Math.max(insets.bottom, 16) + 14 }]}>
+      <StatusBar style="light" />
       <View style={styles.header}>
         <Text style={styles.recipeTitle} numberOfLines={1}>
           {recipe.title}
@@ -205,6 +234,9 @@ function CookingModeScreen({ navigation, route }) {
       <View style={styles.footer}>
         <TouchableOpacity
           disabled={step === 0}
+          accessibilityRole="button"
+          accessibilityLabel="השלב הקודם"
+          accessibilityState={{ disabled: step === 0 }}
           style={[styles.prev, step === 0 && { opacity: 0.35 }]}
           onPress={() => setStep((s) => s - 1)}
         >
@@ -214,7 +246,7 @@ function CookingModeScreen({ navigation, route }) {
           variant="onDark"
           style={styles.next}
           title={isLast ? "סיום, בתיאבון" : "השלב הבא"}
-          onPress={() => (isLast ? navigation.goBack() : setStep((s) => s + 1))}
+          onPress={() => (isLast ? finish() : setStep((s) => s + 1))}
         />
       </View>
     </View>

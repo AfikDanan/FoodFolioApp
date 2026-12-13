@@ -45,7 +45,7 @@ function AutoFillSheet({
                 <Text style={styles.rowLabel}>{label}</Text>
                 <Text style={styles.rowSub}>{sub}</Text>
               </View>
-              <Toggle on={options[key]} onPress={() => onChange({ ...options, [key]: !options[key] })} />
+              <Toggle label={label} on={options[key]} onPress={() => onChange({ ...options, [key]: !options[key] })} />
             </TouchableOpacity>
           ))}
         </View>

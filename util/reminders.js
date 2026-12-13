@@ -36,7 +36,7 @@ export function sessionStartAt(session, recipes, kitchen, now = new Date()) {
   const [y, m, d] = session.date.split("-").map(Number);
   return planStart({
     totalMin: kitchenTotal(tracks, kitchen),
-    finishAt: finishDate(new Date(y, m - 1, d), time),
+    finishAt: finishDate(new Date(y, m - 1, d), time, now),
     now,
   }).startAt;
 }
@@ -126,7 +126,7 @@ export async function syncPlannedReminder({ planned, recipes, prefs, now = new D
     return null;
   }
   const [y, m, d] = planned.date.split("-").map(Number);
-  const { startAt } = planStart({ totalMin: kitchenTotal(tracks, prefs.kitchen), finishAt: finishDate(new Date(y, m - 1, d), time), now });
+  const { startAt } = planStart({ totalMin: kitchenTotal(tracks, prefs.kitchen), finishAt: finishDate(new Date(y, m - 1, d), time, now), now });
   const id = await scheduleCookReminder({ startAt, finishBy: time, count: tracks.length, prefs, kind: "quick", now });
   return id ? new Date(startAt.getTime() - prefs.reminder.lead * 60000) : null;
 }

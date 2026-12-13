@@ -36,6 +36,31 @@ describe("ingredientGroups", () => {
     expect(groups("שקדי מרק")).toEqual(["gluten"]);
   });
 
+  it("does not let a label hide an allergen it says nothing about", () => {
+    // פרווה means no milk and no meat: eggs and fish are still in it
+    expect(groups("מיונז פרווה")).toEqual(["egg"]);
+    expect(groups("ביצים (פרווה)")).toEqual(["egg"]);
+    expect(groups("רוטב דגים פרווה")).toEqual(["fish"]);
+    expect(groups("שמנת פרווה")).toEqual([]);
+    expect(groups("נקניק פרווה")).toEqual([]);
+  });
+
+  it("does not trust a label that is only one of the options", () => {
+    expect(groups("ביצה או תחליף טבעוני")).toEqual(["egg"]);
+    expect(groups("חלב (אפשר טבעוני)")).toEqual(["dairy"]);
+    expect(groups("קמח חיטה או קמח ללא גלוטן")).toEqual(["gluten"]);
+    expect(groups("גבינה לא טבעונית")).toEqual(["dairy"]);
+  });
+
+  it("knows cuts of meat that do not name the animal", () => {
+    expect(groups("סטייק")).toEqual(["meat"]);
+    expect(groups("2 חזה ללא עצם")).toEqual(["meat"]);
+    expect(groups("ירכיים")).toEqual(["meat"]);
+    expect(groups("סטייק כרובית")).toEqual([]);
+    expect(groups("חזה חציל")).toEqual([]);
+    expect(groups("סטייק טונה")).toEqual(["fish"]);
+  });
+
   it("trusts a name that says it is vegan or gluten free", () => {
     expect(groups("שניצל טבעוני")).toEqual([]);
     expect(groups("גבינה טבעונית")).toEqual([]);

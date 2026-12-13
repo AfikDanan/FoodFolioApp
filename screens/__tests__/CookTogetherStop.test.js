@@ -26,6 +26,7 @@ jest.mock("../../util/timerAlerts", () => ({
   scheduleTimerAlert: jest.fn(async () => "id"),
   cancelTimerAlert: jest.fn(async () => {}),
   cancelAllTimerAlerts: jest.fn(async () => {}),
+  warnIfSilent: jest.fn(),
   setCookingScreenActive: jest.fn(),
 }));
 jest.mock("../../util/reminders", () => ({

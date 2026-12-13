@@ -25,9 +25,6 @@ export function savePlan(plan, prep = {}) {
   return replaceMealPlan(slots);
 }
 
-export const loadCookDay = () => getMeta("cook_day");
-export const saveCookDay = (key) => setMeta("cook_day", key || "");
-
 // ---- The cooking day ------------------------------------------------------
 // One planned cooking day: when, for how many days and people, and what to cook.
 // { date: "YYYY-MM-DD", days, meals: [...], people, picks: { recipeId: meals },
@@ -65,7 +62,6 @@ export async function loadCookSession() {
 export async function saveCookSession(session) {
   const clean = normalizeCookSession(session);
   await setMeta("cook_session", clean ? JSON.stringify(clean) : "");
-  await saveCookDay(clean ? clean.date : "");
   return clean;
 }
 
@@ -80,6 +76,20 @@ export async function loadCookRun() {
   }
 }
 export const saveCookRun = (state) => setMeta("cook_run", state ? JSON.stringify(state) : "");
+
+// The place in a single recipe's cooking screen: { recipeId, step, timers }, so leaving it does not lose a running timer.
+const COOK_STEP_HOURS = 12;
+export async function loadCookStep(recipeId, now = Date.now()) {
+  try {
+    const s = JSON.parse((await getMeta("cook_step")) || "null");
+    if (!s || s.recipeId !== recipeId || !(now - s.at < COOK_STEP_HOURS * 3600000)) return null;
+    return { step: Number(s.step) || 0, timers: s.timers && typeof s.timers === "object" ? s.timers : {} };
+  } catch (e) {
+    return null;
+  }
+}
+export const saveCookStep = async (state) =>
+  setMeta("cook_step", state ? JSON.stringify({ ...state, at: Date.now() }) : "");
 
 // ---- A planned cook ---------------------------------------------------------
 // Recipes picked in "בחר מתכונים לבישול" for another day (or today at a set finish time):

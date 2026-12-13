@@ -5,6 +5,8 @@ import {
   parseIngredientLine,
   parseSteps,
   parseQty,
+  ingredientResolver,
+  displayUnit,
   guessDepartment,
   greeting,
   dateKey,
@@ -219,4 +221,63 @@ describe("sourceInfo", () => {
       expect(sourceInfo(url)).toBeNull();
     }
   );
+});
+
+describe("parseIngredientLine fractions", () => {
+  it.each([
+    ["½ כוס קמח", 0.5],
+    ["1½ כוסות קמח", 1.5],
+    ["1/2 כוס קמח", 0.5],
+    ["1 1/2 כוסות קמח", 1.5],
+    ["¼ כפית מלח", 0.25],
+    ["קמח ⅔ כוס", 2 / 3],
+  ])("%s", (line, qty) => {
+    expect(parseIngredientLine(line).quantity).toBeCloseTo(qty, 5);
+  });
+  it("round-trips what the edit screen writes", () => {
+    for (const q of [0.25, 1 / 3, 0.5, 2 / 3, 0.75, 1.5, 2.25, 3, 12]) {
+      const line = `${formatQty(q)} ${displayUnit(q, "כוס")} קמח`.replace(/\s+/g, " ");
+      const back = parseIngredientLine(line);
+      expect(back.name).toBe("קמח");
+      expect(back.quantity).toBeCloseTo(q, 2);
+    }
+  });
+});
+
+describe("formatQty small amounts", () => {
+  it("does not inflate a tiny amount to a quarter", () => {
+    expect(formatQty(0.05)).toBe("⅛");
+    expect(formatQty(0.1)).toBe("⅛");
+    expect(formatQty(0.25)).toBe("¼");
+  });
+});
+
+describe("ingredientResolver", () => {
+  const toLine = (i) => `${i.quantity} ${i.name}`;
+  const originals = [
+    { name: "מלח", quantity: 1, unit: "כפית", optional: true, department: "תבלינים" },
+    { name: "מלח", quantity: 2, unit: "כפית", department: "אחר" },
+  ];
+  it("keeps an unchanged ingredient as is, duplicates one by one", () => {
+    const r = ingredientResolver(originals, toLine);
+    expect(r("1 מלח")).toBe(originals[0]);
+    expect(r("2 מלח")).toBe(originals[1]);
+  });
+  it("keeps optional and department when only the amount changed", () => {
+    const r = ingredientResolver(originals, toLine);
+    const ing = r("3 כפית מלח");
+    expect(ing).toMatchObject({ name: "מלח", quantity: 3, optional: true, department: "תבלינים" });
+  });
+  it("parses a brand new line", () => {
+    const r = ingredientResolver(originals, toLine);
+    expect(r("2 ליטר חלב")).toMatchObject({ name: "חלב", quantity: 2 });
+  });
+});
+
+describe("categoryNamesOf", () => {
+  it("splits on the unit separator and allows commas in names", () => {
+    const { categoryNamesOf } = require("../recipeUtils");
+    expect(categoryNamesOf({ categoryNames: "א, ב\u001fג" })).toEqual(["א, ב", "ג"]);
+    expect(categoryNamesOf({ categoryNames: null })).toEqual([]);
+  });
 });

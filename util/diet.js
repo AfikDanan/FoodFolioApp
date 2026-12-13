@@ -63,9 +63,12 @@ const GROUPS = {
       "אסאדו", "שניצל", "נקניק", "נקניקיה", "נקניקייה", "קבב", "המבורגר", "פרגית", "פרגיות",
       "כרעיים", "כרעי", "שוקיים", "כנפיים", "כנפי", "כבד", "כבדי", "לבבות", "פסטרמה", "סלמי",
       "שווארמה", "אווז", "ברווז", "צלעות", "אוסובוקו", "שפונדרה", "בריסקט", "פילה בקר",
-      "קורנדביף", "מרגז", "צ׳וריסו", "צוריסו", "שייטל",
+      "קורנדביף", "מרגז", "צ׳וריסו", "צוריסו", "שייטל", "סטייק", "חזה", "ירכיים", "ירכי", "פולקע",
     ],
-    not: ["בשר קוקוס", "בשר מן הצומח", "חזה חציל"],
+    not: [
+      "בשר קוקוס", "בשר מן הצומח", "חזה חציל", "סטייק כרובית", "סטייק כרוב", "סטייק חציל", "סטייק פטריות",
+      "סטייק טופו", "סטייק סייטן", "סטייק טונה", "סטייק סלמון", "סטייק דג",
+    ],
   },
   pork: {
     words: ["חזיר", "בייקון", "פרושוטו", "פנצ׳טה", "פנצטה", "חמון", "שינקן", "בשר לבן", "קותלי"],
@@ -166,20 +169,27 @@ export const cleanName = (name) =>
     .replace(/\s+/g, " ")
     .trim();
 
-const ANIMAL = ["meat", "pork", "fish", "seafood", "gelatin", "dairy", "egg", "honey"];
+const FLESH = ["meat", "pork", "fish", "seafood"];
+// What each label on an ingredient rules out. פרווה says only "no milk, no meat": eggs and fish are still in it.
+const LABELS = [
+  { re: /טבעוני|מן הצומח/, without: [...FLESH, "gelatin", "dairy", "egg", "honey"] },
+  { re: /צמחוני/, without: FLESH },
+  { re: /פרווה/, without: ["meat", "pork", "dairy"] },
+  { re: /ללא גלוטן|נטול גלוטן/, without: ["gluten"] },
+];
+// "ביצה או תחליף טבעוני", "לא טבעוני": the label is not about the ingredient itself, so it hides nothing.
+const LABEL_IS_OPTION = /(?:^|[^א-ת])(?:או|לא|אפשר|ניתן|תחליף)(?=$|[^א-ת])/;
 
 /** Which groups an ingredient name belongs to, for example { dairy: true }. */
 export function ingredientGroups(name) {
   const text = cleanName(name);
   const out = {};
   if (!text) return out;
-  const gf = /ללא גלוטן|נטול גלוטן/.test(text);
-  const vegan = /טבעוני|מן הצומח|פרווה/.test(text);
-  const veggie = vegan || /צמחוני/.test(text);
+  const ruledOut = LABEL_IS_OPTION.test(text)
+    ? []
+    : LABELS.filter((l) => l.re.test(text)).flatMap((l) => l.without);
   for (const [key, g] of Object.entries(COMPILED)) {
-    if (key === "gluten" && gf) continue;
-    if (vegan && ANIMAL.includes(key)) continue;
-    if (veggie && ["meat", "pork", "fish", "seafood"].includes(key)) continue;
+    if (ruledOut.includes(key)) continue;
     let rest = text;
     for (const n of g.not) rest = rest.replace(n, " ");
     if (g.words.some((re) => re.test(rest))) out[key] = true;

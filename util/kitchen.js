@@ -15,13 +15,19 @@ const PREHEAT = /מחממים|מחמם|לחמם|חימום/;
 const STOVE =
   /סיר|מחבת|על (?:ה)?אש|מבשלים|לבשל|מטגנים|לטגן|מקפיצים|מרתיחים|להרתיח|מצמצמים|מאדים|צורבים|משחימים|קולים|מזהיבים|ווק|wok/i;
 
-/** "oven", "stove" or null (counter work, fridge, resting). Warming the oven up holds nothing. */
+/** "oven", "stove" or null (counter work, fridge, resting). Warming the oven up holds nothing (see heatsOven). */
 export function stepResource(text) {
   const s = String(text || "");
   if (OVEN.test(s)) return PREHEAT.test(s) && !/אופים|צולים|מכניסים/.test(s) ? null : "oven";
   if (STOVE.test(s)) return "stove";
   return null;
 }
+
+/** Does the step only heat the oven? It takes no slot, but it must not change the heat of a dish already baking. */
+export const heatsOven = (text) => {
+  const s = String(text || "");
+  return /תנור/.test(s) && PREHEAT.test(s) && stepResource(s) === null;
+};
 
 /** Oven temperature in °C named in a step ("180 מעלות", "200°"), or null. */
 export function stepTemp(text) {
@@ -64,10 +70,15 @@ export function normalizeKitchen(raw) {
 /** Spare minutes before serving: 10% of the kitchen time, 10 to 30 minutes. */
 export const serveBuffer = (totalMin) => Math.min(30, Math.max(10, Math.round(totalMin * 0.1)));
 
-/** The Date at "HH:MM" on `day` (only the date part of `day` counts). */
-export function finishDate(day, hhmm) {
+/**
+ * The Date at "HH:MM" on `day` (only the date part of `day` counts). With `now`,
+ * a time today that passed over 12 hours ago means the coming night: at 22:00, "00:30" is tomorrow's.
+ */
+export function finishDate(day, hhmm, now = null) {
   const [h, m] = String(hhmm).split(":").map(Number);
-  return new Date(day.getFullYear(), day.getMonth(), day.getDate(), h || 0, m || 0);
+  const at = (plusDays) => new Date(day.getFullYear(), day.getMonth(), day.getDate() + plusDays, h || 0, m || 0);
+  const isToday = !!now && day.toDateString() === now.toDateString();
+  return isToday && now - at(0) > 12 * 3600000 ? at(1) : at(0);
 }
 
 /** "HH:MM" moved by deltaMin, wrapping around midnight. */
@@ -106,7 +117,7 @@ export const clockOf = (d) => `${String(d.getHours()).padStart(2, "0")}:${String
 export function startLine({ totalMin, date, finishBy, now = new Date() }) {
   if (!normalizeTime(finishBy)) return null;
   const [y, mo, d] = String(date).split("-").map(Number);
-  const r = planStart({ totalMin, finishAt: finishDate(new Date(y, mo - 1, d), finishBy), now });
+  const r = planStart({ totalMin, finishAt: finishDate(new Date(y, mo - 1, d), finishBy, now), now });
   return r.late
     ? `כבר מאוחר להתחיל ב־${clockOf(r.startAt)} · אם מתחילים עכשיו, מוכן ב־${clockOf(r.readyIfNow)}`
     : `מתחילים ב־${clockOf(r.startAt)} כדי לסיים עד ${finishBy}`;

@@ -9,6 +9,7 @@ import {
   ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
+  Alert,
   StyleSheet,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
@@ -17,6 +18,7 @@ import * as ExpoImagePicker from "expo-image-picker";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   fetchAllCategories,
+  fetchAllRecipesWithCategories,
   insertRecipeWithCategories,
 } from "../util/database";
 import {
@@ -26,8 +28,11 @@ import {
   MAX_SCREENSHOTS,
   importFromText,
   toDraft,
+  normalizeUrl,
+  sameSource,
 } from "../util/importRecipe";
 import { isSocialUrl } from "../util/share";
+import { count } from "../util/hebrew";
 import {
   displayUnit,
   formatQty,
@@ -52,6 +57,16 @@ import { READ_INSTAGRAM_IN_WEBVIEW } from "../constants/config";
 
 // Loaded only when the feature is on, so switching the flag off never touches the native module.
 const CaptionReader = READ_INSTAGRAM_IN_WEBVIEW ? require("../components/CaptionReader").default : null;
+
+// Screens of a cooking session that is running: saving a recipe must not close them.
+const COOK_ROUTES = ["CookTogether", "CookingMode"];
+
+// Asks before an unsaved draft is thrown away.
+const confirmDiscard = (message, confirmLabel, onConfirm) =>
+  Alert.alert("לזרוק את הטיוטה?", message, [
+    { text: "להמשיך לערוך", style: "cancel" },
+    { text: confirmLabel, style: "destructive", onPress: onConfirm },
+  ]);
 
 const SOCIAL_ERRORS = ["needs-caption", "social-no-recipe"];
 
@@ -94,6 +109,18 @@ const ERRORS = {
     sub: "אפשר לשתף פחות מתכונים בכל פעם, או לייבא את המתכון כתמונה.",
   },
   network: { title: "אין חיבור לשרת", sub: "בדקו את החיבור לאינטרנט ונסו שוב." },
+  timeout: {
+    title: "השרת לא הגיב בזמן",
+    sub: "הייבוא לוקח יותר מדי זמן. אפשר לנסות שוב, או להדביק רק את טקסט המתכון.",
+  },
+  "bad-request": {
+    title: "לא הצלחנו לקרוא את הקישור או הטקסט",
+    sub: "בדקו שהקישור מלא ושהטקסט הוא מתכון, ונסו שוב.",
+  },
+  "text-too-long": {
+    title: "הטקסט ארוך מדי",
+    sub: "אפשר להדביק עד 30,000 תווים. כדאי להדביק רק את המתכון עצמו.",
+  },
   failed: { title: "הייבוא נכשל", sub: "משהו השתבש בצד שלנו. אפשר לנסות שוב, או להזין ידנית." },
 };
 
@@ -116,6 +143,11 @@ function AddRecipeScreen({ navigation, route }) {
   const [saving, setSaving] = useState(false);
   const [errorCode, setErrorCode] = useState(null);
   const stageTimer = useRef(null);
+  // Only the latest import may show its result; the running one can be cancelled.
+  const requestId = useRef(0);
+  const abortRef = useRef(null);
+  const savedRef = useRef(false);
+  const savingRef = useRef(false); // a ref, so a second tap while checking for duplicates is ignored
 
   const [categoriesLoaded, setCategoriesLoaded] = useState(false);
   const handledShare = useRef(null);
@@ -135,20 +167,45 @@ function AddRecipeScreen({ navigation, route }) {
     readerDone.current?.(text);
     readerDone.current = null;
   };
-  const importLink = async (link, names, text = "") => {
+  const importLink = async (link, names, text = "", opts) => {
     if (CaptionReader && /^https?:\/\/([\w-]+\.)?instagram\.com\//i.test(link)) {
       const caption = await readCaption(link);
-      if (caption) return importFromText(caption, names);
+      if (caption) return importFromText(caption, names, opts);
     }
-    return importFromUrl(link, names, text);
+    return importFromUrl(link, names, text, opts);
   };
+
+  // Work that would be lost if the screen closed: a draft under review, or a manual one being typed.
+  const hasDraft =
+    phase === "review" ||
+    phase === "multi" ||
+    (phase === "form" && tab === "manual" && !!(manual.title + manual.ingredients + manual.steps).trim());
+  const dirtyRef = useRef(false);
+  dirtyRef.current = hasDraft;
+
+  // Back button, swipe and the close button all end here.
+  useEffect(
+    () =>
+      navigation.addListener?.("beforeRemove", (e) => {
+        if (!dirtyRef.current || savedRef.current) return;
+        e.preventDefault();
+        confirmDiscard("יש כאן מתכון שעוד לא נשמר. אם תצאו, הוא יימחק.", "לזרוק", () => {
+          dirtyRef.current = false;
+          navigation.dispatch(e.data.action);
+        });
+      }),
+    [navigation]
+  );
 
   useEffect(() => {
     fetchAllCategories().then((c) => {
       setCategories(c || []);
       setCategoriesLoaded(true);
     });
-    return () => clearInterval(stageTimer.current);
+    return () => {
+      clearInterval(stageTimer.current);
+      abortRef.current?.abort();
+    };
   }, []);
 
   // Something was shared into the app (Instagram, TikTok, a browser...): import it right away.
@@ -158,22 +215,27 @@ function AddRecipeScreen({ navigation, route }) {
     if (!shared || !categoriesLoaded || handledShare.current === stamp) return;
     handledShare.current = stamp;
     const names = categories.map((c) => c.name);
-    if (shared.pdf) {
-      runImport(() => importFromPdf(shared.pdf, names));
-    } else if (shared.images?.length) {
-      setTab("photo");
-      setPhotos(shared.images);
-      runImport(() => importFromImages(shared.images, names));
-    } else if (shared.url) {
-      setTab("link");
-      setUrl(shared.url);
-      setPasted(shared.text || "");
-      runImport(() => importLink(shared.url, names, shared.text), shared.url);
-    } else if ((shared.text || "").length >= 20) {
-      setTab("link");
-      setPasted(shared.text);
-      runImport(() => importFromText(shared.text, names));
-    }
+    const start = () => {
+      if (shared.pdf) {
+        runImport((o) => importFromPdf(shared.pdf, names, o));
+      } else if (shared.images?.length) {
+        setTab("photo");
+        setPhotos(shared.images);
+        runImport((o) => importFromImages(shared.images, names, o));
+      } else if (shared.url) {
+        setTab("link");
+        setUrl(shared.url);
+        setPasted(shared.text || "");
+        runImport((o) => importLink(shared.url, names, shared.text, o), shared.url);
+      } else if ((shared.text || "").length >= 20) {
+        setTab("link");
+        setPasted(shared.text);
+        runImport((o) => importFromText(shared.text, names, o));
+      }
+    };
+    if (dirtyRef.current) {
+      confirmDiscard("הגיע תוכן חדש לשיתוף. להחליף את המתכון שעוד לא נשמר?", "להחליף", start);
+    } else start();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [route?.params?.at, categoriesLoaded]);
 
@@ -203,6 +265,11 @@ function AddRecipeScreen({ navigation, route }) {
   // `fromUrl` is the link being imported, used to word errors for Instagram and TikTok.
   // `fromImages`: the link is only the source of screenshots, not what was read.
   const runImport = async (work, fromUrl = null, { fromImages = false } = {}) => {
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+    const mine = ++requestId.current;
+    const isLatest = () => mine === requestId.current;
     setPhase("importing");
     setStage(0);
     clearInterval(stageTimer.current);
@@ -210,7 +277,8 @@ function AddRecipeScreen({ navigation, route }) {
     // we wait, but never past the last "preparing" stage until the reply lands.
     stageTimer.current = setInterval(() => setStage((s) => Math.min(s + 1, STAGES.length - 2)), 1600);
     try {
-      let result = await work();
+      let result = await work({ signal: controller.signal });
+      if (!isLatest()) return; // superseded or cancelled: its result is not wanted
       clearInterval(stageTimer.current);
       setStage(STAGES.length);
       if (Array.isArray(result)) {
@@ -228,6 +296,7 @@ function AddRecipeScreen({ navigation, route }) {
       setCategoryId(suggested ? suggested.id : null);
       setPhase("review");
     } catch (e) {
+      if (!isLatest()) return;
       clearInterval(stageTimer.current);
       const code = e.code || "failed";
       // A social post we could read but that holds no recipe usually has it in the
@@ -239,18 +308,25 @@ function AddRecipeScreen({ navigation, route }) {
     }
   };
 
+  const cancelImport = () => {
+    requestId.current += 1; // whatever is still running is now ignored
+    abortRef.current?.abort();
+    clearInterval(stageTimer.current);
+    finishReader("");
+    resetToForm();
+  };
+
   const submit = async () => {
     if (!canSubmit) return;
+    const link = normalizeUrl(url) || null; // a bare "example.com" becomes https://example.com
     if (tab === "link") {
       const names = categories.map((c) => c.name);
-      runImport(() =>
-        url.trim()
-          ? importLink(url.trim(), names, pasted)
-          : importFromText(pasted, names),
-        url.trim() || null
+      runImport(
+        (o) => (link ? importLink(link, names, pasted, o) : importFromText(pasted, names, o)),
+        link
       );
     } else if (tab === "photo") {
-      runImport(() => importFromImages(photos, categories.map((c) => c.name)), url.trim() || null, {
+      runImport((o) => importFromImages(photos, categories.map((c) => c.name), o), link, {
         fromImages: true,
       });
     } else {
@@ -325,13 +401,48 @@ function AddRecipeScreen({ navigation, route }) {
       }
     }
     toast(
-      saved === chosen.length ? `${saved} מתכונים נשמרו` : `נשמרו ${saved} מתוך ${chosen.length} מתכונים`
+      saved === chosen.length
+        ? saved === 1 ? "מתכון אחד נשמר" : `${saved} מתכונים נשמרו`
+        : `נשמרו ${saved} מתוך ${chosen.length} מתכונים`
     );
-    navigation.reset({ index: 0, routes: [{ name: "Home", params: { screen: "All Recipes" } }] });
+    resetKeepingCook({ name: "Home", params: { screen: "All Recipes" } });
+  };
+
+  // Replace the stack with Home (+ the saved recipe), but leave a running cooking session on it.
+  const resetKeepingCook = (...top) => {
+    savedRef.current = true; // saved: closing no longer needs a warning
+    const cooking = (navigation.getState?.().routes || []).filter((r) => COOK_ROUTES.includes(r.name));
+    const routes = [top[0], ...cooking, ...top.slice(1)];
+    navigation.reset({ index: routes.length - 1, routes });
+  };
+
+  // A recipe already saved from the same link, if any.
+  const findSameSource = async () => {
+    if (!draft.sourceUrl) return null;
+    try {
+      const rows = await fetchAllRecipesWithCategories();
+      return rows.find((r) => sameSource(r.source_url, draft.sourceUrl)) || null;
+    } catch (e) {
+      return null; // the check is a courtesy, never a reason to block saving
+    }
   };
 
   const save = async () => {
-    if (!draft.title.trim() || saving) return;
+    if (!draft.title.trim() || saving || savingRef.current) return;
+    savingRef.current = true;
+    const same = await findSameSource();
+    savingRef.current = false;
+    if (!same) return saveDraft();
+    Alert.alert("המתכון כבר קיים", `כבר שמרתם מתכון מהקישור הזה: ״${same.title}״.`, [
+      { text: "ביטול", style: "cancel" },
+      { text: "פתיחת המתכון", onPress: () => navigation.navigate("RecipeDisplay", { recipeId: same.id }) },
+      { text: "לשמור בכל זאת", onPress: saveDraft },
+    ]);
+  };
+
+  const saveDraft = async () => {
+    if (savingRef.current) return;
+    savingRef.current = true;
     setSaving(true);
     try {
       const id = await insertRecipeWithCategories({
@@ -348,12 +459,10 @@ function AddRecipeScreen({ navigation, route }) {
       });
       const cat = categories.find((c) => c.id === categoryId);
       toast(cat ? `נשמר ב״${cat.name}״` : "המתכון נשמר");
-      navigation.reset({
-        index: 1,
-        routes: [{ name: "Home" }, { name: "RecipeDisplay", params: { recipeId: id } }],
-      });
+      resetKeepingCook({ name: "Home" }, { name: "RecipeDisplay", params: { recipeId: id } });
     } catch (e) {
       console.error("Error saving recipe:", e);
+      savingRef.current = false;
       setSaving(false);
       toast("השמירה נכשלה, נסו שוב");
     }
@@ -367,7 +476,7 @@ function AddRecipeScreen({ navigation, route }) {
     const picked = await pickPhoto(false);
     if (!picked?.length) return; // cancelled: stay on this screen
     const link = url.trim() || null;
-    runImport(() => importFromImages(picked, categories.map((c) => c.name)), link, {
+    runImport((o) => importFromImages(picked, categories.map((c) => c.name), o), link, {
       fromImages: true,
     });
   };
@@ -399,7 +508,7 @@ function AddRecipeScreen({ navigation, route }) {
     }
     const uri = picked?.canceled ? null : picked?.assets?.[0]?.uri;
     if (!uri) return; // cancelled: stay on this screen
-    runImport(() => importFromPdf(uri, categories.map((c) => c.name)));
+    runImport((o) => importFromPdf(uri, categories.map((c) => c.name), o));
   };
 
   const resetToForm = (nextTab) => {
@@ -417,7 +526,7 @@ function AddRecipeScreen({ navigation, route }) {
 
       {phase === "form" && (
         <>
-          <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+          <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
           <ScrollView
             style={{ flex: 1 }}
             contentContainerStyle={styles.body}
@@ -580,6 +689,9 @@ function AddRecipeScreen({ navigation, route }) {
               );
             })}
           </View>
+          <TouchableOpacity style={[styles.secondary, { alignSelf: "center" }]} onPress={cancelImport}>
+            <Text style={styles.secondaryText}>ביטול</Text>
+          </TouchableOpacity>
         </View>
       )}
 
@@ -621,7 +733,7 @@ function AddRecipeScreen({ navigation, route }) {
                   multiline
                 />
                 <Text style={styles.meta}>
-                  {[draft.totalTime, `${draft.servings} מנות`].join(" · ")}
+                  {[draft.totalTime, count(draft.servings, "מנה אחת", "מנות")].join(" · ")}
                 </Text>
               </View>
             </View>
@@ -719,14 +831,14 @@ function AddRecipeScreen({ navigation, route }) {
               const cat = categories.find((c) => c.id === categoryIdFor(d));
               return (
                 <TouchableOpacity key={i} activeOpacity={0.8} style={styles.multiRow} onPress={toggle}>
-                  <Checkbox checked={keep.has(i)} onPress={toggle} />
+                  <Checkbox label={d.title} checked={keep.has(i)} onPress={toggle} />
                   <View style={{ flex: 1, gap: 2 }}>
                     <Text style={styles.multiTitle}>{d.title}</Text>
                     <Text style={styles.meta}>
                       {[
                         cat?.name,
-                        `${d.ingredients.length} מרכיבים`,
-                        `${d.steps.length} שלבים`,
+                        count(d.ingredients.length, "מרכיב אחד", "מרכיבים"),
+                        count(d.steps.length, "שלב אחד", "שלבים"),
                       ]
                         .filter(Boolean)
                         .join(" · ")}
@@ -737,7 +849,7 @@ function AddRecipeScreen({ navigation, route }) {
             })}
           </ScrollView>
           <Cta
-            label={keep.size ? `שמירת ${keep.size} מתכונים` : "בחרו מתכון אחד לפחות"}
+            label={keep.size ? `שמירת ${count(keep.size, "מתכון אחד", "מתכונים")}` : "בחרו מתכון אחד לפחות"}
             onPress={saveMany}
             disabled={keep.size === 0 || saving}
             bottom={insets.bottom}

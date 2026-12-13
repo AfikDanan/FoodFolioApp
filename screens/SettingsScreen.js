@@ -238,7 +238,7 @@ const SettingsScreen = () => {
                 <Text style={styles.rowLabel}>{MEAL_INFO[meal][0]}</Text>
                 {!!MEAL_INFO[meal][1] && <Text style={styles.rowSub}>{MEAL_INFO[meal][1]}</Text>}
               </View>
-              <Toggle on={meals.includes(meal)} onPress={() => toggleMeal(meal)} />
+              <Toggle label={MEAL_INFO[meal][0]} on={meals.includes(meal)} onPress={() => toggleMeal(meal)} />
             </TouchableOpacity>
           ))}
         </View>
@@ -257,6 +257,7 @@ const SettingsScreen = () => {
               <Text style={styles.rowSub}>הכמות מופיעה ליד כל מרכיב, בלי לחזור לרשימה</Text>
             </View>
             <Toggle
+              label="כמויות בתוך שלבי ההכנה"
               on={prefs.stepQuantities}
               onPress={() => savePrefs({ stepQuantities: !prefs.stepQuantities })}
             />
@@ -283,6 +284,7 @@ const SettingsScreen = () => {
               </Text>
             </View>
             <Toggle
+              label="ערכים תזונתיים"
               on={prefs.nutritionMode === "inline"}
               onPress={() => savePrefs({ nutritionMode: prefs.nutritionMode === "inline" ? "button" : "inline" })}
             />
@@ -398,7 +400,7 @@ const SettingsScreen = () => {
               <Text style={styles.rowLabel}>כשר</Text>
               <Text style={styles.rowSub}>בלי חזיר ופירות ים, ובלי בשר וחלב יחד</Text>
             </View>
-            <Toggle on={diet.kosher} onPress={() => saveDiet({ kosher: !diet.kosher })} />
+            <Toggle label="כשר" on={diet.kosher} onPress={() => saveDiet({ kosher: !diet.kosher })} />
           </TouchableOpacity>
           <TouchableOpacity
             activeOpacity={0.7}
@@ -410,6 +412,7 @@ const SettingsScreen = () => {
               <Text style={styles.rowSub}>במתכון בשרי יסומנו המרכיבים החלביים</Text>
             </View>
             <Toggle
+              label="בלי בשר וחלב באותו מתכון"
               on={diet.noMeatDairy}
               onPress={() => saveDiet({ noMeatDairy: !diet.noMeatDairy })}
             />

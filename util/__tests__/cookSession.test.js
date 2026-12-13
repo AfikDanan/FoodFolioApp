@@ -51,6 +51,17 @@ describe("reading a step", () => {
   it("tells hands-on work from waiting", () => {
     expect(classifyStep("צולים בתנור כשעה")).toMatchObject({ kind: "passive", minutes: 60 });
     expect(classifyStep("מכסים ומבשלים 7 דקות")).toMatchObject({ kind: "passive", minutes: 7 });
+    // hands stay busy for ten minutes too
+    expect(classifyStep("חותכים את הירקות 10 דקות.")).toMatchObject({ kind: "active", minutes: 10 });
+    expect(classifyStep("קוצצים בצל ומבשלים 20 דקות")).toMatchObject({ kind: "passive", minutes: 20 });
+    expect(classifyStep("לשים את הבצק 10 דקות")).toMatchObject({ kind: "active", minutes: 10 });
+    expect(classifyStep("מטגנים את הבצל 15 דקות")).toMatchObject({ kind: "active", minutes: 15 });
+    expect(classifyStep("צורבים את הבשר ומבשלים שעה")).toMatchObject({ kind: "passive", minutes: 60 });
+    // a long stew keeps its real length, so its timer does not ring an hour early
+    expect(classifyStep("מבשלים על אש נמוכה 4 שעות")).toMatchObject({ kind: "passive", minutes: 240 });
+    // a day in the fridge is outside today's cooking, like overnight
+    expect(classifyStep("משרים במקרר 24 שעות")).toMatchObject({ kind: "active", minutes: 3 });
+    expect(stepMinutes("מגישים בשעה 20:00")).toBeNull();
     expect(classifyStep("מטגנים את הבצל 5 דקות")).toMatchObject({ kind: "active", minutes: 5 });
     expect(classifyStep("מבשלים 15 דקות תוך כדי ערבוב")).toMatchObject({ kind: "active", minutes: 15 });
     expect(classifyStep("חותכים ירקות").kind).toBe("active");
@@ -261,6 +272,22 @@ describe("the oven and the burners", () => {
     const tracks = buildTracks([{ r: chicken }, { r: cake }]);
     const [a, b] = ovenSpans(simulate(tracks, undefined, null, roomy));
     expect(overlap(a, b)).toBe(false);
+  });
+
+  it("does not send the cook to heat the oven to 200° while a cake bakes at 170°", () => {
+    const tracks = buildTracks([{ r: cake }, { r: veg }]);
+    // the cake is in the oven, the vegetables are at "heat the oven to 200"
+    let run = startRun(tracks);
+    run = completeStep(tracks, run, 0, T0);
+    run = completeStep(tracks, run, 0, T0);
+    run = completeStep(tracks, run, 0, T0);
+    expect(run[0].phase).toBe("waiting");
+    expect(blockedBy(tracks, run, 1, roomy)).toBe("oven");
+    // and the plan says the same
+    const p = simulate(tracks, undefined, null, roomy);
+    const [baking] = ovenSpans(p);
+    const heat = p.order.find((o) => o.ti === 1 && o.si === 0);
+    expect(heat.at < baking.start || heat.at >= baking.end).toBe(true);
   });
 
   it("shares a 2-slot oven at the same temperature", () => {

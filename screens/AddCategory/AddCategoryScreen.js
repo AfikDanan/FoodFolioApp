@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import { View, Text, TextInput, Image, TouchableOpacity, StyleSheet, Alert } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import * as ExpoImagePicker from "expo-image-picker";
@@ -8,6 +8,7 @@ import { F, G, SCREEN_PAD } from "../../constants/theme";
 const AddCategoryScreen = ({ navigation }) => {
   const [categoryName, setCategoryName] = useState("");
   const [categoryImage, setCategoryImage] = useState("");
+  const saving = useRef(false); // a ref, so a second tap in the same frame is ignored too
 
   const pickImage = async () => {
     const perm = await ExpoImagePicker.requestMediaLibraryPermissionsAsync();
@@ -16,21 +17,22 @@ const AddCategoryScreen = ({ navigation }) => {
     if (!result.canceled) setCategoryImage(result.assets[0].uri);
   };
 
-  const handleSaveCategory = async () => {
-    if (!categoryName.trim()) {
-      Alert.alert("שגיאה", "נא להזין שם קטגוריה", [{ text: "אישור" }]);
-      return;
-    }
+  const fail = (message) => Alert.alert("שגיאה", message, [{ text: "אישור" }]);
 
+  const handleSaveCategory = async () => {
+    if (saving.current) return;
+    const name = categoryName.trim();
+    if (!name) return fail("נא להזין שם קטגוריה");
+    saving.current = true;
     try {
-      const { success } = await insertCategory(categoryName, categoryImage);
-      if (success) {
-        navigation.goBack();
-      } else {
-        console.log("Failed to add category");
-      }
+      const { success } = await insertCategory(name, categoryImage);
+      if (success) navigation.goBack();
+      else fail("לא הצלחנו לשמור את הקטגוריה. נסו שוב");
     } catch (error) {
-      console.error("Error saving category:", error);
+      console.warn("Error saving category:", error);
+      fail("לא הצלחנו לשמור את הקטגוריה. נסו שוב");
+    } finally {
+      saving.current = false;
     }
   };
 

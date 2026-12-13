@@ -120,3 +120,17 @@ describe("notificationBehavior", () => {
     expect(notificationBehavior(other)).toEqual({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: false, shouldSetBadge: false });
   });
 });
+
+it("tells the cook once when notifications are off, and says nothing when they are on", async () => {
+  const { warnIfSilent } = require("../timerAlerts");
+  const N = require("expo-notifications");
+  const toast = jest.fn();
+  _resetTimerAlerts();
+  N.getPermissionsAsync.mockResolvedValue({ granted: true });
+  await warnIfSilent(toast);
+  expect(toast).not.toHaveBeenCalled();
+  N.getPermissionsAsync.mockResolvedValue({ granted: false, canAskAgain: false });
+  await warnIfSilent(toast);
+  await warnIfSilent(toast);
+  expect(toast).toHaveBeenCalledTimes(1);
+});

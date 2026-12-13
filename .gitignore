@@ -37,9 +37,8 @@ yarn-error.*
 
 /FinalProjectSCE
 
-package-lock.json
 yarn.lock
-package.json
+.idea/
 # Backend
 Backend/.venv/
 Backend/**/__pycache__/

@@ -82,4 +82,47 @@ describe("AddCategoryScreen", () => {
       expect(navigationMock.goBack).not.toHaveBeenCalled();
     });
   });
+
+  it("rejects a name that is only spaces", async () => {
+    const { getByPlaceholderText, getByText } = render(<AddCategoryScreen navigation={navigationMock} />);
+    insertCategory.mockClear();
+    fireEvent.changeText(getByPlaceholderText("שם קטגוריה"), "   ");
+    fireEvent.press(getByText("שמור"));
+    await waitFor(() => expect(Alert.alert).toHaveBeenCalledWith("שגיאה", "נא להזין שם קטגוריה", [{ text: "אישור" }]));
+    expect(insertCategory).not.toHaveBeenCalled();
+  });
+
+  it("saves the trimmed name", async () => {
+    insertCategory.mockResolvedValue({ success: true, id: 1 });
+    const { getByPlaceholderText, getByText } = render(<AddCategoryScreen navigation={navigationMock} />);
+    fireEvent.changeText(getByPlaceholderText("שם קטגוריה"), "  סלטים ");
+    fireEvent.press(getByText("שמור"));
+    await waitFor(() => expect(insertCategory).toHaveBeenCalledWith("סלטים", ""));
+  });
+
+  it("tells the user when saving fails or throws", async () => {
+    const { getByPlaceholderText, getByText } = render(<AddCategoryScreen navigation={navigationMock} />);
+    fireEvent.changeText(getByPlaceholderText("שם קטגוריה"), "בישול");
+    insertCategory.mockResolvedValueOnce({ success: false });
+    fireEvent.press(getByText("שמור"));
+    await waitFor(() => expect(Alert.alert).toHaveBeenCalledWith("שגיאה", "לא הצלחנו לשמור את הקטגוריה. נסו שוב", [{ text: "אישור" }]));
+    Alert.alert.mockClear();
+    insertCategory.mockRejectedValueOnce(new Error("db"));
+    fireEvent.press(getByText("שמור"));
+    await waitFor(() => expect(Alert.alert).toHaveBeenCalledWith("שגיאה", "לא הצלחנו לשמור את הקטגוריה. נסו שוב", [{ text: "אישור" }]));
+    expect(navigationMock.goBack).not.toHaveBeenCalled();
+  });
+
+  it("ignores a second tap while saving", async () => {
+    let finish;
+    insertCategory.mockClear();
+    insertCategory.mockImplementation(() => new Promise((res) => (finish = res)));
+    const { getByPlaceholderText, getByText } = render(<AddCategoryScreen navigation={navigationMock} />);
+    fireEvent.changeText(getByPlaceholderText("שם קטגוריה"), "קינוחים");
+    fireEvent.press(getByText("שמור"));
+    fireEvent.press(getByText("שמור"));
+    expect(insertCategory).toHaveBeenCalledTimes(1);
+    finish({ success: true, id: 1 });
+    await waitFor(() => expect(navigationMock.goBack).toHaveBeenCalledTimes(1));
+  });
 });

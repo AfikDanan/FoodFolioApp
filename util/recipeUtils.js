@@ -3,6 +3,7 @@ import { singularUnits } from "./unitConversion";
 
 const SNAPS = [
   [0, ""],
+  [0.125, "⅛"],
   [0.25, "¼"],
   [1 / 3, "⅓"],
   [0.5, "½"],
@@ -16,6 +17,7 @@ const SNAPS = [
 export function formatQty(value) {
   const n = Number(value);
   if (!isFinite(n) || n <= 0) return "¼";
+  if (n < 0.1875) return "⅛"; // a pinch is not a quarter
   if (n >= 10) return String(Math.round(n));
   let whole = Math.floor(n);
   const frac = n - whole;
@@ -172,7 +174,19 @@ export function guessDepartment(name) {
   return "אחר";
 }
 
+const GLYPHS = { "¼": 0.25, "½": 0.5, "¾": 0.75, "⅓": 1 / 3, "⅔": 2 / 3, "⅛": 0.125 };
+const FRACTION = /^(\d+)?([¼½¾⅓⅔⅛])$|^(\d+)\/(\d+)$/;
+
+// "½", "1½", "1/2" -> number, else null (a plain number is handled by the caller)
+function fractionToken(w) {
+  const m = w.match(FRACTION);
+  if (!m) return null;
+  if (m[2]) return (m[1] ? parseInt(m[1], 10) : 0) + GLYPHS[m[2]];
+  return parseInt(m[4], 10) ? parseInt(m[3], 10) / parseInt(m[4], 10) : null;
+}
+
 // "חלב 2 ליטר" -> { name, quantity, unit, department }
+// The amount may be 2, 1.5, ½, 1½, 1/2 or "1 1/2".
 export function parseIngredientLine(line) {
   const tokens = String(line)
     .trim()
@@ -182,10 +196,23 @@ export function parseIngredientLine(line) {
   let quantity = null;
   let unit = null;
   const rest = [];
-  for (const w of tokens) {
-    if (quantity === null && /^\d+([.,]\d+)?$/.test(w)) {
-      quantity = parseFloat(w.replace(",", "."));
-      continue;
+  for (let i = 0; i < tokens.length; i++) {
+    const w = tokens[i];
+    if (quantity === null) {
+      const frac = fractionToken(w);
+      if (frac !== null) {
+        quantity = frac;
+        continue;
+      }
+      if (/^\d+$/.test(w) && tokens[i + 1] && /^(\d+\/\d+|[¼½¾⅓⅔⅛])$/.test(tokens[i + 1])) {
+        quantity = parseInt(w, 10) + fractionToken(tokens[i + 1]);
+        i += 1;
+        continue;
+      }
+      if (/^\d+([.,]\d+)?$/.test(w)) {
+        quantity = parseFloat(w.replace(",", "."));
+        continue;
+      }
     }
     if (!unit && UNIT_MAP[w]) {
       unit = UNIT_MAP[w];
@@ -200,6 +227,38 @@ export function parseIngredientLine(line) {
     unit: unit || "יחידה",
     department: guessDepartment(name),
   };
+}
+
+/**
+ * For saving an edited ingredient list: returns `line => ingredient`. A line that
+ * reads exactly as a stored ingredient gives that ingredient back untouched; a
+ * line with the same name but another amount keeps its optional flag and
+ * department. Each stored ingredient is used once, so repeated names stay apart.
+ * `resolver.untouched` lists, per resolved ingredient with a name, the stored index
+ * it kept unchanged (else -1): this is what remaps the estimated-amount markers.
+ */
+export function ingredientResolver(originals, toLine) {
+  const used = new Set();
+  const take = (test) => {
+    const i = originals.findIndex((o, k) => !used.has(k) && test(o));
+    if (i >= 0) used.add(i);
+    return i;
+  };
+  const resolve = (line) => {
+    const same = take((o) => toLine(o) === line);
+    if (same >= 0) {
+      resolve.untouched.push(same);
+      return originals[same];
+    }
+    const parsed = parseIngredientLine(line);
+    const k = take((o) => o.name === parsed.name);
+    if (parsed.name) resolve.untouched.push(-1);
+    if (k < 0) return parsed;
+    const { quantity: _q, unit: _u, ...kept } = originals[k];
+    return { ...kept, ...parsed, department: originals[k].department || parsed.department };
+  };
+  resolve.untouched = [];
+  return resolve;
 }
 
 const GREETING_HOURS = [
@@ -270,8 +329,13 @@ export function hasPhoto(image) {
   return typeof image === "string" && image.startsWith("file");
 }
 
+// Category names are joined with the unit separator, so a name may hold a comma.
+export function categoryNamesOf(recipe) {
+  return recipe?.categoryNames ? String(recipe.categoryNames).split("\u001f") : [];
+}
+
 export function categoryList(recipe) {
-  return recipe?.categoryNames ? recipe.categoryNames.split(",") : [];
+  return categoryNamesOf(recipe);
 }
 
 const PLURAL_UNITS = {

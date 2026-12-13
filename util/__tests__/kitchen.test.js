@@ -79,6 +79,15 @@ describe("finishing by a set time", () => {
     expect(r.startAt).toEqual(new Date(2026, 11, 11, 21, 12));
   });
 
+  it("takes a time after midnight, picked in the evening, as the coming night", () => {
+    const evening = new Date(2026, 11, 11, 22, 0);
+    expect(finishDate(evening, "00:30", evening)).toEqual(new Date(2026, 11, 12, 0, 30));
+    // a little late is late, not tomorrow
+    expect(finishDate(evening, "20:00", evening)).toEqual(new Date(2026, 11, 11, 20, 0));
+    // another day is left as it was picked
+    expect(finishDate(new Date(2026, 11, 13), "00:30", evening)).toEqual(new Date(2026, 11, 13, 0, 30));
+  });
+
   it("moves a clock time in steps and wraps around midnight", () => {
     expect(shiftTime("23:45", 15)).toBe("00:00");
     expect(shiftTime("00:00", -15)).toBe("23:45");

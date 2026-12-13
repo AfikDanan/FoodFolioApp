@@ -17,6 +17,7 @@ jest.mock("../../util/timerAlerts", () => ({
   scheduleTimerAlert: jest.fn(async () => "id"),
   cancelTimerAlert: jest.fn(async () => {}),
   cancelAllTimerAlerts: jest.fn(async () => {}),
+  warnIfSilent: jest.fn(),
   setCookingScreenActive: jest.fn(),
 }));
 jest.mock("@react-navigation/native", () => {
@@ -151,5 +152,58 @@ describe("leaving with a running timer", () => {
     expect(setCookingScreenActive).toHaveBeenCalledWith(true);
     screen.unmount();
     expect(setCookingScreenActive).toHaveBeenLastCalledWith(false);
+  });
+});
+
+describe("leaving and coming back", () => {
+  const { fetchRecipeById } = require("../../util/database");
+  const row = { id: 1, title: "מרק", servings: 4, ingredients: "[]", instructions: JSON.stringify({ 1: "חותכים.", 2: "מבשלים 10 דקות." }) };
+  let meta;
+  beforeEach(() => {
+    meta = {};
+    const db = require("../../util/database");
+    db.getMeta = jest.fn(async (k) => meta[k] ?? null);
+    db.setMeta = jest.fn(async (k, v) => void (meta[k] = v));
+    fetchRecipeById.mockImplementation(async () => row);
+  });
+  const show = () => {
+    const navigation = { goBack: jest.fn() };
+    return { navigation, ...render(<CookingModeScreen navigation={navigation} route={{ params: { recipeId: 1 } }} />) };
+  };
+
+  it("returns to the same step with its timer still running", async () => {
+    const first = show();
+    await waitFor(() => expect(first.getByText("השלב הבא")).toBeTruthy());
+    fireEvent.press(first.getByText("השלב הבא"));
+    fireEvent.press(first.getByText("הפעלת טיימר"));
+    await act(async () => {});
+    first.unmount();
+    nowMs += 4 * 60000;
+    const second = show();
+    await waitFor(() => expect(second.getByText("06:00")).toBeTruthy());
+    expect(second.getByText("שלב 2 מתוך 2")).toBeTruthy();
+  });
+
+  it("starts over after the recipe was finished", async () => {
+    const first = show();
+    await waitFor(() => expect(first.getByText("השלב הבא")).toBeTruthy());
+    fireEvent.press(first.getByText("השלב הבא"));
+    fireEvent.press(first.getByText("סיום, בתיאבון"));
+    expect(first.navigation.goBack).toHaveBeenCalledTimes(1);
+    await act(async () => {});
+    first.unmount();
+    const second = show();
+    await waitFor(() => expect(second.getByText("שלב 1 מתוך 2")).toBeTruthy());
+  });
+
+  it.each([
+    ["the recipe cannot be loaded", async () => { throw new Error("x"); }, "לא הצלחנו לטעון את המתכון"],
+    ["the recipe has no steps", async () => ({ ...row, instructions: "{}" }), "במתכון הזה אין שלבי הכנה"],
+  ])("offers a way back when %s", async (_n, fetch, text) => {
+    fetchRecipeById.mockImplementation(fetch);
+    const s = show();
+    await waitFor(() => expect(s.getByText(text)).toBeTruthy());
+    fireEvent.press(s.getByText("חזרה"));
+    expect(s.navigation.goBack).toHaveBeenCalled();
   });
 });

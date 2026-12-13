@@ -26,6 +26,15 @@ import { F, G, SPRING, useTabBarSpace } from "../../constants/theme";
 import getImageSource from "../../util/image";
 import { departments } from "../../constants/recipeConstants";
 import { hasPhoto, tintFor } from "../../util/recipeUtils";
+import { useReducedMotion } from "./a11y";
+
+const MIN_TARGET = 44;
+// hitSlop that grows a w x h control to the 44pt minimum touch target without changing how it looks.
+const hitSlopFor = (w, h) => {
+  const x = Math.max(0, Math.ceil((MIN_TARGET - w) / 2));
+  const y = Math.max(0, Math.ceil((MIN_TARGET - h) / 2));
+  return { top: y, bottom: y, left: x, right: x };
+};
 
 export function RoundButton({ icon, onPress, size = 40, bg = G.fill, color = G.label, style, accessibilityLabel }) {
   return (
@@ -82,6 +91,10 @@ export function Chip({ label, on, onPress, icon }) {
     <TouchableOpacity
       activeOpacity={0.8}
       onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ selected: !!on }}
+      hitSlop={hitSlopFor(0, 34)}
       style={[kit.chip, { backgroundColor: bg, borderColor: border }]}
     >
       <Text style={[kit.chipText, { color: on ? G.white : G.label }]}>{label}</Text>
@@ -90,11 +103,14 @@ export function Chip({ label, on, onPress, icon }) {
   );
 }
 
-export function Checkbox({ checked, onPress, round = true, size = 22 }) {
+export function Checkbox({ checked, onPress, round = true, size = 22, label }) {
   return (
     <TouchableOpacity
       onPress={onPress}
-      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+      accessibilityRole="checkbox"
+      accessibilityLabel={label}
+      accessibilityState={{ checked: !!checked }}
+      hitSlop={hitSlopFor(size, size)}
       style={{
         width: size,
         height: size,
@@ -112,11 +128,16 @@ export function Checkbox({ checked, onPress, round = true, size = 22 }) {
 }
 
 export function Stepper({ value, onChange, min = 1, max = 99 }) {
+  const slop = hitSlopFor(36, 36);
   return (
     <View style={kit.stepper}>
       <TouchableOpacity
         style={[kit.stepBtn, { backgroundColor: G.fill }]}
         onPress={() => onChange(Math.max(min, value - 1))}
+        accessibilityRole="button"
+        accessibilityLabel="הפחתה"
+        accessibilityState={{ disabled: value <= min }}
+        hitSlop={slop}
       >
         <Ionicons name="remove" size={18} color={G.label} />
       </TouchableOpacity>
@@ -124,6 +145,10 @@ export function Stepper({ value, onChange, min = 1, max = 99 }) {
       <TouchableOpacity
         style={[kit.stepBtn, { backgroundColor: G.primary }]}
         onPress={() => onChange(Math.min(max, value + 1))}
+        accessibilityRole="button"
+        accessibilityLabel="הוספה"
+        accessibilityState={{ disabled: value >= max }}
+        hitSlop={slop}
       >
         <Ionicons name="add" size={18} color={G.white} />
       </TouchableOpacity>
@@ -207,6 +232,7 @@ export function useSheetDrag({ y, onClose, shouldClose, native, visibleRef }) {
 // Plain bottom sheet over a scrim. Slides in and out itself (so it can follow a finger) and closes on a swipe down
 // from its top strip (past 120px or a fast flick) or a tap on the scrim.
 export function Sheet({ visible, onClose, onClosed, children, radius = 28 }) {
+  const reduced = useReducedMotion();
   const insets = useSafeAreaInsets();
   const { height: H } = Dimensions.get("window");
   const native = Platform.OS !== "web";
@@ -223,23 +249,29 @@ export function Sheet({ visible, onClose, onClosed, children, radius = 28 }) {
     if (wasMounted.current && !mounted) closedRef.current?.();
     wasMounted.current = mounted;
   }, [mounted]);
+  useToastInModal(visible); // toasts draw inside this Modal while it is open (see ToastOutlet)
 
   useEffect(() => {
     if (visible) {
       setMounted(true);
-      y.setValue(H);
-      Animated.spring(y, { toValue: 0, ...SPRING.sheet, useNativeDriver: native }).start();
-      Animated.timing(fade, { toValue: 1, duration: 220, useNativeDriver: native }).start();
+      if (reduced) {
+        y.setValue(0);
+        Animated.timing(fade, { toValue: 1, duration: SPRING.fade, useNativeDriver: native }).start();
+      } else {
+        y.setValue(H);
+        Animated.spring(y, { toValue: 0, ...SPRING.sheet, useNativeDriver: native }).start();
+        Animated.timing(fade, { toValue: 1, duration: 220, useNativeDriver: native }).start();
+      }
     } else if (mounted) {
       // an interrupted fade still unmounts (an invisible Modal would block touches) unless it was reopened meanwhile
       Animated.timing(fade, { toValue: 0, duration: SPRING.fade, useNativeDriver: native }).start(({ finished } = {}) => {
         if (!finished && visibleRef.current) return;
         setMounted(false);
       });
-      Animated.spring(y, { toValue: H, ...SPRING.sheet, useNativeDriver: native }).start();
+      if (!reduced) Animated.spring(y, { toValue: H, ...SPRING.sheet, useNativeDriver: native }).start();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [visible]);
+  }, [visible, reduced]);
 
   const { panHandlers, onFrameLayout } = useSheetDrag({
     y,
@@ -251,7 +283,7 @@ export function Sheet({ visible, onClose, onClosed, children, radius = 28 }) {
 
   if (!mounted) return null;
   return (
-    <Modal visible transparent animationType="none" onRequestClose={onClose}>
+    <Modal visible transparent animationType="none" onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
       <Animated.View style={[StyleSheet.absoluteFill, { opacity: fade, backgroundColor: G.scrim }]}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="סגירה" />
       </Animated.View>
@@ -263,7 +295,8 @@ export function Sheet({ visible, onClose, onClosed, children, radius = 28 }) {
               borderTopLeftRadius: radius,
               borderTopRightRadius: radius,
               paddingBottom: 34 + Math.max(0, insets.bottom - 20),
-              transform: [{ translateY: y }],
+              transform: [{ translateY: reduced ? 0 : y }],
+              opacity: reduced ? fade : 1,
             },
           ]}
         >
@@ -273,6 +306,7 @@ export function Sheet({ visible, onClose, onClosed, children, radius = 28 }) {
           </View>
         </Animated.View>
       </View>
+      <ToastOutlet inModal />
     </Modal>
   );
 }
@@ -442,11 +476,15 @@ export function DepartmentIcon({ name, size = 30 }) {
 }
 
 // Pill switch used by the auto-fill options.
-export function Toggle({ on, onPress }) {
+export function Toggle({ on, onPress, label }) {
   return (
     <TouchableOpacity
       activeOpacity={0.8}
       onPress={onPress}
+      accessibilityRole="switch"
+      accessibilityLabel={label}
+      accessibilityState={{ checked: !!on }}
+      hitSlop={hitSlopFor(44, 26)}
       style={{
         width: 44,
         height: 26,
@@ -472,6 +510,16 @@ export function Toggle({ on, onPress }) {
         }}
       />
     </TouchableOpacity>
+  );
+}
+
+// "Nothing here" text with optional actions below it (for example a clear-filters or add button as children).
+export function EmptyState({ text, children }) {
+  return (
+    <View style={kit.emptyBox}>
+      <Text style={kit.emptyText}>{text}</Text>
+      {children}
+    </View>
   );
 }
 
@@ -605,6 +653,8 @@ export const kit = StyleSheet.create({
     lineHeight: 20,
     textAlign: "center",
   },
+  emptyBox: { alignItems: "center", gap: 6, paddingBottom: 12 },
+  emptyText: { fontFamily: F.body, fontSize: 15, color: G.label2, textAlign: "center", paddingVertical: 24 },
   sectionRow: {
     flexDirection: "row",
     justifyContent: "space-between",

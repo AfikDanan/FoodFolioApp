@@ -14,6 +14,7 @@ import { cancelCookReminder } from "../util/reminders";
 import { buildTracks, minutesLeft } from "../util/cookSession";
 import { resolveItems } from "../util/cookItems";
 import { clockOf } from "../util/kitchen";
+import { count } from "../util/hebrew";
 import { getPrefs } from "../util/prefs";
 import { mealForTime, mealHeading, suggestForMeal } from "../util/mealSuggestions";
 import { greeting, longDate, normalizeRecipe, relativeDay, sourceInfo, timeLabel } from "../util/recipeUtils";
@@ -31,16 +32,29 @@ function HomeScreen({ navigation }) {
   const toast = useToast();
   const [recipes, setRecipes] = useState([]);
   const [loaded, setLoaded] = useState(false);
+  const [failed, setFailed] = useState(false);
   const [saved, setSaved] = useState(null);
   const [planned, setPlanned] = useState(null); // { date, finishBy, items } picked for another time
   const today = new Date();
   const meal = mealForTime(today);
 
   const load = useCallback(async () => {
-    const [rows, run, plannedCook] = await Promise.all([fetchAllRecipesWithCategories(), loadCookRun(), loadPlannedCook()]);
-    setRecipes((rows || []).map(normalizeRecipe));
-    setSaved(run && Date.now() - (run.at || 0) < OPEN_HOURS * 3600 * 1000 && Array.isArray(run.items) ? run : null);
-    setPlanned(plannedCook);
+    // The cook run and the planned cook only add cards: when they cannot be read the rest of the screen still works.
+    const optional = (read) => read().catch(() => null);
+    try {
+      const [rows, run, plannedCook] = await Promise.all([
+        fetchAllRecipesWithCategories(),
+        optional(loadCookRun),
+        optional(loadPlannedCook),
+      ]);
+      setRecipes((rows || []).map(normalizeRecipe));
+      setSaved(run && Date.now() - (run.at || 0) < OPEN_HOURS * 3600 * 1000 && Array.isArray(run.items) ? run : null);
+      setPlanned(plannedCook);
+      setFailed(false);
+    } catch (e) {
+      console.warn("Home load failed:", e);
+      setFailed(true);
+    }
     setLoaded(true);
   }, []);
 
@@ -80,7 +94,7 @@ function HomeScreen({ navigation }) {
     const when = relativeDay(new Date(y, m - 1, d));
     return {
       dishes,
-      caption: `מתוכנן ל${when} · ${dishes.length === 1 ? "מתכון אחד" : `${dishes.length} מתכונים`}`,
+      caption: `מתוכנן ל${when} · ${count(dishes.length, "מתכון אחד", "מתכונים")}`,
       line: planned.finishBy ? `מוכן ב־${planned.finishBy}` : dishes.map((r) => r.title).join(" · "),
     };
   }, [planned, recipes]);
@@ -125,7 +139,7 @@ function HomeScreen({ navigation }) {
             <CookHero
               testID="home-resume"
               recipe={session.dishes[0]}
-              caption={`מבשלים עכשיו · ${session.dishes.length === 1 ? "מתכון אחד" : `${session.dishes.length} מתכונים`}`}
+              caption={`מבשלים עכשיו · ${count(session.dishes.length, "מתכון אחד", "מתכונים")}`}
               line={session.line}
               onPress={resume}
             >
@@ -140,7 +154,12 @@ function HomeScreen({ navigation }) {
             )
           )}
 
-          {loaded && recipes.length === 0 ? (
+          {failed && !recipes.length ? (
+            <View style={styles.empty}>
+              <Text style={styles.emptyText}>לא הצלחנו לטעון את המתכונים</Text>
+              <Button title="ניסיון חוזר" variant="secondary" style={styles.cta} onPress={load} />
+            </View>
+          ) : loaded && recipes.length === 0 ? (
             <View style={styles.empty}>
               <Text style={styles.emptyText}>עדיין אין מתכונים. מוסיפים את הראשון ומתחילים לבשל.</Text>
               <Button
@@ -153,7 +172,7 @@ function HomeScreen({ navigation }) {
             <>
               <PressableScale accessibilityRole="search" style={styles.search} onPress={search}>
                 <Ionicons name="search" size={18} color={G.label3} />
-                <Text style={styles.searchText}>חיפוש ב־{recipes.length} מתכונים</Text>
+                <Text style={styles.searchText}>{recipes.length === 1 ? "חיפוש במתכון אחד" : `חיפוש ב־${recipes.length} מתכונים`}</Text>
               </PressableScale>
 
               <View style={styles.sectionRow}>

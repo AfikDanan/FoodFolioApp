@@ -11,6 +11,7 @@ import { addItem, removeItem, resolveItems } from "../util/cookItems";
 import { mealForTime, mealShort, suggestForMeal } from "../util/mealSuggestions";
 import { buildTracks, kitchenTotal } from "../util/cookSession";
 import { getPrefs, usePrefs } from "../util/prefs";
+import { count } from "../util/hebrew";
 import { savePlannedCook } from "../util/planStore";
 import { syncPlannedReminder } from "../util/reminders";
 import { normalizeRecipe, relativeDay, timeLabel } from "../util/recipeUtils";
@@ -93,7 +94,8 @@ export default function QuickCookScreen({ navigation }) {
   const sheetClosed = () => {
     if (!backAfterClose.current) return;
     backAfterClose.current = false;
-    navigation.goBack();
+    // something shared into the app may have opened over this screen: leave that one alone
+    if (navigation.isFocused?.() !== false) navigation.goBack();
   };
 
   const renderGroup = (list) => (
@@ -101,7 +103,7 @@ export default function QuickCookScreen({ navigation }) {
       {list.map((r, i) => {
         const on = items.some((x) => x.id === r.id);
         const noSteps = r.steps.length === 0;
-        const meta = [r.time ? timeLabel(r.time) : null, noSteps ? "אין שלבים" : r.servings ? `${r.servings} מנות` : null]
+        const meta = [r.time ? timeLabel(r.time) : null, noSteps ? "אין שלבים" : r.servings ? count(r.servings, "מנה אחת", "מנות") : null]
           .filter(Boolean)
           .join(" · ");
         return (

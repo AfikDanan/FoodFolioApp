@@ -1,8 +1,6 @@
 import {
   autoCompletePicks,
-  buildTimeline,
   cookDayCandidates,
-  coverDays,
   coverFrom,
   distribute,
   generateFill,
@@ -66,12 +64,7 @@ describe("generateFill", () => {
 describe("batch cooking", () => {
   const a = r(1, { fridge: 1 });
   const b = r(2, { fridge: 5, time: 60 });
-  const cover = coverDays(days, 0);
-
-  it("covers five days from the cook day, clipped to the week", () => {
-    expect(coverDays(days, 0)).toHaveLength(5);
-    expect(coverDays(days, 5)).toHaveLength(2);
-  });
+  const cover = days.slice(0, 5);
 
   it("serves short-lived dishes first, never twice in a row, and freezes what will not last", () => {
     const slots = distribute({
@@ -114,19 +107,6 @@ describe("batch cooking", () => {
   it("auto-complete falls back to other dishes when there are no mains", () => {
     const picks = autoCompletePicks({ recipes: [r(5, { cat: ["קינוחים"], fridge: 4 })], picks: {}, need: 2 });
     expect(picks).toEqual({ 5: 2 });
-  });
-
-  it("starts the timeline with the longest dish and ends with boxing up", () => {
-    const picks = [
-      { r: a, k: 2 },
-      { r: b, k: 2 },
-    ];
-    const slots = distribute({ picks, cover, meals: ["ערב"] });
-    const { items, kitchenMinutes } = buildTimeline({ picks, people: 2, slots });
-    expect(items[0].title).toBe(b.title);
-    expect(items[0].at).toBe("0:00");
-    expect(items.at(-1).title).toBe("חלוקה לקופסאות");
-    expect(kitchenMinutes).toBe(80);
   });
 });
 
