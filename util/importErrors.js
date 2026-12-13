@@ -8,18 +8,22 @@ export const IMPORT_ERRORS = {
   "fetch-blocked": {
     title: "האתר לא מאפשר קריאה אוטומטית",
     sub: "אפשר להעתיק את טקסט המתכון מהאתר ולהדביק אותו כאן, או לצלם מסך ולייבא כתמונה.",
+    later: "האתר לא מאפשר קריאה אוטומטית. אפשר להוסיף ידנית: להדביק את טקסט המתכון או לבחור צילום מסך.",
   },
   "needs-caption": {
     title: "לא הצלחנו לקרוא את הפוסט",
     sub: "כנראה שזה פוסט מחשבון פרטי: גם אם אתם עוקבים אחריו, FoodFolio לא רואה אותו. צלמו מסך של הפוסט אחרי שפתחתם את הכיתוב המלא (״עוד״), ובחרו כאן את צילומי המסך, עד " + MAX_SCREENSHOTS + ".",
+    later: "כנראה שזה פוסט מחשבון פרטי, ו-FoodFolio לא רואה אותו. אפשר להוסיף אותו ידנית עם צילומי מסך של הכיתוב המלא.",
   },
   "social-no-recipe": {
     title: "לא מצאנו מתכון בטקסט של הפוסט",
     sub: "לפעמים המתכון נמצא בתגובות או בסרטון עצמו. צלמו מסך של המקום שבו הוא כתוב ובחרו כאן את צילומי המסך.",
+    later: "לפעמים המתכון נמצא בתגובות או בסרטון עצמו. אפשר להוסיף אותו ידנית: להדביק את הטקסט או לבחור צילומי מסך.",
   },
   "bad-file": {
     title: "לא הצלחנו לקרוא את הקובץ",
     sub: "אפשר לשתף לכאן קובץ PDF של מתכונים. אם זה PDF סרוק, צלמו אותו ויבאו כתמונה.",
+    later: "אפשר להוסיף את המתכון ידנית. אם זה PDF סרוק, אפשר לבחור צילומי מסך שלו.",
   },
   "too-large": {
     title: "הקובץ גדול מדי",
@@ -43,6 +47,12 @@ export const IMPORT_ERRORS = {
 
 /** The copy for an error code; an unknown code reads as the generic failure. */
 export const errorFor = (code) => IMPORT_ERRORS[code] || IMPORT_ERRORS.failed;
+
+/** The sub text for the failed-import sheet: `later` (written for after tapping manual add) when there is one. */
+export const sheetTextFor = (code) => {
+  const e = errorFor(code);
+  return e.later || e.sub;
+};
 
 const hostOf = (url) => String(url || "").trim().match(/^https?:\/\/(?:[^@/?#]*@)?([^/?#:]+)/i)?.[1]?.toLowerCase();
 

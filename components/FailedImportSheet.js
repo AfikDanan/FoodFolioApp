@@ -2,7 +2,7 @@ import React, { useRef } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { GlassSheet, ltrProps, ltrStyle } from "./UI/glass";
 import Button from "./UI/Button";
-import { errorFor } from "../util/importErrors";
+import { sheetTextFor } from "../util/importErrors";
 import { ALIGN_START, F, G, T } from "../constants/theme";
 
 // What to do with a link that could not be imported in the background.
@@ -12,13 +12,13 @@ export default function FailedImportSheet({ job, onClose, onClosed, onRetry, onM
   const last = useRef(job);
   if (job) last.current = job; // the content stays while the sheet fades out
   const shown = last.current;
-  const copy = errorFor(shown?.error);
+  const text = sheetTextFor(shown?.error);
   return (
     <GlassSheet visible={!!job} onClose={onClose} onClosed={onClosed}>
       {shown ? (
         <View style={styles.body}>
           <Text style={styles.title}>לא הצלחנו לשמור את המתכון</Text>
-          <Text style={styles.sub}>{copy.sub}</Text>
+          <Text style={styles.sub}>{text}</Text>
           <View style={styles.pill} {...ltrProps}>
             <Text style={styles.link} numberOfLines={1} ellipsizeMode="tail">
               {shown.url}
