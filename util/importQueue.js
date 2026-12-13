@@ -12,6 +12,7 @@ import { sameSource } from "./importRecipe";
 import { socialKind } from "./importErrors";
 import { notifyAlreadySaved, notifyImported, notifyImportFailed } from "./importAlerts";
 import { track } from "./telemetry";
+import { hasConsent } from "./privacyConsent";
 import { EVENTS } from "../constants/telemetryEvents";
 
 // Links shared into the app are saved in the import_queue table and imported one at a time, without a review step.
@@ -32,6 +33,7 @@ const defaultDeps = {
   importLink,
   saveImportedRecipe,
   sameSource,
+  hasConsent: () => hasConsent(),
   notifyAlreadySaved,
   notifyImported,
   notifyImportFailed,
@@ -141,6 +143,8 @@ export function createImportQueue(overrides = {}) {
 
   /** Imports every pending job. A call while a run is in progress asks it to look again, and returns the same promise. */
   function runQueue() {
+    // Nothing goes to the backend before the privacy policy is approved; jobs wait, and start() runs them after.
+    if (!d.hasConsent()) return Promise.resolve();
     if (running) {
       again = true;
       return running;

@@ -23,6 +23,7 @@ import { splitShared } from "./util/share";
 import { loadShoppingList } from "./util/shopping";
 import { loadMeals } from "./util/mealSettings";
 import { loadPrefs } from "./util/prefs";
+import { needsConsent } from "./util/privacyConsent";
 import { initTelemetry, trackScreen } from "./util/telemetry";
 import { notificationBehavior } from "./util/timerAlerts";
 import { enqueueShare, startImportQueue } from "./util/importQueue";
@@ -39,6 +40,8 @@ import QuickCookScreen from "./screens/QuickCookScreen";
 import AddRecipeScreen from "./screens/AddRecipeScreen";
 import AddCategoryScreen from "./screens/AddCategory/AddCategoryScreen";
 import SettingsScreen from "./screens/SettingsScreen";
+import PrivacyPolicyScreen from "./screens/PrivacyPolicyScreen";
+import PrivacyConsent from "./components/PrivacyConsent";
 import MyTabs from "./components/MyTabs";
 import { ToastProvider, useToast } from "./components/UI/kit";
 import Button from "./components/UI/Button";
@@ -201,6 +204,8 @@ export default function App() {
   const [startupFailed, setStartupFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [navReady, setNavReady] = useState(false);
+  // Until the current privacy policy is approved the consent screen replaces the app, and nothing is sent anywhere.
+  const [consentNeeded, setConsentNeeded] = useState(false);
   const [fontsLoaded, fontError] = useFonts({
     Heebo_300Light,
     Heebo_400Regular,
@@ -223,7 +228,9 @@ export default function App() {
         await loadShoppingList(); // primes the cart badge
         await loadMeals();
         await loadPrefs();
-        initTelemetry(); // not awaited: never holds up startup, never throws
+        const needed = needsConsent();
+        if (!needed) initTelemetry(); // not awaited: never holds up startup, never throws
+        setConsentNeeded(needed);
         setDbInitialized(true);
       } catch (e) {
         console.warn("Application setup failed:", e);
@@ -250,6 +257,25 @@ export default function App() {
         <ActivityIndicator size="large" color={G.primary} />
         <Text style={{ marginTop: 10, color: G.label2 }}>טוען...</Text>
       </View>
+    );
+  }
+
+  // The shared-link provider stays mounted, so a share that arrives now is held until the person approves.
+  if (consentNeeded) {
+    return (
+      <ShareIntentProvider options={SHARE_INTENT_OPTIONS}>
+      <RtlRoot>
+      <SafeAreaProvider>
+        <StatusBar style="dark" />
+        <PrivacyConsent
+          onAccepted={() => {
+            setConsentNeeded(false);
+            initTelemetry();
+          }}
+        />
+      </SafeAreaProvider>
+      </RtlRoot>
+      </ShareIntentProvider>
     );
   }
 
@@ -321,6 +347,11 @@ export default function App() {
               name="Settings"
               component={SettingsScreen}
               options={{ title: "הגדרות" }}
+            />
+            <Stack.Screen
+              name="PrivacyPolicy"
+              component={PrivacyPolicyScreen}
+              options={{ title: "מדיניות פרטיות" }}
             />
           </Stack.Navigator>
         </NavigationContainer>

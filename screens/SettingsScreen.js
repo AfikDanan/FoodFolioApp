@@ -1,11 +1,10 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   View,
   Text,
   TextInput,
   StyleSheet,
   TouchableOpacity,
-  Linking,
   ScrollView,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
@@ -21,7 +20,9 @@ import { normalizeRecipe } from "../util/recipeUtils";
 import { BURNERS, OVEN_SLOTS } from "../util/kitchen";
 import { ALLERGENS, DIET_STYLES } from "../util/diet";
 import { seedSampleData } from "../util/devSeed";
-import { setTelemetryEnabled } from "../util/telemetry";
+import * as Clipboard from "expo-clipboard";
+import { getTelemetryId, setTelemetryEnabled } from "../util/telemetry";
+import { formatConsentDate } from "../util/privacyConsent";
 import { Glass, PressableScale } from "../components/UI/glass";
 import { F, G, R, SCREEN_PAD } from "../constants/theme";
 
@@ -163,8 +164,12 @@ function LeadPill({ label, on, onPress }) {
   );
 }
 
-const SettingsScreen = () => {
+const SettingsScreen = ({ navigation }) => {
   const toast = useToast();
+  const [telemetryId, setTelemetryId] = useState("");
+  useEffect(() => {
+    getTelemetryId().then((id) => setTelemetryId(id || ""), () => {});
+  }, []);
   const meals = useMeals();
   const prefs = usePrefs();
   const diet = prefs.diet;
@@ -208,9 +213,10 @@ const SettingsScreen = () => {
     setTelemetryEnabled(on);
   };
 
-  const handlePrivacyPolicyPress = () => {
-    const url = "https://foodfolio.streamlit.app/";
-    Linking.openURL(url).catch((err) => console.error("Couldn't load page", err));
+  const copyId = async () => {
+    if (!telemetryId) return;
+    await Clipboard.setStringAsync(telemetryId);
+    toast("המזהה הועתק");
   };
 
   const loadSamples = async () => {
@@ -504,30 +510,47 @@ const SettingsScreen = () => {
             </View>
             <Toggle label="שיתוף נתוני שימוש אנונימיים" on={prefs.telemetry} onPress={toggleTelemetry} />
           </TouchableOpacity>
-        </View>
-      </View>
-
-      <View style={styles.card}>
-        <TouchableOpacity
-          style={styles.row}
-          activeOpacity={0.7}
-          onPress={handlePrivacyPolicyPress}
-        >
-          <Ionicons name="document-text-outline" size={20} color={G.label} />
-          <Text style={styles.rowLabelFlex}>מדיניות פרטיות</Text>
-          <Ionicons name="chevron-back" size={18} color={G.label3} />
-        </TouchableOpacity>
-        {__DEV__ && (
           <TouchableOpacity
             style={[styles.row, styles.divider]}
             activeOpacity={0.7}
-            onPress={loadSamples}
+            accessibilityRole="button"
+            onPress={() => navigation.navigate("PrivacyPolicy")}
           >
+            <View style={{ flex: 1, gap: 1 }}>
+              <Text style={styles.rowLabel}>מדיניות פרטיות</Text>
+              {!!prefs.privacyConsent && (
+                <Text style={styles.rowSub}>
+                  {`אישרתם גרסה ${prefs.privacyConsent.version}${prefs.privacyConsent.at ? ` ב-${formatConsentDate(prefs.privacyConsent.at)}` : ""}`}
+                </Text>
+              )}
+            </View>
+            <Ionicons name="chevron-back" size={18} color={G.label3} />
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.row, styles.divider]}
+            activeOpacity={0.7}
+            accessibilityRole="button"
+            accessibilityLabel="העתקת המזהה האנונימי"
+            onPress={copyId}
+          >
+            <View style={{ flex: 1, gap: 1 }}>
+              <Text style={styles.rowLabel}>מזהה אנונימי</Text>
+              <Text style={styles.idText} numberOfLines={1}>{telemetryId.slice(0, 13)}</Text>
+            </View>
+            <Ionicons name="copy-outline" size={20} color={G.label3} />
+          </TouchableOpacity>
+        </View>
+        <Text style={styles.sectionNote}>לבקשה למחיקת נתוני שימוש, שלחו לנו את המזהה האנונימי.</Text>
+      </View>
+
+      {__DEV__ && (
+        <View style={styles.card}>
+          <TouchableOpacity style={styles.row} activeOpacity={0.7} onPress={loadSamples}>
             <Ionicons name="flask-outline" size={20} color={G.label} />
             <Text style={styles.rowLabelFlex}>טעינת נתוני דוגמה (פיתוח)</Text>
           </TouchableOpacity>
-        )}
-      </View>
+        </View>
+      )}
     </ScrollView>
   );
 };
@@ -547,6 +570,8 @@ const styles = StyleSheet.create({
   divider: { borderTopWidth: 1, borderTopColor: G.sep },
   rowLabel: { fontFamily: F.semi, fontSize: 15, color: G.label },
   rowLabelFlex: { flex: 1, fontFamily: F.medium, fontSize: 15, color: G.label },
+  idText: { alignSelf: "flex-start", fontFamily: F.mono, fontSize: 13, color: G.label2 },
+  sectionNote: { fontFamily: F.body, fontSize: 12, lineHeight: 17, color: G.label2 },
   rowSub: { fontFamily: F.body, fontSize: 13, lineHeight: 18, color: G.label2 },
   preview: {
     marginHorizontal: 14,
