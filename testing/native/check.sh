@@ -93,8 +93,9 @@ launch; go 20-home "$(grep -o 'content-desc="מתכון לדוגמה [^"]*"' "$O
 go 23-recipe "ערכים תזונתיים" 24-nutrition || go 23-recipe "הערכת ערכים תזונתיים" 24-nutrition
 read X Y < <(center 24-nutrition "ערכים תזונתיים · הערכה") && drag_check 24-nutrition "ערכים תזונתיים · הערכה" "$X" "$(( Y + 60 ))" 450 25-nutrition-dragged \
   || echo "DRAG NOT RUN: nutrition card never opened"
-adb shell input swipe 320 1000 320 400 300; sleep 2; shot 26-recipe-scrolled
-go 26-recipe-scrolled "+ לרשימת הקניות" 27-add-sheet
+# a fresh, unscrolled recipe page: the link is on screen, and a nutrition card left open cannot cover it
+launch; go 20-home "$(grep -o 'content-desc="מתכון לדוגמה [^"]*"' "$OUT/20-home.xml" | head -1 | sed 's/content-desc="//;s/"//')" 26-recipe
+go 26-recipe "+ לרשימת הקניות" 27-add-sheet
 # start on the sheet's first ingredient row (below its subtitle, so not the same name on the page behind), not the top strip
 read X Y < <(center 27-add-sheet "בחרו אילו מרכיבים להוסיף") && read IX IY < <(center 27-add-sheet "עגבניות" "$Y") \
   && echo "add-sheet swipe from $IX $IY" && drag_check 27-add-sheet "בחרו אילו מרכיבים להוסיף" "$IX" "$IY" 450 28-add-sheet-dragged \
