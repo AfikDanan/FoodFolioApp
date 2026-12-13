@@ -10,7 +10,7 @@ export const F = {
   bold: "Heebo_700Bold",
   light: "Heebo_300Light",
   // System monospace for ids and codes (iOS has no font named "monospace").
-  mono: Platform.select({ ios: "Menlo", default: "monospace" }),
+  mono: Platform.OS === "ios" ? "Menlo" : "monospace",
 };
 
 export const SCREEN_PAD = 20;
