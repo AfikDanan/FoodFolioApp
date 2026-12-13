@@ -14,7 +14,8 @@ import {
   distribute,
   slotKey,
 } from "../util/planner";
-import { buildTracks, kitchenTotal } from "../util/cookSession";
+import { buildTracks } from "../util/cookSession";
+import { sessionMinutes } from "../util/prepList";
 import { normalizeTime, startLine } from "../util/kitchen";
 import { usePrefs } from "../util/prefs";
 import { count as counted } from "../util/hebrew";
@@ -149,12 +150,12 @@ function BatchCooking({ recipes, meals: dayMeals, session, onSave, onShopping, o
     () => distribute({ picks: picked, cover, meals: chosenMeals }),
     [picks, cover, meals] // eslint-disable-line react-hooks/exhaustive-deps
   );
-  const { kitchen } = usePrefs();
+  const { kitchen, prepFirst } = usePrefs();
   // The same kitchen time as the cooking screen and Home; packing is said apart.
   const kitchenMinutes = useMemo(() => {
     const tracks = buildTracks(picked.map((x) => ({ r: x.r, factor: (x.k * people) / x.r.servings })));
-    return kitchenTotal(tracks, kitchen);
-  }, [picks, people, kitchen]); // eslint-disable-line react-hooks/exhaustive-deps
+    return sessionMinutes(tracks, kitchen, prepFirst);
+  }, [picks, people, kitchen, prepFirst]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const setK = (id, k) => setPicks((p) => ({ ...p, [id]: Math.max(0, k) }));
   // Replaces a dish keeping its meal count; a dish already picked takes the meals on top.

@@ -46,3 +46,17 @@ describe("telemetry", () => {
     expect(normalizePrefs({ telemetry: "no" }).telemetry).toBe(true);
   });
 });
+
+describe("prepFirst", () => {
+  it("is on by default", () => {
+    expect(normalizePrefs(null).prepFirst).toBe(true);
+    expect(normalizePrefs({}).prepFirst).toBe(true);
+  });
+  it("can be switched off and on", () => {
+    expect(normalizePrefs({ prepFirst: false }).prepFirst).toBe(false);
+    expect(normalizePrefs({ prepFirst: true }).prepFirst).toBe(true);
+  });
+  it("treats junk as the default", () => {
+    expect(normalizePrefs({ prepFirst: "no" }).prepFirst).toBe(true);
+  });
+});

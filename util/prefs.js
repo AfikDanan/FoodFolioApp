@@ -23,6 +23,8 @@ export function normalizePrefs(raw) {
   return {
     // Show each ingredient's amount next to its name inside the cooking steps.
     stepQuantities: p.stepQuantities !== false,
+    // Cut and measure for all the dishes once, before the heat goes on (util/prepList.js).
+    prepFirst: p.prepFirst !== false,
     // The view that opens first when cooking several recipes together.
     cookView: COOK_VIEWS.includes(p.cookView) ? p.cookView : "guided",
     diet: normalizeDiet(p.diet),

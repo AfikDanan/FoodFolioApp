@@ -9,6 +9,8 @@ export const EVENTS = {
   recipe_added_manually: "recipe_added_manually",
   cook_session_started: "cook_session_started",
   cook_session_completed: "cook_session_completed",
+  cook_prep_started: "cook_prep_started",
+  cook_prep_finished: "cook_prep_finished",
   feature_used: "feature_used",
   paywall_viewed: "paywall_viewed",
   trial_started: "trial_started",
