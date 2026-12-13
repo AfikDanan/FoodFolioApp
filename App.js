@@ -23,6 +23,7 @@ import { splitShared } from "./util/share";
 import { loadShoppingList } from "./util/shopping";
 import { loadMeals } from "./util/mealSettings";
 import { loadPrefs } from "./util/prefs";
+import { initTelemetry, trackScreen } from "./util/telemetry";
 import { notificationBehavior } from "./util/timerAlerts";
 import * as Notifications from "expo-notifications";
 import { I18nManager } from "react-native";
@@ -60,6 +61,16 @@ if (Platform.OS !== "web") {
 
 const Stack = createStackNavigator();
 const navigationRef = createNavigationContainerRef();
+
+// Report each screen the person lands on, once per change of screen.
+let lastScreen = null;
+const onNavigationStateChange = () => {
+  const name = navigationRef.getCurrentRoute()?.name;
+  if (name && name !== lastScreen) {
+    lastScreen = name;
+    trackScreen(name);
+  }
+};
 
 // Expo Go has no native share module; only a development/production build does.
 const SHARE_INTENT_OPTIONS = { disabled: Constants.appOwnership === "expo" || Platform.OS === "web" };
@@ -169,6 +180,7 @@ export default function App() {
         await loadShoppingList(); // primes the cart badge
         await loadMeals();
         await loadPrefs();
+        initTelemetry(); // not awaited: never holds up startup, never throws
         setDbInitialized(true);
       } catch (e) {
         console.warn("Application setup failed:", e);
@@ -205,7 +217,7 @@ export default function App() {
       <ToastProvider>
         <StatusBar style="dark" />
         <NavigatorBoundary onReset={() => setNavReady(false)}>
-        <NavigationContainer ref={navigationRef} onReady={() => setNavReady(true)}>
+        <NavigationContainer ref={navigationRef} onReady={() => setNavReady(true)} onStateChange={onNavigationStateChange}>
           <ShareHandler ready={navReady} />
           <Stack.Navigator
             initialRouteName="Home"

@@ -21,6 +21,8 @@ import { clockOf } from "../util/kitchen";
 import { loadPlan, savePlan, loadCookSession, saveCookSession } from "../util/planStore";
 import { dateKey, dayName, normalizeRecipe, nextDays, shortDate } from "../util/recipeUtils";
 import { F, G, R, SHADOWS, T, SCREEN_PAD, useTabBarSpace } from "../constants/theme";
+import { track } from "../util/telemetry";
+import { EVENTS } from "../constants/telemetryEvents";
 
 const dayLabel = (date, index) => (index === 1 ? "מחר" : dayName(date));
 
@@ -166,6 +168,7 @@ function MealPlanningScreen({ navigation, route }) {
   // The sheet is a native Modal (its own window above the navigator): navigate only once it is gone (see sheetClosed).
   const pendingCook = useRef(null);
   const cookNow = (params) => {
+    track(EVENTS.feature_used, { feature: "meal_plan_cook" });
     pendingCook.current = params;
     setMode("daily");
   };

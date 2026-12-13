@@ -7,3 +7,8 @@ export const API_URL = (process.env.EXPO_PUBLIC_API_URL || "").replace(/\/+$/, "
 // Set to false to switch the feature off without touching anything else; the WebView
 // module is then never loaded.
 export const READ_INSTAGRAM_IN_WEBVIEW = true;
+
+// Anonymous usage telemetry (PostHog Cloud EU), see docs/telemetry.md. The write-only project
+// key is set per build as EXPO_PUBLIC_POSTHOG_KEY in .env / eas.json; empty means telemetry is off.
+export const POSTHOG_KEY = process.env.EXPO_PUBLIC_POSTHOG_KEY || "";
+export const POSTHOG_HOST = "https://eu.i.posthog.com";

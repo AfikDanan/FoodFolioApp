@@ -21,6 +21,7 @@ import { normalizeRecipe } from "../util/recipeUtils";
 import { BURNERS, OVEN_SLOTS } from "../util/kitchen";
 import { ALLERGENS, DIET_STYLES } from "../util/diet";
 import { seedSampleData } from "../util/devSeed";
+import { setTelemetryEnabled } from "../util/telemetry";
 import { Glass, PressableScale } from "../components/UI/glass";
 import { F, G, R, SCREEN_PAD } from "../constants/theme";
 
@@ -193,6 +194,12 @@ const SettingsScreen = () => {
       cancelCookReminder("quick");
     }
     resyncReminder();
+  };
+
+  const toggleTelemetry = () => {
+    const on = !prefs.telemetry;
+    savePrefs({ telemetry: on });
+    setTelemetryEnabled(on);
   };
 
   const handlePrivacyPolicyPress = () => {
@@ -467,6 +474,19 @@ const SettingsScreen = () => {
             הסימון נשען על שמות המרכיבים במתכון, והוא עזר בלבד. באלרגיה חשוב לבדוק גם את רשימת
             הרכיבים שעל האריזה.
           </Text>
+        </View>
+      </View>
+
+      <View style={styles.section}>
+        <Text style={styles.title}>פרטיות</Text>
+        <View style={styles.card}>
+          <TouchableOpacity activeOpacity={0.7} style={styles.row} onPress={toggleTelemetry}>
+            <View style={{ flex: 1, gap: 1 }}>
+              <Text style={styles.rowLabel}>שיתוף נתוני שימוש אנונימיים</Text>
+              <Text style={styles.rowSub}>עוזר לנו לשפר את האפליקציה. בלי שמות, בלי תוכן מתכונים.</Text>
+            </View>
+            <Toggle label="שיתוף נתוני שימוש אנונימיים" on={prefs.telemetry} onPress={toggleTelemetry} />
+          </TouchableOpacity>
         </View>
       </View>
 

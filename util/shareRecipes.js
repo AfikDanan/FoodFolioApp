@@ -5,6 +5,8 @@ import * as FileSystem from "expo-file-system/legacy";
 import { manipulateAsync, SaveFormat } from "expo-image-manipulator";
 import { Asset } from "expo-asset";
 import { hasPhoto } from "./recipeUtils";
+import { track } from "./telemetry";
+import { EVENTS } from "../constants/telemetryEvents";
 import { recipesToHtml, recipesToText } from "./recipeBook";
 
 // Photos are shrunk before they go into the PDF so a book of many recipes stays
@@ -81,6 +83,7 @@ const fileName = (name) =>
  */
 export async function shareRecipes(rows, { title } = {}) {
   if (!rows.length) return;
+  track(EVENTS.feature_used, { feature: "pdf_export" });
   const many = rows.length > 1;
   const width = rows.length > 6 ? 500 : many ? 700 : 900;
   try {

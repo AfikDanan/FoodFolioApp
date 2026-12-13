@@ -32,6 +32,8 @@ import {
   sameSource,
 } from "../util/importRecipe";
 import { isSocialUrl } from "../util/share";
+import { track } from "../util/telemetry";
+import { EVENTS } from "../constants/telemetryEvents";
 import { count } from "../util/hebrew";
 import ScreenStatusBar from "../components/ScreenStatusBar";
 import {
@@ -157,6 +159,7 @@ function AddRecipeScreen({ navigation, route }) {
   // the phone first (see CaptionReader). Detecting the host here, not from an API error,
   // also works against an API that has not been redeployed.
   const [readerUrl, setReaderUrl] = useState(null);
+  const addedFrom = useRef(null); // how the recipe under review was made, for usage stats
   const readerDone = useRef(null);
   const readCaption = (u) =>
     new Promise((resolve) => {
@@ -218,20 +221,20 @@ function AddRecipeScreen({ navigation, route }) {
     const names = categories.map((c) => c.name);
     const start = () => {
       if (shared.pdf) {
-        runImport((o) => importFromPdf(shared.pdf, names, o));
+        runImport((o) => importFromPdf(shared.pdf, names, o), null, { source: "share" });
       } else if (shared.images?.length) {
         setTab("photo");
         setPhotos(shared.images);
-        runImport((o) => importFromImages(shared.images, names, o));
+        runImport((o) => importFromImages(shared.images, names, o), null, { source: "share" });
       } else if (shared.url) {
         setTab("link");
         setUrl(shared.url);
         setPasted(shared.text || "");
-        runImport((o) => importLink(shared.url, names, shared.text, o), shared.url);
+        runImport((o) => importLink(shared.url, names, shared.text, o), shared.url, { source: "share" });
       } else if ((shared.text || "").length >= 20) {
         setTab("link");
         setPasted(shared.text);
-        runImport((o) => importFromText(shared.text, names, o));
+        runImport((o) => importFromText(shared.text, names, o), null, { source: "share" });
       }
     };
     if (dirtyRef.current) {
@@ -265,7 +268,11 @@ function AddRecipeScreen({ navigation, route }) {
 
   // `fromUrl` is the link being imported, used to word errors for Instagram and TikTok.
   // `fromImages`: the link is only the source of screenshots, not what was read.
-  const runImport = async (work, fromUrl = null, { fromImages = false } = {}) => {
+  // `source` is what the person used, for the anonymous usage stats: link | instagram | text | image | pdf | share.
+  const runImport = async (work, fromUrl = null, { fromImages = false, source = null } = {}) => {
+    const kind = source || (fromImages ? "image" : /instagram\.com\//i.test(fromUrl || "") ? "instagram" : fromUrl ? "link" : "text");
+    addedFrom.current = kind;
+    track(EVENTS.import_started, { source: kind });
     abortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
@@ -288,10 +295,12 @@ function AddRecipeScreen({ navigation, route }) {
           setDrafts(result);
           setKeep(new Set(result.map((_, i) => i)));
           setPhase("multi");
+          track(EVENTS.import_succeeded, { source: kind, recipe_count: result.length });
           return;
         }
         result = result[0];
       }
+      track(EVENTS.import_succeeded, { source: kind, recipe_count: 1 });
       setDraft({ ...result, sourceUrl: fromUrl || result.sourceUrl || null });
       const suggested = categories.find((c) => c.name === result.suggestedCategory);
       setCategoryId(suggested ? suggested.id : null);
@@ -302,9 +311,9 @@ function AddRecipeScreen({ navigation, route }) {
       const code = e.code || "failed";
       // A social post we could read but that holds no recipe usually has it in the
       // video or the comments: the fix is the same as for an unreadable post.
-      setErrorCode(
-        !fromImages && isSocialUrl(fromUrl) && code === "no-recipe" ? "social-no-recipe" : code
-      );
+      const shown = !fromImages && isSocialUrl(fromUrl) && code === "no-recipe" ? "social-no-recipe" : code;
+      track(EVENTS.import_failed, { source: kind, error: shown });
+      setErrorCode(shown);
       setPhase("error");
     }
   };
@@ -329,8 +338,10 @@ function AddRecipeScreen({ navigation, route }) {
     } else if (tab === "photo") {
       runImport((o) => importFromImages(photos, categories.map((c) => c.name), o), link, {
         fromImages: true,
+        source: "image",
       });
     } else {
+      addedFrom.current = "manual";
       // A line ending with ":" ("לציפוי:") starts a part of the dish.
       const ingredients = textToIngredients(manual.ingredients, parseIngredientLine);
       setDraft(
@@ -459,6 +470,7 @@ function AddRecipeScreen({ navigation, route }) {
         categoryIds: categoryId ? [categoryId] : [],
       });
       const cat = categories.find((c) => c.id === categoryId);
+      if (addedFrom.current === "manual") track(EVENTS.recipe_added_manually);
       toast(cat ? `נשמר ב״${cat.name}״` : "המתכון נשמר");
       resetKeepingCook({ name: "Home" }, { name: "RecipeDisplay", params: { recipeId: id } });
     } catch (e) {
@@ -479,6 +491,7 @@ function AddRecipeScreen({ navigation, route }) {
     const link = url.trim() || null;
     runImport((o) => importFromImages(picked, categories.map((c) => c.name), o), link, {
       fromImages: true,
+      source: "image",
     });
   };
 
@@ -509,7 +522,7 @@ function AddRecipeScreen({ navigation, route }) {
     }
     const uri = picked?.canceled ? null : picked?.assets?.[0]?.uri;
     if (!uri) return; // cancelled: stay on this screen
-    runImport((o) => importFromPdf(uri, categories.map((c) => c.name), o));
+    runImport((o) => importFromPdf(uri, categories.map((c) => c.name), o), null, { source: "pdf" });
   };
 
   const resetToForm = (nextTab) => {
