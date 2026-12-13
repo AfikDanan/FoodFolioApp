@@ -46,19 +46,78 @@ it("shows how many recipes are picked", async () => {
   expect(screen.getByText(/^1 מתכון · כ־/)).toBeTruthy();
 });
 
-it("lists each recipe once, suggestions first then the rest, and filters when searching", async () => {
-  const many = Array.from({ length: 9 }, (_, i) => row(i + 1, `מתכון ${i + 1}`, 4));
-  many.push(row(10, "קציצות", 6));
-  require("../../util/database").fetchAllRecipesWithCategories.mockResolvedValueOnce(many);
-  const { screen } = open();
-  await waitFor(() => expect(screen.getByText("מתכון 1")).toBeTruthy());
-  expect(screen.getByText(/^מוצע ל/)).toBeTruthy();
-  expect(screen.getByText("כל המתכונים")).toBeTruthy();
-  for (const r of many) expect(screen.getAllByText(r.title)).toHaveLength(1);
-  fireEvent.changeText(screen.getByLabelText("חיפוש מתכון"), "קצי");
-  expect(screen.queryByText("מתכון 1")).toBeNull();
-  expect(screen.getByText("קציצות")).toBeTruthy();
-  expect(screen.queryByText("כל המתכונים")).toBeNull();
+describe("the shared recipes page in pick mode", () => {
+  const db = require("../../util/database");
+  const cooking = (id, title, categoryNames, extra = {}) => ({ ...row(id, title, 4), categoryNames, ...extra });
+  const morningRows = [
+    cooking(1, "קרפ", "ארוחות בוקר"),
+    cooking(2, "פנקייק", "ארוחות בוקר"),
+    cooking(3, "שקשוקה", "ארוחות בוקר"),
+    cooking(4, "עוף בתנור", "עיקריות"),
+    cooking(5, "מרק כתומים", "מרקים", { tags: JSON.stringify(["צמחוני"]) }),
+  ];
+  const atHour = (h) =>
+    jest.useFakeTimers({
+      now: new Date(2026, 11, 12, h, 0, 0),
+      doNotFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "setImmediate", "clearImmediate", "queueMicrotask", "nextTick", "requestAnimationFrame", "cancelAnimationFrame", "performance"],
+    });
+  afterEach(() => jest.useRealTimers());
+
+  it("opens on the suggestion chip, filters to it, and shows everything on הכל", async () => {
+    atHour(8);
+    db.fetchAllRecipesWithCategories.mockResolvedValueOnce(morningRows);
+    const { screen } = open();
+    await waitFor(() => expect(screen.getByText("קרפ")).toBeTruthy());
+    expect(screen.getByLabelText("✦ מוצע לבוקר").props.accessibilityState.selected).toBe(true);
+    expect(screen.getByText("פנקייק")).toBeTruthy();
+    expect(screen.getByText("שקשוקה")).toBeTruthy();
+    expect(screen.queryByText("עוף בתנור")).toBeNull(); // never at breakfast
+    expect(screen.queryByText("מרק כתומים")).toBeNull();
+
+    fireEvent.press(screen.getByLabelText("הכל · 5"));
+    expect(screen.getByLabelText("✦ מוצע לבוקר").props.accessibilityState.selected).toBe(false);
+    for (const t of ["קרפ", "פנקייק", "שקשוקה", "עוף בתנור", "מרק כתומים"]) expect(screen.getByText(t)).toBeTruthy();
+
+    fireEvent.press(screen.getByLabelText("✦ מוצע לבוקר"));
+    expect(screen.queryByText("עוף בתנור")).toBeNull();
+  });
+
+  it("opens on הכל, without a suggestion chip, when nothing suits the meal", async () => {
+    atHour(8);
+    db.fetchAllRecipesWithCategories.mockResolvedValueOnce(morningRows.slice(3));
+    const { screen } = open();
+    await waitFor(() => expect(screen.getByText("עוף בתנור")).toBeTruthy());
+    expect(screen.queryByLabelText(/מוצע ל/)).toBeNull();
+    expect(screen.getByText("מרק כתומים")).toBeTruthy();
+  });
+
+  it("every card has a checkbox, tapping a card toggles it, and search, category and tag chips filter", async () => {
+    atHour(13);
+    db.fetchAllRecipesWithCategories.mockResolvedValueOnce(morningRows);
+    const { screen } = open();
+    await waitFor(() => expect(screen.getByText("עוף בתנור")).toBeTruthy());
+    expect(screen.getByLabelText("✦ מוצע לצהריים").props.accessibilityState.selected).toBe(true);
+    expect(screen.queryByText("קרפ")).toBeNull();
+    expect(screen.getAllByRole("checkbox").length).toBeGreaterThan(0);
+    fireEvent.press(screen.getByLabelText("עוף בתנור"));
+    expect(screen.getByLabelText("עוף בתנור").props.accessibilityState.selected).toBe(true);
+    expect(screen.getAllByRole("checkbox").some((c) => c.props.accessibilityState.checked)).toBe(true);
+    fireEvent.press(screen.getByLabelText("עוף בתנור"));
+    expect(screen.getByText("בחרו מתכון אחד או יותר")).toBeTruthy();
+
+    fireEvent.press(screen.getByLabelText("הכל · 5"));
+    fireEvent.changeText(screen.getByLabelText("חיפוש מתכון"), "קצי");
+    expect(screen.getByText("לא נמצאו מתכונים")).toBeTruthy();
+    fireEvent.press(screen.getByText("ניקוי סינון"));
+    expect(screen.getByText("קרפ")).toBeTruthy();
+    fireEvent.press(screen.getByLabelText("מרקים · 1"));
+    expect(screen.queryByText("קרפ")).toBeNull();
+    expect(screen.getByText("מרק כתומים")).toBeTruthy();
+    fireEvent.press(screen.getByLabelText("מרקים · 1")); // off again
+    fireEvent.press(screen.getByLabelText("צמחוני"));
+    expect(screen.getByText("מרק כתומים")).toBeTruthy();
+    expect(screen.queryByText("קרפ")).toBeNull();
+  });
 });
 
 it("offers cooking now or choosing a day only once something is picked", async () => {

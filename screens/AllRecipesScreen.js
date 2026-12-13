@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   View,
   Text,
-  TextInput,
   ScrollView,
   TouchableOpacity,
   StyleSheet,
@@ -19,20 +18,14 @@ import {
   fetchAllCategories,
   deleteCategoryById,
 } from "../util/database";
-import { Segmented, Chip, RecipeImage, Checkbox, EmptyState, useToast } from "../components/UI/kit";
+import { Segmented, EmptyState, useToast } from "../components/UI/kit";
+import RecipeBrowser, { useRecipeFilter } from "../components/RecipeBrowser";
 import { shareRecipes } from "../util/shareRecipes";
 import getImageSource from "../util/image";
 import { count } from "../util/hebrew";
 import Button from "../components/UI/Button";
 import { F, G, SCREEN_PAD, useTabBarSpace } from "../constants/theme";
-import {
-  categoryList,
-  hasPhoto,
-  parseIngredients,
-  parseJsonList,
-  recipeTimeLabel,
-  tintFor,
-} from "../util/recipeUtils";
+import { categoryList, hasPhoto, tintFor } from "../util/recipeUtils";
 
 const DEFAULT_CATEGORY = "מועדפים";
 
@@ -44,9 +37,6 @@ function AllRecipesScreen({ navigation, route }) {
   const [mode, setMode] = useState("all");
   const [recipes, setRecipes] = useState([]);
   const [categories, setCategories] = useState([]);
-  const [query, setQuery] = useState("");
-  const [catFilter, setCatFilter] = useState(null);
-  const [tagFilter, setTagFilter] = useState(null);
   // Picking recipes to share as one PDF: null when not picking, else a Set of ids.
   const [picked, setPicked] = useState(null);
   const [sharing, setSharing] = useState(false);
@@ -83,32 +73,9 @@ function AllRecipesScreen({ navigation, route }) {
     }
   }, [focusToken]);
 
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return recipes.filter((r) => {
-      if (catFilter && !categoryList(r).includes(catFilter)) return false;
-      if (tagFilter && !parseJsonList(r.tags).includes(tagFilter)) return false;
-      if (!q) return true;
-      if (r.title.toLowerCase().includes(q)) return true;
-      if (parseJsonList(r.tags).some((t) => t.toLowerCase().includes(q))) return true;
-      return parseIngredients(r.ingredients).some((i) =>
-        String(i.name || "").toLowerCase().includes(q)
-      );
-    });
-  }, [recipes, query, catFilter, tagFilter]);
-
-  // Every tag, most used first (no cap: a missing tag cannot be filtered on).
-  const allTags = useMemo(() => {
-    const counts = {};
-    for (const r of recipes) for (const t of parseJsonList(r.tags)) counts[t] = (counts[t] || 0) + 1;
-    return Object.keys(counts).sort((a, b) => counts[b] - counts[a] || a.localeCompare(b, "he"));
-  }, [recipes]);
-
-  const categoryCounts = useMemo(() => {
-    const counts = {};
-    for (const r of recipes) for (const c of categoryList(r)) counts[c] = (counts[c] || 0) + 1;
-    return counts;
-  }, [recipes]);
+  const filter = useRecipeFilter(recipes);
+  const { filtered, cat: catFilter, setCat: setCatFilter } = filter;
+  const categoryNames = useMemo(() => categories.map((c) => c.name), [categories]);
 
   const openCategory = (name) => {
     setCatFilter(name);
@@ -243,119 +210,16 @@ function AllRecipesScreen({ navigation, route }) {
             <Button size="sm" variant="secondary" title="ניסיון חוזר" onPress={load} />
           </EmptyState>
         ) : mode === "all" ? (
-          <>
-            <View style={styles.searchBox}>
-              <Ionicons name="search" size={18} color={G.label} />
-              <TextInput
-                ref={searchRef}
-                style={styles.input}
-                value={query}
-                onChangeText={setQuery}
-                placeholder="שם מתכון, מרכיב או תגית"
-                placeholderTextColor={G.label3}
-                returnKeyType="search"
-              />
-            </View>
-
-            {categories.length > 0 && (
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                style={styles.bleed}
-                contentContainerStyle={{ paddingHorizontal: SCREEN_PAD, gap: 8 }}
-              >
-                <Chip
-                  on={!catFilter}
-                  label={`הכל · ${recipes.length}`}
-                  onPress={() => setCatFilter(null)}
-                />
-                {categories.map((c) => (
-                  <Chip
-                    key={c.id}
-                    on={catFilter === c.name}
-                    label={`${c.name} · ${categoryCounts[c.name] || 0}`}
-                    onPress={() => setCatFilter(catFilter === c.name ? null : c.name)}
-                  />
-                ))}
-              </ScrollView>
-            )}
-
-            {allTags.length > 0 && (
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                style={styles.bleed}
-                contentContainerStyle={{ paddingHorizontal: SCREEN_PAD, gap: 8 }}
-              >
-                {allTags.map((t) => (
-                  <Chip
-                    key={t}
-                    label={t}
-                    on={tagFilter === t}
-                    onPress={() => setTagFilter(tagFilter === t ? null : t)}
-                  />
-                ))}
-              </ScrollView>
-            )}
-
-            {filtered.length === 0 ? (
-              <EmptyState text={recipes.length ? "לא נמצאו מתכונים" : "עדיין אין מתכונים"}>
-                {/* never a dead end: drop the filters, or add the first recipe */}
-                {recipes.length > 0 ? (
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    title="ניקוי סינון"
-                    onPress={() => {
-                      setQuery("");
-                      setCatFilter(null);
-                      setTagFilter(null);
-                    }}
-                  />
-                ) : (
-                  <Button size="sm" title="הוספת מתכון" onPress={() => navigation.navigate("AddRecipe", { start: "link", at: Date.now() })} />
-                )}
-              </EmptyState>
-            ) : (
-              <View style={styles.grid}>
-                {filtered.map((r) => (
-                  <TouchableOpacity
-                    key={r.id}
-                    activeOpacity={0.85}
-                    style={styles.card}
-                    onPress={() =>
-                      picked
-                        ? togglePick(r.id)
-                        : navigation.navigate("RecipeDisplay", { recipeId: r.id })
-                    }
-                  >
-                    <RecipeImage
-                      recipe={r}
-                      style={[styles.cardImg, picked?.has(r.id) && styles.cardImgPicked]}
-                    >
-                      {!!picked && (
-                        <View style={styles.pickBadge} pointerEvents="none">
-                          <Checkbox label={r.title} checked={picked.has(r.id)} onPress={() => togglePick(r.id)} />
-                        </View>
-                      )}
-                      {!!recipeTimeLabel(r) && (
-                        <View style={styles.timePill}>
-                          <Ionicons name="time-outline" size={13} color={G.label} />
-                          <Text style={styles.timeText}>{recipeTimeLabel(r)}</Text>
-                        </View>
-                      )}
-                    </RecipeImage>
-                    <Text style={styles.cardTitle} numberOfLines={2}>
-                      {r.title}
-                    </Text>
-                    {!!categoryList(r)[0] && (
-                      <Text style={styles.cardCat}>{categoryList(r)[0]}</Text>
-                    )}
-                  </TouchableOpacity>
-                ))}
-              </View>
-            )}
-          </>
+          <RecipeBrowser
+            recipes={recipes}
+            filter={filter}
+            categories={categoryNames}
+            searchRef={searchRef}
+            picked={picked}
+            onTogglePick={togglePick}
+            onOpenRecipe={(r) => navigation.navigate("RecipeDisplay", { recipeId: r.id })}
+            onAddRecipe={() => navigation.navigate("AddRecipe", { start: "link", at: Date.now() })}
+          />
         ) : (
           <View style={styles.catGrid}>
             {categories.map(categoryTile)}
@@ -410,15 +274,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
   },
   pickToggleText: { fontFamily: F.medium, fontSize: 14, color: G.label },
-  cardImgPicked: { borderWidth: 3, borderColor: G.primary },
-  pickBadge: {
-    position: "absolute",
-    top: 10,
-    left: 10,
-    padding: 3,
-    borderRadius: 16,
-    backgroundColor: G.surfaceGlass,
-  },
   pickBar: {
     position: "absolute",
     left: 0,
@@ -436,42 +291,6 @@ const styles = StyleSheet.create({
   pickAll: { paddingVertical: 10, paddingHorizontal: 4 },
   pickShare: { flex: 1, height: 44, borderRadius: 22 },
   pickAllText: { fontFamily: F.semi, fontSize: 15, color: G.primary },
-  searchBox: {
-    height: 46,
-    borderRadius: 14,
-    backgroundColor: G.surface,
-    borderWidth: 1,
-    borderColor: G.sep,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    paddingHorizontal: 14,
-  },
-  input: {
-    flex: 1,
-    fontFamily: F.body,
-    fontSize: 15,
-    color: G.label,
-  },
-  bleed: { marginHorizontal: -SCREEN_PAD, flexGrow: 0 },
-  grid: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: 18 },
-  card: { width: "48%", gap: 6 },
-  cardImg: { width: "100%", aspectRatio: 1 / 1.05, borderRadius: 18 },
-  timePill: {
-    position: "absolute",
-    bottom: 8,
-    end: 8,
-    height: 24,
-    borderRadius: 12,
-    paddingHorizontal: 9,
-    backgroundColor: G.surfaceGlass,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-  },
-  timeText: { fontFamily: F.semi, fontSize: 12, color: G.label },
-  cardTitle: { fontFamily: F.semi, fontSize: 15, lineHeight: 19, color: G.label },
-  cardCat: { fontFamily: F.body, fontSize: 12, color: G.label2, marginTop: -3 },
   state: { marginTop: 40 },
   catGrid: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: 12 },
   catTile: { width: "48%", height: 150, borderRadius: 20, overflow: "hidden" },

@@ -30,6 +30,15 @@ const big = (L, el) => {
   expect(frame.height).toBeGreaterThan(0);
 };
 
+// Noon, so the "מוצע לצהריים" chip is there (the rows are mains). Only the clock is faked.
+beforeEach(() =>
+  jest.useFakeTimers({
+    now: new Date(2026, 11, 12, 12, 0, 0),
+    doNotFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "setImmediate", "clearImmediate", "queueMicrotask", "nextTick", "requestAnimationFrame", "cancelAnimationFrame", "performance", "hrtime", "requestIdleCallback", "cancelIdleCallback"],
+  })
+);
+afterEach(() => jest.useRealTimers());
+
 async function open() {
   const screen = render(<QuickCookScreen navigation={{ navigate: jest.fn(), goBack: jest.fn() }} />);
   await waitFor(() => expect(screen.getByText("מתכון 1")).toBeTruthy());
@@ -43,8 +52,11 @@ it("draws the back button, title, search, first recipe and the note with nothing
     screen.getByLabelText("חזרה"),
     screen.getByText("בחר מתכונים לבישול"),
     screen.getByLabelText("חיפוש מתכון"),
+    screen.getByLabelText("✦ מוצע לצהריים"),
+    screen.getByLabelText("הכל · 6"),
     screen.getByLabelText("מתכון 1"),
     screen.getByText("בחרו מתכון אחד או יותר"),
+    screen.getByTestId("pick-1"), // the card checkbox
   ]) {
     expectOnScreen(L, el);
     big(L, el);
@@ -52,7 +64,8 @@ it("draws the back button, title, search, first recipe and the note with nothing
   // title above the search, search above the list, footer note under the list
   const y = (el) => layoutOf(L, el).frame.y;
   expect(y(screen.getByText("בחר מתכונים לבישול"))).toBeLessThan(y(screen.getByLabelText("חיפוש מתכון")));
-  expect(y(screen.getByLabelText("חיפוש מתכון"))).toBeLessThan(y(screen.getByLabelText("מתכון 1")));
+  expect(y(screen.getByLabelText("חיפוש מתכון"))).toBeLessThan(y(screen.getByLabelText("✦ מוצע לצהריים")));
+  expect(y(screen.getByLabelText("✦ מוצע לצהריים"))).toBeLessThan(y(screen.getByLabelText("מתכון 1")));
   expect(y(screen.getByLabelText("מתכון 1"))).toBeLessThan(y(screen.getByText("בחרו מתכון אחד או יותר")));
 });
 
