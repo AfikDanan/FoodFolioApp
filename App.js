@@ -93,6 +93,8 @@ export function ShareHandler({ ready }) {
 
   const importInBackground = async ({ url, text }) => {
     let result = null;
+    // Ask first: the queue imports at once, and a notification that finishes while the prompt is open would be dropped.
+    await askImportPermission();
     try {
       result = await enqueueShare({ url, text });
     } catch (e) {
@@ -100,7 +102,6 @@ export function ShareHandler({ ready }) {
       navigationRef.navigate("AddRecipe", { shared: { url, text }, at: Date.now() });
       return;
     }
-    await askImportPermission();
     if (Platform.OS === "android" && moveToBack()) {
       // moved already; the toast is the only thing that shows over the app they return to
       ToastAndroid.show("FoodFolio שומרת את המתכון ברקע", ToastAndroid.SHORT);

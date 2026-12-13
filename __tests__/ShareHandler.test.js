@@ -108,6 +108,12 @@ it("on Android without the native module the app stays open too", async () => {
   expect(mockToast).toHaveBeenCalledWith("שומרים את המתכון ברקע");
 });
 
+it("asks for notification permission before the link is queued", async () => {
+  share(link);
+  await waitFor(() => expect(enqueueShare).toHaveBeenCalled());
+  expect(askImportPermission.mock.invocationCallOrder[0]).toBeLessThan(enqueueShare.mock.invocationCallOrder[0]);
+});
+
 it("when the link cannot be queued, the Add Recipe screen takes it", async () => {
   jest.spyOn(console, "warn").mockImplementation(() => {});
   enqueueShare.mockRejectedValue(new Error("db"));

@@ -26,7 +26,7 @@ export default function FailedImportSheet({ job, onClose, onClosed, onRetry, onM
           </View>
           <Button title="נסו שוב" onPress={() => onRetry(shown)} />
           <Button title="הוספה ידנית" variant="secondary" onPress={() => onManual(shown)} />
-          <Button title="הסרה" variant="plain" onPress={() => onRemove(shown)} />
+          <Button title="הסרה" variant="danger" onPress={() => onRemove(shown)} />
         </View>
       ) : null}
     </GlassSheet>

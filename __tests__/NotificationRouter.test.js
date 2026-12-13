@@ -8,6 +8,7 @@ import { listJobs, removeJob, retryJob } from "../util/importQueue";
 jest.mock("expo-notifications", () => ({
   addNotificationResponseReceivedListener: jest.fn(() => ({ remove: jest.fn() })),
   getLastNotificationResponseAsync: jest.fn(async () => null),
+  clearLastNotificationResponseAsync: jest.fn(async () => {}),
 }));
 jest.mock("@react-navigation/native", () => ({ StackActions: { popTo: (name, params) => ({ type: "POP_TO", name, params }) } }));
 jest.mock("../util/importQueue", () => ({ listJobs: jest.fn(), removeJob: jest.fn(async () => {}), retryJob: jest.fn(async () => {}) }));
@@ -87,4 +88,17 @@ it("ignores other notifications and waits for the navigator", async () => {
   jest.clearAllMocks();
   mount(false);
   expect(Notifications.addNotificationResponseReceivedListener).not.toHaveBeenCalled();
+});
+
+it("forgets the last tapped notification once an import one has been routed", async () => {
+  mount();
+  tap(response({ kind: "import", recipeId: 12 }));
+  await waitFor(() => expect(Notifications.clearLastNotificationResponseAsync).toHaveBeenCalledTimes(1));
+});
+
+it("does not forget the last tapped notification for a non-import one", async () => {
+  mount();
+  tap(response({ kind: "timer", key: "x" }));
+  await new Promise((res) => setTimeout(res, 0));
+  expect(Notifications.clearLastNotificationResponseAsync).not.toHaveBeenCalled();
 });
