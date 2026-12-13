@@ -99,6 +99,19 @@ it("with the setting on, the plan shows the prep row and counts its minutes in",
   expect(screen.getByText(/^כולל 5 דק׳ הכנה מקדימה/)).toBeTruthy();
 });
 
+it("the plan total is simulated on the tracks the run will use, plus the prep minutes", async () => {
+  const { buildTracks, kitchenTotal } = require("../../util/cookSession");
+  const { normalizeRecipe } = require("../../util/recipeUtils");
+  const { timeLabel } = require("../../util/recipeUtils");
+  const base = buildTracks(mockRows.slice(0, 2).map((r) => ({ r: normalizeRecipe(r), factor: 1 })));
+  const { buildPrepList, sessionMinutes } = require("../../util/prepList");
+  const prepMin = buildPrepList(base).minutes;
+  const expected = sessionMinutes(base, mockPrefs.value.kitchen, true);
+  expect(expected).toBeLessThan(kitchenTotal(base, mockPrefs.value.kitchen) + prepMin);
+  await openPlan();
+  expect(screen.getByText(`סך הכל ${timeLabel(expected)}`)).toBeTruthy();
+});
+
 it("the plan has no prep row for dishes with nothing to prepare", async () => {
   await openPlan({ dishes: [{ id: 3, servings: 4 }] });
   expect(screen.queryByText("הכנה מקדימה")).toBeNull();

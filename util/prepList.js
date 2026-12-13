@@ -4,7 +4,7 @@
 import { amountLabel, ingredientKey, stepMentions } from "./stepQuantities";
 import { formatQty } from "./recipeUtils";
 import { singularUnits } from "./unitConversion";
-import { stepMinutes } from "./cookSession";
+import { kitchenTotal, stepMinutes } from "./cookSession";
 
 const HEB = "א-ת";
 
@@ -281,3 +281,30 @@ export function prepMinutesLeft(list, checked = []) {
 
 /** Rows ticked off so far, counting only rows that are in the list. */
 export const prepChecked = (list, checked = []) => [...list.cut, ...list.measure].filter((e) => checked.includes(e.key)).length;
+
+/**
+ * The tracks a run uses: with the prep done, the prep-only steps are gone (a saved run's step
+ * indices refer to these). `list` is built from baseTracks when not given.
+ */
+export function runTracks(baseTracks, prepDone, list = null) {
+  if (!prepDone || !baseTracks?.length) return baseTracks;
+  const l = list || buildPrepList(baseTracks);
+  return l.count > 0 ? applyPrep(baseTracks, l).tracks : baseTracks;
+}
+
+/**
+ * The plan before cooking: with prep first (and something to prep) the tracks without the
+ * prep-only steps and the prep minutes in front; otherwise the tracks as they are.
+ * { tracks, prepMin, on }
+ */
+export function planTracks(baseTracks, prepFirst, list = null) {
+  const l = list || (prepFirst && baseTracks?.length ? buildPrepList(baseTracks) : null);
+  const on = !!prepFirst && !!l && l.count > 0;
+  return { tracks: on ? runTracks(baseTracks, true, l) : baseTracks, prepMin: on ? l.minutes : 0, on };
+}
+
+/** Minutes from the first action to done: the kitchen time plus the prep when prep comes first. */
+export function sessionMinutes(baseTracks, kitchen, prepFirst) {
+  const p = planTracks(baseTracks, prepFirst);
+  return kitchenTotal(p.tracks, kitchen) + p.prepMin;
+}

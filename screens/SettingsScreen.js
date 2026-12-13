@@ -47,7 +47,7 @@ async function resyncReminder() {
     const session = await loadCookSession();
     if (!prefs.reminder.on || !session?.finishBy) return cancelCookReminder();
     const rows = await fetchAllRecipesWithCategories();
-    const startAt = sessionStartAt(session, (rows || []).map(normalizeRecipe), prefs.kitchen);
+    const startAt = sessionStartAt(session, (rows || []).map(normalizeRecipe), prefs.kitchen, new Date(), prefs.prepFirst);
     if (!startAt) return cancelCookReminder();
     await scheduleCookReminder({
       startAt,
@@ -196,6 +196,12 @@ const SettingsScreen = () => {
     resyncReminder();
   };
 
+  // Prep changes the cooking time, so the saved day's reminder moves with it.
+  const togglePrepFirst = async () => {
+    await savePrefs({ prepFirst: !prefs.prepFirst });
+    resyncReminder();
+  };
+
   const toggleTelemetry = () => {
     const on = !prefs.telemetry;
     savePrefs({ telemetry: on });
@@ -280,13 +286,13 @@ const SettingsScreen = () => {
           <TouchableOpacity
             activeOpacity={0.7}
             style={[styles.row, styles.divider]}
-            onPress={() => savePrefs({ prepFirst: !prefs.prepFirst })}
+            onPress={togglePrepFirst}
           >
             <View style={{ flex: 1, gap: 1 }}>
               <Text style={styles.rowLabel}>הכנה מקדימה לפני הבישול</Text>
               <Text style={styles.rowSub}>חיתוך ומדידה של כל המנות פעם אחת, לפני שמדליקים אש</Text>
             </View>
-            <Toggle label="הכנה מקדימה לפני הבישול" on={prefs.prepFirst} onPress={() => savePrefs({ prepFirst: !prefs.prepFirst })} />
+            <Toggle label="הכנה מקדימה לפני הבישול" on={prefs.prepFirst} onPress={togglePrepFirst} />
           </TouchableOpacity>
           <TouchableOpacity
             activeOpacity={0.7}

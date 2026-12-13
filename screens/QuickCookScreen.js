@@ -9,7 +9,8 @@ import { Glass, GlassButton } from "../components/UI/glass";
 import { fetchAllRecipesWithCategories } from "../util/database";
 import { addItem, removeItem, resolveItems } from "../util/cookItems";
 import { mealForTime, mealShort, suggestForMeal } from "../util/mealSuggestions";
-import { buildTracks, kitchenTotal } from "../util/cookSession";
+import { buildTracks } from "../util/cookSession";
+import { sessionMinutes } from "../util/prepList";
 import { getPrefs, usePrefs } from "../util/prefs";
 import { count } from "../util/hebrew";
 import { savePlannedCook } from "../util/planStore";
@@ -26,7 +27,7 @@ import { EVENTS } from "../constants/telemetryEvents";
 export default function QuickCookScreen({ navigation }) {
   const insets = useSafeAreaInsets();
   const toast = useToast();
-  const { kitchen } = usePrefs();
+  const { kitchen, prepFirst } = usePrefs();
   const [rows, setRows] = useState([]); // database rows, what the browser filters
   const [recipes, setRecipes] = useState([]); // the same, normalized for cooking
   const [loading, setLoading] = useState(true);
@@ -63,8 +64,8 @@ export default function QuickCookScreen({ navigation }) {
   const hasSteps = useMemo(() => new Set(recipes.filter((r) => r.steps.length > 0).map((r) => r.id)), [recipes]);
   // The same kitchen time as the plan screen will show.
   const minutes = useMemo(
-    () => kitchenTotal(buildTracks(resolveItems(items, recipes)), kitchen),
-    [items, recipes, kitchen]
+    () => sessionMinutes(buildTracks(resolveItems(items, recipes)), kitchen, prepFirst),
+    [items, recipes, kitchen, prepFirst]
   );
 
   const n = items.length;

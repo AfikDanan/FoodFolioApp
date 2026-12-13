@@ -135,6 +135,27 @@ describe("sessionStartAt", () => {
   });
 });
 
+describe("sessionStartAt with prep first", () => {
+  const { SEED_RECIPES } = require("../devSeed");
+  const { normalizeRecipe, stepsToObject } = require("../recipeUtils");
+  const { buildPrepList } = require("../prepList");
+  const { buildTracks } = require("../cookSession");
+  const [, , minutes, servings, tags, , ingredients, steps] = SEED_RECIPES.find((r) => r[0] === "עוף בתנור עם לימון ותפוחי אדמה");
+  const chicken = normalizeRecipe({
+    id: 1, title: "עוף", servings, totalTime: `${minutes} דקות`, categoryNames: "", tags: JSON.stringify(tags),
+    ingredients: JSON.stringify(ingredients), instructions: JSON.stringify(stepsToObject(steps)), est_idx: "[]",
+  });
+  const session = { date: "2026-12-12", finishBy: "20:00", picks: { 1: 1 }, people: servings };
+  it("moves the start earlier with prep first, and not with it off", () => {
+    const off = sessionStartAt(session, [chicken], undefined, now, false);
+    const on = sessionStartAt(session, [chicken], undefined, now, true);
+    const prepMin = buildPrepList(buildTracks([{ r: chicken, factor: 1 }])).minutes;
+    expect(prepMin).toBeGreaterThan(0);
+    expect(on.getTime()).toBeLessThan(off.getTime());
+    expect(sessionStartAt(session, [chicken], undefined, now)).toEqual(off);
+  });
+});
+
 describe("syncDayReminder", () => {
   const { syncDayReminder } = require("../reminders");
   const recipes = [{ id: 1, servings: 4, steps: ["קוצצים בצל.", "מבשלים 30 דקות."], time: 40, cat: [], tags: [] }];

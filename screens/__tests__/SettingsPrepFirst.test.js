@@ -1,5 +1,5 @@
 import React from "react";
-import { render, fireEvent } from "@testing-library/react-native";
+import { render, fireEvent, waitFor } from "@testing-library/react-native";
 import SettingsScreen from "../SettingsScreen";
 
 jest.mock("../../util/reminders", () => ({
@@ -44,4 +44,13 @@ it("switching it on again saves true", () => {
   expect(screen.getByLabelText("הכנה מקדימה לפני הבישול").props.accessibilityState).toMatchObject({ checked: false });
   fireEvent.press(screen.getByLabelText("הכנה מקדימה לפני הבישול"));
   expect(savePrefs).toHaveBeenCalledWith({ prepFirst: true });
+});
+
+it("toggling it resyncs the saved day's reminder like the kitchen settings do", async () => {
+  mockPrefs.value = normalizePrefs({ prepFirst: true });
+  const { cancelCookReminder } = require("../../util/reminders");
+  cancelCookReminder.mockClear();
+  const screen = render(<SettingsScreen navigation={nav} />);
+  fireEvent.press(screen.getByLabelText("הכנה מקדימה לפני הבישול"));
+  await waitFor(() => expect(cancelCookReminder).toHaveBeenCalled());
 });

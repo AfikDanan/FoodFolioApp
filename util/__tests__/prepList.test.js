@@ -1,7 +1,8 @@
 import { SEED_RECIPES } from "../devSeed";
 import { normalizeRecipe, stepsToObject } from "../recipeUtils";
 import { buildTracks } from "../cookSession";
-import { applyPrep, buildPrepList, prepCoverage, readyWord } from "../prepList";
+import { applyPrep, buildPrepList, planTracks, prepCoverage, readyWord, runTracks, sessionMinutes } from "../prepList";
+import { kitchenTotal } from "../cookSession";
 
 jest.mock("../database", () => ({}));
 
@@ -110,4 +111,35 @@ it("readyWord agrees with the names", () => {
   expect(readyWord(["תפוחי אדמה"])).toBe("מוכנים");
   expect(readyWord(["עגבנייה"])).toBe("מוכנה");
   expect(readyWord(["בצל", "שום"])).toBe("מוכנים");
+});
+
+describe("runTracks, planTracks and sessionMinutes", () => {
+  const base = tracksOf(CHICKEN);
+  const list = buildPrepList(base);
+  const applied = applyPrep(base, list);
+  const steps = (tracks) => tracks.reduce((a, t) => a + t.steps.length, 0);
+
+  it("runTracks gives the prep-applied tracks only when the prep is done", () => {
+    expect(applied.removed).toBeGreaterThan(0);
+    expect(runTracks(base, false)).toBe(base);
+    expect(steps(runTracks(base, true))).toBe(steps(base) - applied.removed);
+    const plain = tracksOf("עוגת שוקולד בחושה");
+    expect(runTracks(plain, true)).toBe(plain);
+  });
+
+  it("with prep on the total is the applied total plus the prep minutes, less than the base total plus prep", () => {
+    const expected = kitchenTotal(applied.tracks) + list.minutes;
+    expect(sessionMinutes(base, undefined, true)).toBe(expected);
+    expect(expected).toBeLessThan(kitchenTotal(base) + list.minutes);
+  });
+
+  it("with prep off the total is the base total", () => {
+    expect(sessionMinutes(base, undefined, false)).toBe(kitchenTotal(base));
+    expect(planTracks(base, false)).toEqual({ tracks: base, prepMin: 0, on: false });
+  });
+
+  it("nothing to prep keeps the base tracks even when prep is on", () => {
+    const plain = tracksOf("עוגת שוקולד בחושה");
+    expect(planTracks(plain, true)).toEqual({ tracks: plain, prepMin: 0, on: false });
+  });
 });

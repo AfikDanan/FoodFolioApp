@@ -20,6 +20,7 @@ import { resolveItems } from "../util/cookItems";
 import { clockOf } from "../util/kitchen";
 import { count } from "../util/hebrew";
 import { getPrefs } from "../util/prefs";
+import { runTracks } from "../util/prepList";
 import { mealForTime, mealHeading, suggestForMeal } from "../util/mealSuggestions";
 import { greeting, normalizeRecipe, relativeDay, sourceInfo, timeLabel } from "../util/recipeUtils";
 import { F, G, R, T, useTabBarSpace } from "../constants/theme";
@@ -118,7 +119,7 @@ function HomeScreen({ navigation, route }) {
     let line = dishes.map((r) => r.title).join(" · ");
     try {
       if (Array.isArray(saved.run)) {
-        const left = minutesLeft(buildTracks(resolveItems(saved.items, recipes)), saved.run, Date.now(), getPrefs().kitchen);
+        const left = minutesLeft(runTracks(buildTracks(resolveItems(saved.items, recipes)), !!saved.prep?.done), saved.run, Date.now(), getPrefs().kitchen);
         if (left > 0) line = `מוכן ב־${clockOf(new Date(Date.now() + left * 60000))}`;
       }
     } catch {

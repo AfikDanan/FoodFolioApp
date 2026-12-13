@@ -10,7 +10,7 @@ import { track } from "../util/telemetry";
 import { EVENTS } from "../constants/telemetryEvents";
 import StepText from "../components/StepText";
 import PrepList, { PrepPlanRow, PrepTag } from "../components/PrepList";
-import { applyPrep, buildPrepList } from "../util/prepList";
+import { applyPrep, buildPrepList, planTracks, runTracks } from "../util/prepList";
 import DishEditor from "../components/DishEditor";
 import FinishBy, { clock } from "../components/FinishBy";
 import { clockOf, finishDate, normalizeTime, planStart } from "../util/kitchen";
@@ -818,7 +818,7 @@ function CookTogetherScreen({ navigation, route }) {
         return;
       }
       // A run that began after the prep has the prep's steps taken out: rebuild the same tracks.
-      if (prepSaved?.done) built = applyPrep(built, buildPrepList(built)).tracks;
+      built = runTracks(built, !!prepSaved?.done);
       if (fresh && same && saved.run?.length === built.length) {
         setItems(savedItems);
         setPrepApplied(!!prepSaved?.done);
@@ -844,7 +844,12 @@ function CookTogetherScreen({ navigation, route }) {
     return () => clearInterval(id);
   }, [phase]);
 
-  const plan = useMemo(() => (tracks ? simulate(tracks, undefined, null, prefs.kitchen) : null), [tracks, prefs.kitchen]);
+  // The plan shown before cooking is simulated on the tracks the run will use (prep-only steps gone when prep comes first).
+  const planned = useMemo(
+    () => (!baseTracks ? null : prepApplied ? { tracks, prepMin: 0, on: false } : planTracks(baseTracks, prefs.prepFirst, prepList)),
+    [baseTracks, tracks, prepApplied, prefs.prepFirst, prepList]
+  );
+  const plan = useMemo(() => (planned ? simulate(planned.tracks, undefined, null, prefs.kitchen) : null), [planned, prefs.kitchen]);
 
   // Remember the place in the session.
   const persist = useCallback(
@@ -989,7 +994,7 @@ function CookTogetherScreen({ navigation, route }) {
   };
   // done: the run starts with the prep's steps already taken out.
   const start = (done = false) => {
-    const runTracks = done ? applyPrep(baseTracks, prepList).tracks : baseTracks;
+    const started = runTracks(baseTracks, done, prepList);
     prepRef.current = { ...prepRef.current, done };
     setPrepApplied(done);
     cancelCookReminder(params.fromCookDay ? "day" : "quick"); // cooking has begun
@@ -997,7 +1002,7 @@ function CookTogetherScreen({ navigation, route }) {
     startedAt.current = Date.now();
     completedSent.current = false;
     track(EVENTS.cook_session_started, { recipe_count: baseTracks.length, mode: finish.mode, from_plan: !!params.fromCookDay });
-    update(startRun(runTracks), { record: false });
+    update(startRun(started), { record: false });
     setNow(Date.now());
     setPhase("run");
   };
@@ -1083,7 +1088,7 @@ function CookTogetherScreen({ navigation, route }) {
 
       {phase === "plan" && (
         <KitchenPlan
-          tracks={tracks}
+          tracks={planned.tracks}
           plan={plan}
           items={items}
           recipes={recipes}

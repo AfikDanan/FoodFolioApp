@@ -1,6 +1,7 @@
 import { Platform } from "react-native";
 import * as Notifications from "expo-notifications";
-import { buildTracks, kitchenTotal } from "./cookSession";
+import { buildTracks } from "./cookSession";
+import { sessionMinutes } from "./prepList";
 import { finishDate, normalizeTime, planStart } from "./kitchen";
 import { resolveItems } from "./cookItems";
 
@@ -25,7 +26,7 @@ export function reminderTime({ startAt, lead, now }) {
 }
 
 /** When a saved cooking day should start so it is ready by its finish time; null without one. */
-export function sessionStartAt(session, recipes, kitchen, now = new Date()) {
+export function sessionStartAt(session, recipes, kitchen, now = new Date(), prepFirst = false) {
   const time = normalizeTime(session?.finishBy);
   if (!time || !session?.date) return null;
   const items = Object.entries(session.picks || {})
@@ -35,7 +36,7 @@ export function sessionStartAt(session, recipes, kitchen, now = new Date()) {
   const tracks = buildTracks(items.map(({ r, k }) => ({ r, factor: (k * session.people) / r.servings })));
   const [y, m, d] = session.date.split("-").map(Number);
   return planStart({
-    totalMin: kitchenTotal(tracks, kitchen),
+    totalMin: sessionMinutes(tracks, kitchen, prepFirst),
     finishAt: finishDate(new Date(y, m - 1, d), time, now),
     now,
   }).startAt;
@@ -99,7 +100,7 @@ async function scheduleNow({ startAt, finishBy, count, prefs, kind = "day", now 
  * only cancels it (the reminder would fire for a run that already started).
  */
 export async function syncDayReminder({ session, recipes, prefs, cookingNow = false, now = new Date() }) {
-  const startAt = !cookingNow && session ? sessionStartAt(session, recipes, prefs.kitchen, now) : null;
+  const startAt = !cookingNow && session ? sessionStartAt(session, recipes, prefs.kitchen, now, prefs.prepFirst) : null;
   if (!startAt) {
     await cancelCookReminder();
     return null;
@@ -126,7 +127,7 @@ export async function syncPlannedReminder({ planned, recipes, prefs, now = new D
     return null;
   }
   const [y, m, d] = planned.date.split("-").map(Number);
-  const { startAt } = planStart({ totalMin: kitchenTotal(tracks, prefs.kitchen), finishAt: finishDate(new Date(y, m - 1, d), time, now), now });
+  const { startAt } = planStart({ totalMin: sessionMinutes(tracks, prefs.kitchen, prefs.prepFirst), finishAt: finishDate(new Date(y, m - 1, d), time, now), now });
   const id = await scheduleCookReminder({ startAt, finishBy: time, count: tracks.length, prefs, kind: "quick", now });
   return id ? new Date(startAt.getTime() - prefs.reminder.lead * 60000) : null;
 }
