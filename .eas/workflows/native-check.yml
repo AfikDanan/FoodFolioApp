@@ -1,0 +1,32 @@
+# Runs an APK on a real Android emulator in the EAS cloud and saves screenshots, the native view tree and logcat.
+#   npx eas-cli workflow:run .eas/workflows/native-check.yml -F apk_url=<apk url from `eas build:list`>
+name: Native check
+on:
+  workflow_dispatch:
+    inputs:
+      apk_url:
+        type: string
+        required: true
+      local_js:
+        type: string
+        default: "false"
+        description: Run this checkout's JavaScript inside that APK
+jobs:
+  check:
+    runs_on: linux-medium-nested-virtualization
+    env:
+      APK_URL: ${{ inputs.apk_url }}
+      USE_LOCAL_JS: ${{ inputs.local_js }}
+    steps:
+      - uses: eas/checkout
+      - uses: eas/install_node_modules
+        if: ${{ inputs.local_js == 'true' }}
+      - uses: eas/start_android_emulator
+      - name: Drive the app
+        run: bash testing/native/check.sh
+      - uses: eas/upload_artifact
+        if: ${{ always() }}
+        with:
+          type: other
+          name: native-check
+          path: native-out/**/*
