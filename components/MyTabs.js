@@ -11,6 +11,7 @@ import ShoppingListScreen from "../screens/ShoppingListScreen";
 import { useUncheckedCount } from "../util/shopping";
 import { ALIGN_START, F, G, R, SPRING } from "../constants/theme";
 import { Glass, PressableScale, useReducedMotion, useSolidGlass, ltrProps, ltrStyle, rtlProps, rtlStyle } from "./UI/glass";
+import { useSheetDrag } from "./UI/kit";
 
 const Tab = createBottomTabNavigator();
 
@@ -63,11 +64,20 @@ export function AddMenu({ visible, onClose, navigation, bottom }) {
   const native = Platform.OS !== "web";
   const visibleRef = useRef(visible);
   visibleRef.current = visible;
+  const y = useRef(new Animated.Value(0)).current; // the finger's drag down (see useSheetDrag)
+  const { panHandlers, dragRef } = useSheetDrag({
+    y,
+    onClose,
+    native,
+    visibleRef,
+    shouldClose: (g) => g.dy > 100 || g.vy > 1,
+  });
   const pending = useRef(null); // the chosen way of adding, navigated to after the fade-out
 
   useEffect(() => {
     if (visible) {
       pending.current = null;
+      y.setValue(0);
       setMounted(true);
       if (reduced) Animated.timing(p, { toValue: 1, duration: SPRING.fade, useNativeDriver: native }).start();
       else Animated.spring(p, { toValue: 1, ...SPRING.menu, useNativeDriver: native }).start();
@@ -99,7 +109,7 @@ export function AddMenu({ visible, onClose, navigation, bottom }) {
   const s = p.interpolate({ inputRange: [0, 1], outputRange: [0.4, 1] });
   const tx = p.interpolate({ inputRange: [0, 1], outputRange: [-(MENU_W / 2) * 0.6, 0] });
   const ty = p.interpolate({ inputRange: [0, 1], outputRange: [(MENU_H / 2) * 0.6, 0] });
-  const menuStyle = reduced ? { opacity: p } : { opacity: p, transform: [{ translateX: tx }, { translateY: ty }, { scale: s }] };
+  const menuStyle = reduced ? { opacity: p } : { opacity: p, transform: [{ translateY: y }, { translateX: tx }, { translateY: ty }, { scale: s }] };
 
   return (
     <Modal transparent visible animationType="none" onRequestClose={onClose} statusBarTranslucent>
@@ -113,6 +123,7 @@ export function AddMenu({ visible, onClose, navigation, bottom }) {
       <View {...ltrProps} style={[StyleSheet.absoluteFill, ltrStyle]} pointerEvents="box-none">
         <Animated.View style={[styles.menu, { bottom: bottom + BAR_H + 10 }, menuStyle]} testID="add-menu">
           <Glass variant="bar" radius={R.menu} style={{ width: MENU_W, padding: 8 }}>
+            <View ref={dragRef} collapsable={false} testID="add-menu-drag" {...panHandlers}>
             {ADD_ITEMS.map((it, i) => (
               <PressableScale key={it.start} onPress={() => go(it.start)} accessibilityLabel={it.title} testID={`add-${it.start}`}>
                 <View {...rtlProps} style={[styles.item, i > 0 && styles.itemSep, rtlStyle]}>
@@ -126,6 +137,7 @@ export function AddMenu({ visible, onClose, navigation, bottom }) {
                 </View>
               </PressableScale>
             ))}
+            </View>
           </Glass>
         </Animated.View>
       </View>

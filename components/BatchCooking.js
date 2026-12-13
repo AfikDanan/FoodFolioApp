@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from "react";
 import { View, Text, TextInput, ScrollView, TouchableOpacity, Pressable, StyleSheet } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { EmptyState, RecipeImage, useToastBottom } from "./UI/kit";
+import { EmptyState, RecipeImage, SheetScrollView, useToastBottom } from "./UI/kit";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Button from "./UI/Button";
 import { Glass, GlassButton, PressableScale, ltrProps, ltrStyle, rtlProps, rtlStyle } from "./UI/glass";
@@ -278,7 +278,7 @@ function BatchCooking({ recipes, meals: dayMeals, session, onSave, onShopping, o
         {TITLES[step]}
       </Text>
 
-      <ScrollView
+      <SheetScrollView
         style={{ flex: 1 }}
         contentContainerStyle={[styles.content, { paddingBottom: footH + 24 + bottomInset }]}
         showsVerticalScrollIndicator={false}
@@ -545,7 +545,7 @@ function BatchCooking({ recipes, meals: dayMeals, session, onSave, onShopping, o
             </PressableScale>
           </>
         )}
-      </ScrollView>
+      </SheetScrollView>
 
       <View style={[styles.footWrap, { bottom: bottomInset + 4 }]} pointerEvents="box-none">
         {step === 0 ? (

@@ -15,7 +15,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { F, G, R, SHADOWS, SPRING } from "../../constants/theme";
 import { useReducedMotion, useReducedTransparency, useSolidGlass } from "./a11y";
-import { ToastOutlet, useSheetDrag, useToastInModal } from "./kit";
+import { SheetScrollContext, ToastOutlet, useSheetDrag, useToastInModal } from "./kit";
 
 export { useReducedMotion, useReducedTransparency, useSolidGlass };
 
@@ -158,8 +158,8 @@ export function GlassButton({ icon, label, variant = "light", size = "md", onPre
 // Projects where a release at `v` (px/s) would come to rest (UIScrollView deceleration).
 export const project = (v) => ((v / 1000) * 0.998) / (1 - 0.998);
 
-// Floating bottom sheet (inset 8, radius 44) over a dim scrim. Only a drag that starts in its top strip (grabber row, see
-// useSheetDrag) moves it, so scrolling the content never closes it: the sheet follows the finger, release projects velocity to close or snap back.
+// Floating bottom sheet (inset 8, radius 44) over a dim scrim. A downward drag from anywhere moves it (see useSheetDrag), but
+// not while its content is scrolled down, so scrolling the content never closes it: the sheet follows the finger, release projects velocity to close or snap back.
 export function GlassSheet({ visible, onClose, onClosed, children, style }) {
   const reduced = useReducedMotion();
   const insets = useSafeAreaInsets();
@@ -206,7 +206,7 @@ export function GlassSheet({ visible, onClose, onClosed, children, style }) {
     wasMounted.current = mounted;
   }, [mounted]);
 
-  const { panHandlers, dragRef } = useSheetDrag({
+  const { panHandlers, dragRef, scroll } = useSheetDrag({
     y,
     onClose,
     native,
@@ -235,7 +235,7 @@ export function GlassSheet({ visible, onClose, onClosed, children, style }) {
             <View style={styles.grabZone}>
               <View style={styles.grabber} />
             </View>
-            {children}
+            <SheetScrollContext.Provider value={scroll}>{children}</SheetScrollContext.Provider>
           </View>
         </Glass>
       </Animated.View>

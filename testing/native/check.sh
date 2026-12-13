@@ -73,6 +73,27 @@ go 15-add-menu "מקישור" 16-add-link
 launch; go 10-home "הגדרות" 17-settings
 launch; go 10-home "$(grep -o 'content-desc="מתכון לדוגמה [^"]*"' "$OUT/10-home.xml" | head -1 | sed 's/content-desc="//;s/"//')" 18-recipe
 
+# drag-to-close: a real finger swipe (adb input swipe) from the middle of each card, then check the card is gone
+swipe_from() { # swipe_from <xml name> <label> [dy]: press on the label's centre and drag straight down
+  local at
+  at=$(python3 "$HERE/ui.py" "$OUT/$1.xml" "$2") || { echo "MISSING $2 on $1"; return 1; }
+  set -- $at "${3:-450}"
+  adb shell input swipe "$1" "$2" "$1" "$(( $2 + $3 ))" 350; sleep 2
+}
+gone() { # gone <xml name> <label>: report whether the label is still on screen
+  if python3 "$HERE/ui.py" "$OUT/$1.xml" "$2" > /dev/null 2>&1; then echo "DRAG FAIL: '$2' still on $1"; else echo "DRAG OK: '$2' closed on $1"; fi
+}
+launch; shot 20-home
+go 20-home "הוספת מתכון" 21-add-menu
+swipe_from 21-add-menu "מקישור"; shot 22-add-menu-dragged; gone 22-add-menu-dragged "מקישור"
+launch; go 20-home "$(grep -o 'content-desc="מתכון לדוגמה [^"]*"' "$OUT/20-home.xml" | head -1 | sed 's/content-desc="//;s/"//')" 23-recipe
+go 23-recipe "ערכים תזונתיים" 24-nutrition
+swipe_from 24-nutrition "ערכים תזונתיים · הערכה" 400; shot 25-nutrition-dragged; gone 25-nutrition-dragged "ערכים תזונתיים · הערכה"
+adb shell input swipe 320 1000 320 400 300; sleep 2; shot 26-recipe-scrolled
+go 26-recipe-scrolled "+ לרשימת הקניות" 27-add-sheet
+adb shell input swipe 320 1000 320 1260 300; sleep 2; # from the ingredient list, not the top strip
+ shot 28-add-sheet-dragged; gone 28-add-sheet-dragged "בחרו אילו מרכיבים להוסיף"
+
 adb logcat -d > "$OUT/logcat.txt"
 grep -E " E (ReactNative|AndroidRuntime)|FATAL|ReactNativeJS.*([Ee]rror|[Ww]arn)" "$OUT/logcat.txt" | tail -40
 ls "$OUT"

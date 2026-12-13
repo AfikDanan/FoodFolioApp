@@ -333,6 +333,49 @@ it("a small drag on a GlassSheet springs back and a wobbling tap is not claimed"
   expect(drag(screen.getByTestId("sheet-drag"), 10, 4)).toBe(false);
 });
 
+it("a GlassSheet closes from a drag in its middle, unless its scroll content is scrolled down", async () => {
+  a11y({});
+  const { SheetScrollView } = require("../UI/kit");
+  const onClose = jest.fn();
+  render(<GlassSheet visible onClose={onClose}><SheetScrollView testID="list" /></GlassSheet>);
+  await act(async () => {});
+  expect(drag(screen.getByTestId("sheet-drag"), 300, 200, 400)).toBe(true);
+  expect(onClose).toHaveBeenCalledTimes(1);
+  fireEvent.scroll(screen.getByTestId("list"), { nativeEvent: { contentOffset: { x: 0, y: 60 } } });
+  expect(drag(screen.getByTestId("sheet-drag"), 300, 200, 800)).toBe(false);
+  expect(onClose).toHaveBeenCalledTimes(1);
+});
+
+// like `drag`, but the release comes one sample later so it sees the whole travel (slow, no flick)
+const dragLater = (node, y0, dy, t) => {
+  const e = touch(y0, dy, t);
+  node.props.onStartShouldSetResponderCapture?.(e);
+  const claimed = node.props.onMoveShouldSetResponderCapture(e);
+  if (claimed) {
+    act(() => {
+      const later = touch(y0, dy, t + 1000, y0 + 10);
+      node.props.onResponderGrant(later);
+      node.props.onResponderMove(later);
+      node.props.onResponderRelease(later);
+    });
+  }
+  return claimed;
+};
+
+it("the + menu closes on a drag down and springs back on a short one", async () => {
+  a11y({});
+  const onClose = jest.fn();
+  const spring = jest.spyOn(Animated, "spring");
+  render(<AddMenu visible onClose={onClose} navigation={{ navigate: jest.fn() }} bottom={10} />);
+  await act(async () => {});
+  spring.mockClear();
+  expect(dragLater(screen.getByTestId("add-menu-drag"), 300, 30, 400)).toBe(true);
+  expect(onClose).not.toHaveBeenCalled();
+  expect(spring).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ toValue: 0 }));
+  expect(dragLater(screen.getByTestId("add-menu-drag"), 300, 160, 900)).toBe(true);
+  expect(onClose).toHaveBeenCalledTimes(1);
+});
+
 it("variant bar uses the bar fill and solid", async () => {
   const { G } = require("../../constants/theme");
   const { LinearGradient } = require("expo-linear-gradient");

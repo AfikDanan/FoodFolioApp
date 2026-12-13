@@ -15,6 +15,7 @@ import {
   PanResponder,
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -181,13 +182,55 @@ export function RecipeImage({ recipe, image, style, children }) {
 // Height of the sheet's top strip (grabber + header row) that can be dragged down to close.
 export const DRAG_ZONE = 56;
 
+// Lets the vertical scroll views inside a sheet/card tell it how far they are scrolled (see useSheetDrag).
+export const SheetScrollContext = createContext(null);
+
 /**
- * Drag-down-to-close for a bottom sheet. Spread `panHandlers` and set `ref={dragRef}` on the view wrapping the
- * sheet's content (its top edge is the top of the drag zone). A drag claims the touch only when it starts in the top
- * DRAG_ZONE px and moves down more than sideways (capture phase, so the parent wins), which leaves taps on
- * header buttons and scrolling of the content alone. `y` follows the finger; `shouldClose(g)` decides on release.
+ * Props for a vertical ScrollView/FlatList inside a sheet: it reports its offset to the enclosing sheet, which then
+ * lets the content scroll back up instead of dragging the sheet while the content is scrolled down. Outside a sheet
+ * the props are inert. Pass `onScroll` to chain your own handler.
+ */
+export function useSheetScroll(onScroll) {
+  const reg = useContext(SheetScrollContext);
+  const id = useRef({}).current;
+  useEffect(() => () => reg?.remove(id), [reg, id]);
+  return {
+    scrollEventThrottle: 16,
+    onScroll: (e) => {
+      reg?.set(id, e?.nativeEvent?.contentOffset?.y ?? 0); // only the vertical offset counts
+      onScroll?.(e);
+    },
+  };
+}
+
+// ScrollView that reports its vertical offset to the enclosing sheet (horizontal rails are left alone).
+export function SheetScrollView({ onScroll, horizontal, ...rest }) {
+  const sheet = useSheetScroll(onScroll);
+  return <ScrollView horizontal={horizontal} {...(horizontal ? { onScroll } : sheet)} {...rest} />;
+}
+
+/**
+ * Drag-down-to-close for a bottom sheet or floating card. Spread `panHandlers` and set `ref={dragRef}` on the view
+ * wrapping the card's content (its top edge is the top of the drag zone), and wrap the content in
+ * `<SheetScrollContext.Provider value={scroll}>`. A downward drag (more vertical than sideways, one finger) claims
+ * the touch from anywhere on the card (capture phase, so the parent wins), except when it starts over vertical scroll
+ * content that is scrolled down (see useSheetScroll): then the content scrolls back up. A drag that starts in the
+ * top DRAG_ZONE px is always claimed. Taps on buttons are left alone. `y` follows the finger; `shouldClose(g)`
+ * decides on release.
  */
 export function useSheetDrag({ y, onClose, shouldClose, native, visibleRef }) {
+  const offsets = useRef(new Map()).current; // each registered scroll view's vertical offset
+  const scrolled = useRef(false);
+  const scroll = useRef({
+    set: (id, off) => {
+      offsets.set(id, off);
+      scrolled.current = [...offsets.values()].some((o) => o > 0);
+    },
+    remove: (id) => {
+      offsets.delete(id);
+      scrolled.current = [...offsets.values()].some((o) => o > 0);
+    },
+  }).current;
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
   const closeIf = useRef(shouldClose);
@@ -213,8 +256,9 @@ export function useSheetDrag({ y, onClose, shouldClose, native, visibleRef }) {
         // a second finger (pinch, two-handed scroll) is not a sheet drag
         if (h.numberActiveTouches !== 1 || h.indexOfSingleActiveTouch < 0 || !h.touchBank[h.indexOfSingleActiveTouch]) return false;
         const startY = h.touchBank[h.indexOfSingleActiveTouch].startPageY ?? 0;
-        const inZone = topRef.current === null || startY - topRef.current <= DRAG_ZONE;
-        return inZone && g.dy > 6 && Math.abs(g.dy) > Math.abs(g.dx);
+        const inZone = topRef.current !== null && startY - topRef.current <= DRAG_ZONE;
+        if (scrolled.current && !inZone) return false; // the content scrolls back up first
+        return g.dy > 6 && Math.abs(g.dy) > Math.abs(g.dx);
       },
       onPanResponderTerminationRequest: () => false,
       onPanResponderMove: (_, g) => y.setValue(Math.max(0, g.dy)), // 1:1 with the finger
@@ -233,7 +277,7 @@ export function useSheetDrag({ y, onClose, shouldClose, native, visibleRef }) {
       },
     })
   ).current;
-  return { panHandlers: pan.panHandlers, dragRef };
+  return { panHandlers: pan.panHandlers, dragRef, scroll };
 }
 
 // Plain bottom sheet over a scrim. Slides in and out itself (so it can follow a finger) and closes on a swipe down
@@ -280,7 +324,7 @@ export function Sheet({ visible, onClose, onClosed, children, radius = 28 }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible, reduced]);
 
-  const { panHandlers, dragRef } = useSheetDrag({
+  const { panHandlers, dragRef, scroll } = useSheetDrag({
     y,
     onClose,
     native,
@@ -309,7 +353,7 @@ export function Sheet({ visible, onClose, onClosed, children, radius = 28 }) {
         >
           <View ref={dragRef} testID="sheet-drag" collapsable={false} style={{ flexShrink: 1 }} {...panHandlers}>
             <View style={kit.grabber} />
-            {children}
+            <SheetScrollContext.Provider value={scroll}>{children}</SheetScrollContext.Provider>
           </View>
         </Animated.View>
       </View>

@@ -72,6 +72,30 @@ describe("unsaved draft and duplicates", () => {
     await waitFor(() => expect(importFromUrl).toHaveBeenCalledTimes(2));
   });
 
+  it("a swipe or back press (beforeRemove) with a draft asks first, then leaves once confirmed", async () => {
+    jest.spyOn(Alert, "alert").mockImplementation(() => {});
+    importFromUrl.mockResolvedValue(draft);
+    let onRemove;
+    const dispatch = jest.fn();
+    const addListener = jest.fn((name, cb) => {
+      if (name === "beforeRemove") onRemove = cb;
+      return () => {};
+    });
+    const { findByText } = screen(shared(1, "https://a.com/x"), { addListener, dispatch });
+    await findByText("בדיקה לפני שמירה");
+    const action = { type: "GO_BACK" };
+    const e = { preventDefault: jest.fn(), data: { action } };
+    onRemove(e);
+    expect(e.preventDefault).toHaveBeenCalled();
+    expect(dispatch).not.toHaveBeenCalled();
+    act(() => Alert.alert.mock.calls[0][2][1].onPress());
+    expect(dispatch).toHaveBeenCalledWith(action);
+    // once confirmed, the re-dispatched removal is not asked about again
+    const again = { preventDefault: jest.fn(), data: { action } };
+    onRemove(again);
+    expect(again.preventDefault).not.toHaveBeenCalled();
+  });
+
   it("ignores the result of an import that was cancelled", async () => {
     let resolve;
     importFromUrl.mockReturnValue(new Promise((r) => (resolve = r)));

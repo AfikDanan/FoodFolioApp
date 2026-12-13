@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { EmptyState, Sheet, Chip, RecipeImage } from "./UI/kit";
+import { EmptyState, Sheet, SheetScrollView, Chip, RecipeImage } from "./UI/kit";
 import Button from "./UI/Button";
 import { F, G } from "../constants/theme";
 import { categoryList, recipeTimeLabel } from "../util/recipeUtils";
@@ -45,7 +45,7 @@ function RecipePickerSheet({ visible, title, recipes, onPick, onClose, onClosed,
           ))}
         </ScrollView>
       )}
-      <ScrollView style={{ flexGrow: 0 }}>
+      <SheetScrollView style={{ flexGrow: 0 }}>
         {shown.length === 0 && (
           <EmptyState text={recipes.length ? "אין מתכונים להצגה" : emptyText}>
             {/* never a dead end: show all, or add the first recipe */}
@@ -72,7 +72,7 @@ function RecipePickerSheet({ visible, title, recipes, onPick, onClose, onClosed,
             <Ionicons name="chevron-back" size={18} color={G.label3} />
           </TouchableOpacity>
         ))}
-      </ScrollView>
+      </SheetScrollView>
     </Sheet>
   );
 }
