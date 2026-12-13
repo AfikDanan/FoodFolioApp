@@ -5,7 +5,20 @@ import sys
 
 db = sqlite3.connect(sys.argv[1])
 steps = ["חותכים את הירקות 10 דקות.", "אופים בתנור ב־180 מעלות 30 דקות.", "מגישים."]
-ingredients = [{"name": "עגבניות", "quantity": 4, "unit": "יחידה", "department": "פירות וירקות"}]
+# 8 ingredients, so the add-to-list sheet opens tall enough for a full drag-to-close swipe on the emulator
+ingredients = [
+    {"name": name, "quantity": qty, "unit": unit, "department": dept}
+    for name, qty, unit, dept in [
+        ("עגבניות", 4, "יחידה", "פירות וירקות"),
+        ("בצל", 2, "יחידה", "פירות וירקות"),
+        ("שום", 3, "שן", "פירות וירקות"),
+        ("פלפל אדום", 1, "יחידה", "פירות וירקות"),
+        ("שמן זית", 2, "כף", "שימורים ויבשים"),
+        ("מלח", 1, "כפית", "תבלינים"),
+        ("פפריקה", 1, "כפית", "תבלינים"),
+        ("ביצים", 4, "יחידה", "מוצרי חלב וביצים"),
+    ]
+]
 cats = [row[0] for row in db.execute("SELECT id FROM categories ORDER BY id")]
 for i in range(int(sys.argv[2])):
     cur = db.execute(

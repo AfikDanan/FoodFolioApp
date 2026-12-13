@@ -75,7 +75,7 @@ launch; go 10-home "$(grep -o 'content-desc="מתכון לדוגמה [^"]*"' "$O
 
 # drag-to-close: a real finger swipe (adb input swipe) from the middle of each card, then check the card is gone.
 # A card that never opened is reported as DRAG NOT RUN, never as a pass.
-center() { python3 "$HERE/ui.py" "$OUT/$1.xml" "$2"; } # center <xml name> <label> -> "x y"
+center() { python3 "$HERE/ui.py" "$OUT/$1.xml" "$2" ${3:-}; } # center <xml name> <label> [min_y] -> "x y"
 swipe_down() { # swipe_down <x> <y> <dy>: a slow, long drag straight down
   local end=$(( $2 + $3 )); [ "$end" -gt 1270 ] && end=1270 # stay on the 1280px screen
   adb shell input swipe "$1" "$2" "$1" "$end" 700; sleep 2
@@ -95,8 +95,9 @@ read X Y < <(center 24-nutrition "ערכים תזונתיים · הערכה") &&
   || echo "DRAG NOT RUN: nutrition card never opened"
 adb shell input swipe 320 1000 320 400 300; sleep 2; shot 26-recipe-scrolled
 go 26-recipe-scrolled "+ לרשימת הקניות" 27-add-sheet
-# start well below the title, on the ingredient list (not the top strip)
-read X Y < <(center 27-add-sheet "בחרו אילו מרכיבים להוסיף") && drag_check 27-add-sheet "בחרו אילו מרכיבים להוסיף" 320 "$(( Y + 220 ))" 450 28-add-sheet-dragged \
+# start on the sheet's first ingredient row (below its subtitle, so not the same name on the page behind), not the top strip
+read X Y < <(center 27-add-sheet "בחרו אילו מרכיבים להוסיף") && read IX IY < <(center 27-add-sheet "עגבניות" "$Y") \
+  && echo "add-sheet swipe from $IX $IY" && drag_check 27-add-sheet "בחרו אילו מרכיבים להוסיף" "$IX" "$IY" 450 28-add-sheet-dragged \
   || echo "DRAG NOT RUN: add-to-list sheet never opened"
 
 adb logcat -d > "$OUT/logcat.txt"
