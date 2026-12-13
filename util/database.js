@@ -128,6 +128,10 @@ async function migrateSchema() {
   await addColumnIfMissing("recipes", "source_url", "TEXT");
   await addColumnIfMissing("recipes", "nutrition", "TEXT");
   await db.runAsync("CREATE TABLE IF NOT EXISTS app_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);");
+  // Links shared into the app and imported in the background (util/importQueue.js).
+  await db.runAsync(
+    "CREATE TABLE IF NOT EXISTS import_queue (id INTEGER PRIMARY KEY AUTOINCREMENT, url TEXT NOT NULL, text TEXT, status TEXT NOT NULL, error TEXT, attempts INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL);"
+  );
 }
 
 // Random per-install id, sent to the import API so it can rate-limit abuse.
@@ -349,7 +353,48 @@ async function setMeta(key, value) {
   await write(() => db.runAsync("INSERT OR REPLACE INTO app_meta (key, value) VALUES (?, ?);", [key, String(value)]));
 }
 
+/** Adds a pending background import and returns its id. */
+async function addImportJob({ url, text }) {
+  return write(
+    async () =>
+      (
+        await db.runAsync(
+          "INSERT INTO import_queue (url, text, status, attempts, created_at) VALUES (?, ?, 'pending', 0, ?);",
+          [url, text || null, Date.now()]
+        )
+      ).lastInsertRowId
+  );
+}
+
+/** Every background import, newest first. */
+async function fetchImportJobs() {
+  db = await getDb();
+  return db.getAllAsync("SELECT * FROM import_queue ORDER BY created_at DESC, id DESC;");
+}
+
+const JOB_COLUMNS = ["status", "error", "attempts", "text", "url"];
+
+/** Changes some of a job's fields: { status, error, attempts }. */
+async function updateImportJob(id, patch) {
+  const keys = Object.keys(patch).filter((k) => JOB_COLUMNS.includes(k));
+  if (!keys.length) return;
+  await write(() =>
+    db.runAsync(`UPDATE import_queue SET ${keys.map((k) => `${k} = ?`).join(", ")} WHERE id = ?;`, [
+      ...keys.map((k) => patch[k] ?? null),
+      id,
+    ])
+  );
+}
+
+async function deleteImportJob(id) {
+  await write(() => db.runAsync("DELETE FROM import_queue WHERE id = ?;", [id]));
+}
+
 export {
+  addImportJob,
+  fetchImportJobs,
+  updateImportJob,
+  deleteImportJob,
   initDB,
   getInstallId,
   getMeta,

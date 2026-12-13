@@ -45,3 +45,6 @@ export const mealTypeMap = {
   "ארוחת ביניים 2": "ביניים 2",
   "ארוחת ערב": "ערב",
 };
+
+// Most screenshots of one post that can be imported together.
+export const MAX_SCREENSHOTS = 4;

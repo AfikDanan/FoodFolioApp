@@ -1,9 +1,13 @@
-import React, { useCallback, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { View, Text, ScrollView, StyleSheet } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect } from "@react-navigation/native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { fetchAllRecipesWithCategories } from "../util/database";
+import ImportJobRow from "../components/ImportJobRow";
+import FailedImportSheet from "../components/FailedImportSheet";
+import { removeJob, retryJob } from "../util/importQueue";
+import { useImportJobs } from "../util/useImportJobs";
 import { RecipeImage, useToast } from "../components/UI/kit";
 import CookHero from "../components/CookHero";
 import Button from "../components/UI/Button";
@@ -25,7 +29,7 @@ const OPEN_HOURS = 12; // the same rule CookTogetherScreen uses for a resumable 
 
 const recipeMeta = (r) => (r.time ? timeLabel(r.time) : "");
 
-function HomeScreen({ navigation }) {
+function HomeScreen({ navigation, route }) {
   const insets = useSafeAreaInsets();
   const tabSpace = useTabBarSpace();
   const toast = useToast();
@@ -62,6 +66,43 @@ function HomeScreen({ navigation }) {
       load();
     }, [load])
   );
+
+  // Links being imported in the background; a saved one leaves the list, and the recipes are reloaded to show it.
+  const { jobs, loaded: jobsLoaded } = useImportJobs(load);
+  const [sheetId, setSheetId] = useState(null);
+  const sheetJob = jobs.find((j) => j.id === sheetId && j.status === "failed") || null;
+  const manualJob = useRef(null); // "הוספה ידנית": navigate once the sheet has closed
+
+  // The failed-import notification opens Home with the job to show.
+  const handledJob = useRef(null);
+  const wantedJob = route?.params?.importJob;
+  const wantedAt = route?.params?.at;
+  useEffect(() => {
+    if (wantedJob == null || !jobsLoaded || handledJob.current === wantedAt) return;
+    handledJob.current = wantedAt;
+    if (jobs.some((j) => j.id === wantedJob && j.status === "failed")) setSheetId(wantedJob);
+  }, [wantedJob, wantedAt, jobsLoaded, jobs]);
+
+  const closeSheet = () => setSheetId(null);
+  const retryFromSheet = (job) => {
+    closeSheet();
+    retryJob(job.id).catch(() => toast("לא הצלחנו לנסות שוב"));
+  };
+  const manualFromSheet = (job) => {
+    manualJob.current = job;
+    closeSheet();
+  };
+  const removeFromSheet = (job) => {
+    closeSheet();
+    removeJob(job.id).catch(() => toast("לא הצלחנו להסיר"));
+  };
+  const sheetClosed = () => {
+    const job = manualJob.current;
+    manualJob.current = null;
+    if (!job) return;
+    navigation.navigate("AddRecipe", { start: "link", prefill: { url: job.url, text: job.text || "" }, at: Date.now() });
+    removeJob(job.id).catch(() => {});
+  };
 
   const openRecipe = (r) => navigation.navigate("RecipeDisplay", { recipeId: r.id });
   const suggestions = useMemo(() => suggestForMeal(recipes, meal, { date: new Date() }), [recipes, meal]);
@@ -157,7 +198,7 @@ function HomeScreen({ navigation }) {
               <Text style={styles.emptyText}>לא הצלחנו לטעון את המתכונים</Text>
               <Button title="ניסיון חוזר" variant="secondary" style={styles.cta} onPress={load} />
             </View>
-          ) : loaded && recipes.length === 0 ? (
+          ) : loaded && recipes.length === 0 && !jobs.length ? (
             <View style={styles.empty}>
               <Text style={styles.emptyText}>עדיין אין מתכונים. מוסיפים את הראשון ומתחילים לבשל.</Text>
               <Button
@@ -168,10 +209,12 @@ function HomeScreen({ navigation }) {
             </View>
           ) : (
             <>
-              <PressableScale accessibilityRole="search" style={styles.search} onPress={search}>
-                <Ionicons name="search" size={18} color={G.label3} />
-                <Text style={styles.searchText}>{recipes.length === 1 ? "חיפוש במתכון אחד" : `חיפוש ב־${recipes.length} מתכונים`}</Text>
-              </PressableScale>
+              {recipes.length > 0 && (
+                <PressableScale accessibilityRole="search" style={styles.search} onPress={search}>
+                  <Ionicons name="search" size={18} color={G.label3} />
+                  <Text style={styles.searchText}>{recipes.length === 1 ? "חיפוש במתכון אחד" : `חיפוש ב־${recipes.length} מתכונים`}</Text>
+                </PressableScale>
+              )}
 
               {suggestions.length > 0 && <Text style={[styles.sectionTitle, styles.firstSection]}>{mealHeading(meal)}</Text>}
               {suggestions.length > 0 && (
@@ -193,7 +236,7 @@ function HomeScreen({ navigation }) {
                 </ScrollView>
               )}
 
-              {!session && (
+              {!session && recipes.length > 0 && (
                 <View>
                   <Button
                     testID="home-quick-cook"
@@ -207,6 +250,14 @@ function HomeScreen({ navigation }) {
 
               <Text style={styles.sectionTitle}>נוספו לאחרונה</Text>
               <View style={styles.group}>
+                {jobs.map((job, i) => (
+                  <ImportJobRow
+                    key={`job-${job.id}`}
+                    job={job}
+                    style={[styles.row, i > 0 && styles.divider]}
+                    onPress={() => setSheetId(job.id)}
+                  />
+                ))}
                 {recent.map((r, i) => {
                   const source = sourceInfo(r.row?.source_url)?.label;
                   const meta = [recipeMeta(r), source].filter(Boolean).join(" · ");
@@ -214,7 +265,7 @@ function HomeScreen({ navigation }) {
                     <PressableScale
                       key={r.id}
                       scaleTo={0.98}
-                      style={[styles.row, i > 0 && styles.divider]}
+                      style={[styles.row, (i > 0 || jobs.length > 0) && styles.divider]}
                       onPress={() => openRecipe(r)}
                     >
                       <RecipeImage recipe={r} style={styles.thumb} />
@@ -233,6 +284,14 @@ function HomeScreen({ navigation }) {
           )}
         </View>
       </ScrollView>
+      <FailedImportSheet
+        job={sheetJob}
+        onClose={closeSheet}
+        onClosed={sheetClosed}
+        onRetry={retryFromSheet}
+        onManual={manualFromSheet}
+        onRemove={removeFromSheet}
+      />
     </View>
   );
 }

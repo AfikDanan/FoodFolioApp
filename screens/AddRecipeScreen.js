@@ -22,7 +22,6 @@ import {
   insertRecipeWithCategories,
 } from "../util/database";
 import {
-  importFromUrl,
   importFromImages,
   importFromPdf,
   MAX_SCREENSHOTS,
@@ -31,6 +30,8 @@ import {
   normalizeUrl,
   sameSource,
 } from "../util/importRecipe";
+import { importLink } from "../util/importLink";
+import { errorFor } from "../util/importErrors";
 import { isSocialUrl } from "../util/share";
 import { track } from "../util/telemetry";
 import { EVENTS } from "../constants/telemetryEvents";
@@ -56,10 +57,6 @@ import {
 } from "../components/UI/kit";
 import Button from "../components/UI/Button";
 import { F, G, SCREEN_PAD } from "../constants/theme";
-import { READ_INSTAGRAM_IN_WEBVIEW } from "../constants/config";
-
-// Loaded only when the feature is on, so switching the flag off never touches the native module.
-const CaptionReader = READ_INSTAGRAM_IN_WEBVIEW ? require("../components/CaptionReader").default : null;
 
 // Screens of a cooking session that is running: saving a recipe must not close them.
 const COOK_ROUTES = ["CookTogether", "CookingMode"];
@@ -86,45 +83,6 @@ const TITLES = {
   review: "בדיקה לפני שמירה",
   multi: "מתכונים מהקובץ",
   error: "לא זוהה מתכון",
-};
-
-const ERRORS = {
-  "no-recipe": { title: "לא זוהה מתכון", sub: "אפשר לנסות שוב, או להזין את המתכון ידנית." },
-  "rate-limited": { title: "הגעתם למגבלת הייבוא להיום", sub: "אפשר להזין את המתכון ידנית, או לנסות שוב מחר." },
-  "fetch-blocked": {
-    title: "האתר לא מאפשר קריאה אוטומטית",
-    sub: "אפשר להעתיק את טקסט המתכון מהאתר ולהדביק אותו כאן, או לצלם מסך ולייבא כתמונה.",
-  },
-  "needs-caption": {
-    title: "לא הצלחנו לקרוא את הפוסט",
-    sub: "כנראה שזה פוסט מחשבון פרטי: גם אם אתם עוקבים אחריו, FoodFolio לא רואה אותו. צלמו מסך של הפוסט אחרי שפתחתם את הכיתוב המלא (״עוד״), ובחרו כאן את צילומי המסך, עד " + MAX_SCREENSHOTS + ".",
-  },
-  "social-no-recipe": {
-    title: "לא מצאנו מתכון בטקסט של הפוסט",
-    sub: "לפעמים המתכון נמצא בתגובות או בסרטון עצמו. צלמו מסך של המקום שבו הוא כתוב ובחרו כאן את צילומי המסך.",
-  },
-  "bad-file": {
-    title: "לא הצלחנו לקרוא את הקובץ",
-    sub: "אפשר לשתף לכאן קובץ PDF של מתכונים. אם זה PDF סרוק, צלמו אותו ויבאו כתמונה.",
-  },
-  "too-large": {
-    title: "הקובץ גדול מדי",
-    sub: "אפשר לשתף פחות מתכונים בכל פעם, או לייבא את המתכון כתמונה.",
-  },
-  network: { title: "אין חיבור לשרת", sub: "בדקו את החיבור לאינטרנט ונסו שוב." },
-  timeout: {
-    title: "השרת לא הגיב בזמן",
-    sub: "הייבוא לוקח יותר מדי זמן. אפשר לנסות שוב, או להדביק רק את טקסט המתכון.",
-  },
-  "bad-request": {
-    title: "לא הצלחנו לקרוא את הקישור או הטקסט",
-    sub: "בדקו שהקישור מלא ושהטקסט הוא מתכון, ונסו שוב.",
-  },
-  "text-too-long": {
-    title: "הטקסט ארוך מדי",
-    sub: "אפשר להדביק עד 30,000 תווים. כדאי להדביק רק את המתכון עצמו.",
-  },
-  failed: { title: "הייבוא נכשל", sub: "משהו השתבש בצד שלנו. אפשר לנסות שוב, או להזין ידנית." },
 };
 
 function AddRecipeScreen({ navigation, route }) {
@@ -155,29 +113,7 @@ function AddRecipeScreen({ navigation, route }) {
   const [categoriesLoaded, setCategoriesLoaded] = useState(false);
   const handledShare = useRef(null);
 
-  // Instagram never shows a server its caption, so read the post in a hidden WebView on
-  // the phone first (see CaptionReader). Detecting the host here, not from an API error,
-  // also works against an API that has not been redeployed.
-  const [readerUrl, setReaderUrl] = useState(null);
   const addedFrom = useRef(null); // how the recipe under review was made, for usage stats
-  const readerDone = useRef(null);
-  const readCaption = (u) =>
-    new Promise((resolve) => {
-      readerDone.current = resolve;
-      setReaderUrl(u);
-    });
-  const finishReader = (text) => {
-    setReaderUrl(null);
-    readerDone.current?.(text);
-    readerDone.current = null;
-  };
-  const importLink = async (link, names, text = "", opts) => {
-    if (CaptionReader && /^https?:\/\/([\w-]+\.)?instagram\.com\//i.test(link)) {
-      const caption = await readCaption(link);
-      if (caption) return importFromText(caption, names, opts);
-    }
-    return importFromUrl(link, names, text, opts);
-  };
 
   // Work that would be lost if the screen closed: a draft under review, or a manual one being typed.
   const hasDraft =
@@ -257,7 +193,15 @@ function AddRecipeScreen({ navigation, route }) {
       // wait for the screen transition so the system picker is not dismissed by it (InteractionManager is gone from RN core)
       const timer = setTimeout(() => (start === "pdf" ? importPdfFile() : importScreenshots()), PICKER_DELAY);
       return () => clearTimeout(timer);
-    } else resetToForm("link");
+    } else {
+      resetToForm("link");
+      // A link that could not be imported in the background: filled in for the person to fix, nothing is imported yet.
+      const prefill = route?.params?.prefill;
+      if (prefill) {
+        setUrl(prefill.url || "");
+        setPasted(prefill.text || "");
+      }
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [route?.params?.start, route?.params?.at, categoriesLoaded]);
 
@@ -322,7 +266,6 @@ function AddRecipeScreen({ navigation, route }) {
     requestId.current += 1; // whatever is still running is now ignored
     abortRef.current?.abort();
     clearInterval(stageTimer.current);
-    finishReader("");
     resetToForm();
   };
 
@@ -537,7 +480,6 @@ function AddRecipeScreen({ navigation, route }) {
         <Text style={styles.title}>{TITLES[phase]}</Text>
         <RoundButton icon="close" onPress={() => navigation.goBack()} />
       </View>
-      {readerUrl && CaptionReader ? <CaptionReader url={readerUrl} onDone={finishReader} /> : null}
 
       {phase === "form" && (
         <>
@@ -713,8 +655,8 @@ function AddRecipeScreen({ navigation, route }) {
       {phase === "error" && (
         <View style={[styles.body, { alignItems: "center", gap: 14, paddingTop: 40 }]}>
           <Ionicons name="alert-circle-outline" size={44} color={G.warnText} />
-          <Text style={styles.errorTitle}>{ERRORS[errorCode]?.title || ERRORS.failed.title}</Text>
-          <Text style={styles.errorSub}>{ERRORS[errorCode]?.sub || ERRORS.failed.sub}</Text>
+          <Text style={styles.errorTitle}>{errorFor(errorCode).title}</Text>
+          <Text style={styles.errorSub}>{errorFor(errorCode).sub}</Text>
           {SOCIAL_ERRORS.includes(errorCode) ? (
             <>
               <TouchableOpacity style={styles.primarySmall} onPress={importScreenshots}>

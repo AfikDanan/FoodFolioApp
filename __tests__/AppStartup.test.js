@@ -29,6 +29,16 @@ jest.mock("../util/mealSettings", () => ({ loadMeals: jest.fn(async () => {}) })
 jest.mock("../util/prefs", () => ({ loadPrefs: jest.fn(async () => {}) }));
 jest.mock("../util/timerAlerts", () => ({ notificationBehavior: jest.fn() }));
 jest.mock("../util/share", () => ({ splitShared: jest.fn() }));
+jest.mock("../components/CaptionReaderHost", () => () => null);
+jest.mock("../util/importQueue", () => ({
+  enqueueShare: jest.fn(),
+  startImportQueue: jest.fn(() => () => {}),
+  listJobs: jest.fn(async () => []),
+  retryJob: jest.fn(),
+  removeJob: jest.fn(),
+}));
+jest.mock("../util/importAlerts", () => ({ askImportPermission: jest.fn(async () => true) }));
+jest.mock("../util/appTask", () => ({ moveToBack: jest.fn(() => false) }));
 jest.mock("../components/MyTabs", () => () => null);
 jest.mock("../screens/EditRecipeScreen", () => () => null);
 jest.mock("../screens/RecipeDetailScreen", () => () => null);

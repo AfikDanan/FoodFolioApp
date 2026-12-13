@@ -1,0 +1,6 @@
+{
+  "name": "foodfolio-app-task",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Local Expo module: moves the app's task to the back (Android)."
+}
