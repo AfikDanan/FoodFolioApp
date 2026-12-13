@@ -1,6 +1,6 @@
 # Anonymous usage telemetry
 
-FoodFolio sends a small set of anonymous usage events to PostHog Cloud (EU) so we can see how the app is used: which import ways work, whether people cook, and later whether they subscribe. It is a thin JS client in `util/telemetry.js` (no SDK, no native module). It is the only code that talks to PostHog.
+FoodFolio sends a small set of anonymous usage events to PostHog Cloud (US) so we can see how the app is used: which import ways work, whether people cook, and later whether they subscribe. It is a thin JS client in `util/telemetry.js` (no SDK, no native module). It is the only code that talks to PostHog.
 
 ## Consent gate
 
@@ -36,7 +36,7 @@ Recipe titles, ingredients, steps, categories, links, pasted text, names, shoppi
 
 ## Behavior
 
-- Events are queued in memory and sent in one POST to `https://eu.i.posthog.com/batch/` when 20 are queued, every 30 seconds while the app is active, and when the app goes to the background. On failure at most 100 events are kept (oldest dropped); nothing is written to disk.
+- Events are queued in memory and sent in one POST to `https://us.i.posthog.com/batch/` when 20 are queued, every 30 seconds while the app is active, and when the app goes to the background. On failure at most 100 events are kept (oldest dropped); nothing is written to disk.
 - It is a complete no-op (no network, no id) when the key is empty, in tests, on web, or when the person switched it off in Settings > Privacy ("שיתוף נתוני שימוש אנונימיים", on by default, saved as `prefs.telemetry`). Switching it off drops the queue.
 - It never throws.
 
@@ -51,7 +51,7 @@ With no key the app sends nothing.
 
 ## PostHog project settings
 
-- Cloud region: EU (`eu.i.posthog.com`).
+- Cloud region: US (`us.i.posthog.com`), chosen by Bar 2026-12-13. The privacy policy says US; keep them in sync.
 - Project settings > "Discard client IP data": on.
 - Session replay: off. Autocapture: not applicable (the client sends only the events above). Surveys, heatmaps, error tracking: off.
 - Person profiles are not created (`$process_person_profile: false`).

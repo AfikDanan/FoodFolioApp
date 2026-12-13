@@ -111,7 +111,7 @@ describe("payload", () => {
     t.trackScreen("Home");
     await t.flush();
     expect(global.fetch).toHaveBeenCalledTimes(1);
-    expect(global.fetch.mock.calls[0][0]).toBe("https://eu.i.posthog.com/batch/");
+    expect(global.fetch.mock.calls[0][0]).toBe("https://us.i.posthog.com/batch/");
     const body = bodies()[0];
     expect(body.api_key).toBe("phc_test");
     const ev = body.batch.find((e) => e.event === "screen_viewed");
