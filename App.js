@@ -244,8 +244,9 @@ export default function App() {
               options={{
                 headerShown: false,
                 presentation: "modal",
+                // iOS shows a card over the page; on Android that left a black band behind the status bar
                 cardStyleInterpolator:
-                  CardStyleInterpolators.forModalPresentationIOS,
+                  Platform.OS === "ios" ? CardStyleInterpolators.forModalPresentationIOS : CardStyleInterpolators.forVerticalIOS,
               }}
             />
             <Stack.Screen

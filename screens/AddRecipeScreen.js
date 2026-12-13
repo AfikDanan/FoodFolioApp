@@ -519,7 +519,7 @@ function AddRecipeScreen({ navigation, route }) {
 
   return (
     <View style={[styles.root, { paddingTop: insets.top + 10 }]}>
-      <ScreenStatusBar style="light" />
+      <ScreenStatusBar style={Platform.OS === "ios" ? "light" : "dark"} />
       <View style={styles.header}>
         <Text style={styles.title}>{TITLES[phase]}</Text>
         <RoundButton icon="close" onPress={() => navigation.goBack()} />
