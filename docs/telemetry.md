@@ -17,6 +17,8 @@ Every event carries these properties: `$process_person_profile: false` (no perso
 | `recipe_added_manually` | A recipe typed by hand was saved | none |
 | `cook_session_started` | Cooking begins | `recipe_count`, `mode` (now, by, single), `from_plan` |
 | `cook_session_completed` | A cooking run finishes (once per run) | `recipe_count` |
+| `cook_prep_started` | The combined prep list opens | `item_count` |
+| `cook_prep_finished` | Prep ends, with "מוכן" or "לדלג" | `item_count`, `skipped` |
 | `feature_used` | A feature is used | `feature`: shopping_list_share, meal_plan_cook, nutrition, pdf_export, plan_cook_day |
 | `paywall_viewed` | Paywall shown (not built yet) | free-form flags |
 | `trial_started` | Trial started (not built yet) | free-form flags |

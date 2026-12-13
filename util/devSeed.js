@@ -30,7 +30,7 @@ const ing = (name, quantity, unit, department) => ({
 });
 
 // [title, category, minutes, servings, tags, fridgeDays, ingredients, steps]
-const RECIPES = [
+export const SEED_RECIPES = [
   [
     "שקשוקה ירוקה",
     "ארוחות בוקר",
@@ -47,7 +47,7 @@ const RECIPES = [
       ing("כמון", 1, "כפית", "תבלינים"),
     ],
     [
-      "מחממים שמן זית במחבת רחבה ומטגנים בצל ירוק ושום 3 דקות.",
+      "קוצצים את הבצל הירוק והשום, מחממים שמן זית במחבת רחבה ומטגנים 3 דקות.",
       "מוסיפים תרד וכמון ומבשלים עד שהתרד מתרכך, כ־4 דקות.",
       "יוצרים גומות, שוברים לתוכן את הביצים, מכסים ומבשלים 6 דקות.",
       "מפוררים פטה מעל ומגישים מיד עם לחם טרי.",
@@ -70,6 +70,7 @@ const RECIPES = [
     ],
     [
       "מחממים תנור ל־200 מעלות.",
+      "מקלפים ופורסים את השום דק.",
       "חותכים תפוחי אדמה לרבעים ומסדרים בתבנית עם השום.",
       "משפשפים את העוף בשמן, פפריקה ומלח ומניחים מעל.",
       "סוחטים לימון, מניחים את הקליפות בתבנית ואופים 60 דקות עד הזהבה.",
@@ -90,7 +91,8 @@ const RECIPES = [
       ing("שמן זית", 4, "כף", "שמנים ורטבים"),
     ],
     [
-      "מבשלים את העדשים במים רותחים 15 דקות ומסננים.",
+      "שוטפים את העדשים והאורז, מבשלים את העדשים במים רותחים 15 דקות ומסננים.",
+      "קוצצים את הבצל לקוביות.",
       "מטגנים את הבצל בשמן על אש בינונית 20 דקות עד שהוא כהה ומתוק.",
       "מוסיפים אורז, עדשים, כמון ו־2 כוסות מים ומבשלים מכוסה 18 דקות.",
       "מגישים עם חצי מהבצל מעל.",
@@ -221,7 +223,7 @@ export async function seedSampleData() {
   const categories = (await fetchAllCategories()) || [];
   const idOf = (name) => categories.find((c) => c.name === name)?.id;
   const ids = [];
-  for (const [title, category, minutes, servings, tags, fridgeDays, ingredients, steps] of RECIPES) {
+  for (const [title, category, minutes, servings, tags, fridgeDays, ingredients, steps] of SEED_RECIPES) {
     ids.push(
       await insertRecipeWithCategories({
         title,

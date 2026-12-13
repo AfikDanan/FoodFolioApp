@@ -9,6 +9,8 @@ import { useToast } from "../components/UI/kit";
 import { track } from "../util/telemetry";
 import { EVENTS } from "../constants/telemetryEvents";
 import StepText from "../components/StepText";
+import PrepList, { PrepPlanRow, PrepTag } from "../components/PrepList";
+import { applyPrep, buildPrepList } from "../util/prepList";
 import DishEditor from "../components/DishEditor";
 import FinishBy, { clock } from "../components/FinishBy";
 import { clockOf, finishDate, normalizeTime, planStart } from "../util/kitchen";
@@ -233,15 +235,17 @@ function Countdown({ left, now, ticking }) {
 
 // ---- Before starting: when to start, the dishes, one lane per recipe, the order of work ----
 function KitchenPlan({
-  tracks, plan, items, recipes, onItems, finish, onFinish, fromCookDay, now, onEditCookDay, onStart, onPick,
+  tracks, plan, items, recipes, onItems, finish, onFinish, fromCookDay, now, onEditCookDay, onStart, onPick, prep, onPrep,
 }) {
   const total = Math.max(1, plan.total);
+  // Prep first: its minutes come before the cooking, so the start moves earlier.
+  const prepMin = prep ? prep.minutes : 0;
   const blocks = workBlocks(tracks, plan.order);
   const empty = tracks.length === 0;
   const by = finish.mode === "by";
   const toast = useToast();
   const prefs = usePrefs();
-  const r = planStart({ totalMin: plan.total, finishAt: finishDate(finish.day || now, finish.time, now), now });
+  const r = planStart({ totalMin: plan.total + prepMin, finishAt: finishDate(finish.day || now, finish.time, now), now });
   // A planned start counts from the plan; starting now (or being late) counts from now.
   const base = by && !r.late ? r.startAt : now;
   const endAt = by && !r.late ? finishDate(finish.day || now, finish.time, now) : r.readyIfNow;
@@ -272,6 +276,7 @@ function KitchenPlan({
           </Text>
           <Text style={styles.sub}>
             {[
+              prepMin ? `כולל ${prepMin} דק׳ הכנה מקדימה` : null,
               `${timeLabel(facts.hands)} עבודה`,
               `${timeLabel(facts.passive)} מתבשל לבד`,
               facts.ovenDishes ? `תנור: ${count(facts.ovenDishes, "מנה אחת", "מנות")}` : null,
@@ -282,7 +287,7 @@ function KitchenPlan({
           </Text>
         </View>
 
-        <FinishBy dark value={finish} days={!fromCookDay} totalMin={plan.total} onChange={onFinish} now={now} />
+        <FinishBy dark value={finish} days={!fromCookDay} totalMin={plan.total + prepMin} onChange={onFinish} now={now} />
         {/* Quick cook has no saved day, so offer a one-off reminder for this start time. */}
         {by && !fromCookDay && !r.late && !empty && prefs.reminder.on && canRemind && (
           <PressableScale onPress={remind} style={{ alignSelf: "flex-start" }}>
@@ -292,6 +297,8 @@ function KitchenPlan({
             </Glass>
           </PressableScale>
         )}
+
+        {prep && <PrepPlanRow list={prep} onPress={onPrep} />}
 
         <Text style={styles.h2}>המנות</Text>
         <DishEditor items={items} recipes={recipes} onChange={onItems} />
@@ -382,7 +389,7 @@ function KitchenPlan({
                 const w = waitOf(b);
                 return (
                   <View key={i} style={styles.orderRow}>
-                    <Text style={styles.orderTime}>{clockAt(base, b.at)}</Text>
+                    <Text style={styles.orderTime}>{clockAt(base, prepMin + b.at)}</Text>
                     <Badge n={t.n} color={t.color} size={18} />
                     <View style={{ flex: 1, gap: 2 }}>
                       <Text style={styles.orderText} numberOfLines={1}>
@@ -436,7 +443,7 @@ const timerProgress = (track, s, now) => {
 };
 
 // ---- Option A: one step at a time -------------------------------------------
-function Guided({ tracks, run, now, current, kitchen, onPick, onDone, onSkip, onPause, onPrev, canPrev }) {
+function Guided({ tracks, run, now, current, kitchen, onPick, onDone, onSkip, onPause, onPrev, canPrev, prepSaved }) {
   const upNext = current >= 0 ? upcoming(tracks, run, current, now) : [];
   const waiting = run
     .map((s, ti) => ({ s, ti }))
@@ -538,6 +545,7 @@ function Guided({ tracks, run, now, current, kitchen, onPick, onDone, onSkip, on
               ingredients={t.ingredients}
               stage={t.stages[run[current].i]}
             />
+            <PrepTag names={step.prepTag} />
             {step.kind === "passive" && (
               <View style={styles.passiveNote}>
                 <Ionicons name="timer-outline" size={18} color={MUTED} />
@@ -568,10 +576,17 @@ function Guided({ tracks, run, now, current, kitchen, onPick, onDone, onSkip, on
                     <Text style={styles.upText} numberOfLines={2}>
                       {tracks[u.ti].steps[u.si].text}
                     </Text>
+                    <PrepTag names={tracks[u.ti].steps[u.si].prepTag} style={{ marginTop: 2 }} />
                   </View>
                 </View>
               ))}
             </View>
+          )}
+          {prepSaved?.removed > 0 && (
+            <Text style={[styles.sub, { textAlign: "center" }]}>
+              {prepSaved.removed === 1 ? "שלב חיתוך אחד כבר בוצע בהכנה" : `${prepSaved.removed} שלבי חיתוך כבר בוצעו בהכנה`}
+              {prepSaved.minutes > 0 ? ` · חסכתם כ־${prepSaved.minutes} דק׳` : ""}
+            </Text>
           )}
         </ScrollView>
       ) : (
@@ -675,6 +690,7 @@ function Board({ tracks, run, now, current, kitchen, onDone, onSkip, onPause }) 
               ingredients={t.ingredients}
               stage={t.stages[s.i]}
             />
+            <PrepTag names={step.prepTag} style={{ marginTop: 0 }} />
             {left !== null ? (
               <View style={styles.rowCenter}>
                 <PressableScale onPress={() => onPause(ti)} accessibilityLabel="השהיית הטיימר">
@@ -739,8 +755,16 @@ function CookTogetherScreen({ navigation, route }) {
   // Identifies the dishes this screen was opened with, even after they are edited here.
   const origin = useMemo(() => itemsSignature(itemsFromParams(params)), []); // eslint-disable-line react-hooks/exhaustive-deps
   const signature = useMemo(() => itemsSignature(items), [items]);
-  const tracks = useMemo(() => (recipes ? buildTracks(resolveItems(items, recipes)) : null), [items, recipes]);
-  const [phase, setPhase] = useState("plan"); // plan | run
+  const baseTracks = useMemo(() => (recipes ? buildTracks(resolveItems(items, recipes)) : null), [items, recipes]);
+  const [phase, setPhase] = useState("plan"); // plan | prep | run
+  // The prep list of these dishes, its ticked rows, and whether the run starts after the prep was done.
+  const prepList = useMemo(() => (baseTracks ? buildPrepList(baseTracks) : null), [baseTracks]);
+  const [prepChecked, setPrepChecked] = useState([]);
+  const [prepApplied, setPrepApplied] = useState(false);
+  const prepRef = useRef({ done: false, checked: [] });
+  prepRef.current = { done: prepApplied, checked: prepChecked };
+  const prepRun = useMemo(() => (prepApplied && baseTracks && prepList ? applyPrep(baseTracks, prepList) : null), [prepApplied, baseTracks, prepList]);
+  const tracks = prepRun ? prepRun.tracks : baseTracks;
   const [run, setRun] = useState(null);
   const [history, setHistory] = useState([]);
   const [preferred, setPreferred] = useState(null);
@@ -750,6 +774,8 @@ function CookTogetherScreen({ navigation, route }) {
   const leaving = useRef(false);
   const runRef = useRef(null);
   runRef.current = run;
+  const prefsRef = useRef(prefs);
+  prefsRef.current = prefs;
   // One "completed" per cooking run, however many times the screen re-renders after the last step.
   const completedSent = useRef(false);
   useEffect(() => {
@@ -782,9 +808,21 @@ function CookTogetherScreen({ navigation, route }) {
       const savedItems = (saved?.origin || params.resume) && Array.isArray(saved?.items) ? saved.items : items;
       // `resume` (from Home) takes the fresh saved run whatever it began from.
       const same = params.resume && Array.isArray(saved?.items) ? true : saved?.origin ? saved.origin === origin : saved?.signature === signature;
-      const built = buildTracks(resolveItems(savedItems, all));
+      let built = buildTracks(resolveItems(savedItems, all));
+      const prepSaved = saved?.prep || null;
+      if (fresh && same && !saved.run && prepSaved?.phase === "prep" && prefsRef.current.prepFirst) {
+        // The app closed in the middle of the prep: back to the same list with the same ticks.
+        setItems(savedItems);
+        setPrepChecked(Array.isArray(prepSaved.checked) ? prepSaved.checked : []);
+        setPhase("prep");
+        return;
+      }
+      // A run that began after the prep has the prep's steps taken out: rebuild the same tracks.
+      if (prepSaved?.done) built = applyPrep(built, buildPrepList(built)).tracks;
       if (fresh && same && saved.run?.length === built.length) {
         setItems(savedItems);
+        setPrepApplied(!!prepSaved?.done);
+        setPrepChecked(Array.isArray(prepSaved?.checked) ? prepSaved.checked : []);
         startedAt.current = saved.startedAt || saved.at;
         setRun(saved.run);
         setPhase("run");
@@ -811,7 +849,19 @@ function CookTogetherScreen({ navigation, route }) {
   // Remember the place in the session.
   const persist = useCallback(
     (next) => {
-      saveCookRun(next && !allDone(next) ? { origin, items, signature, run: next, at: Date.now(), startedAt: startedAt.current } : null).catch(() => {});
+      saveCookRun(
+        next && !allDone(next)
+          ? { origin, items, signature, run: next, at: Date.now(), startedAt: startedAt.current, prep: prepRef.current }
+          : null
+      ).catch(() => {});
+    },
+    [origin, items, signature]
+  );
+
+  // The prep list in progress: the ticks survive the app closing before cooking starts.
+  const persistPrep = useCallback(
+    (checked) => {
+      saveCookRun({ origin, items, signature, run: null, at: Date.now(), startedAt: startedAt.current, prep: { phase: "prep", done: false, checked } }).catch(() => {});
     },
     [origin, items, signature]
   );
@@ -926,15 +976,34 @@ function CookTogetherScreen({ navigation, route }) {
   if (!tracks || !plan || !recipes) return <View style={styles.root} />;
 
   const view_ = view || prefs.cookView;
-  const start = () => {
+  const prepOn = prefs.prepFirst && prepList.count > 0;
+  const openPrep = () => {
+    track(EVENTS.cook_prep_started, { item_count: prepList.count });
+    persistPrep(prepChecked);
+    setPhase("prep");
+  };
+  const togglePrep = (key) => {
+    const next = prepChecked.includes(key) ? prepChecked.filter((k) => k !== key) : [...prepChecked, key];
+    setPrepChecked(next);
+    persistPrep(next);
+  };
+  // done: the run starts with the prep's steps already taken out.
+  const start = (done = false) => {
+    const runTracks = done ? applyPrep(baseTracks, prepList).tracks : baseTracks;
+    prepRef.current = { ...prepRef.current, done };
+    setPrepApplied(done);
     cancelCookReminder(params.fromCookDay ? "day" : "quick"); // cooking has begun
     cancelAllTimerAlerts("cook:"); // nothing from an earlier run
     startedAt.current = Date.now();
     completedSent.current = false;
-    track(EVENTS.cook_session_started, { recipe_count: tracks.length, mode: finish.mode, from_plan: !!params.fromCookDay });
-    update(startRun(tracks), { record: false });
+    track(EVENTS.cook_session_started, { recipe_count: baseTracks.length, mode: finish.mode, from_plan: !!params.fromCookDay });
+    update(startRun(runTracks), { record: false });
     setNow(Date.now());
     setPhase("run");
+  };
+  const finishPrep = (skipped) => {
+    track(EVENTS.cook_prep_finished, { item_count: prepList.count, skipped });
+    start(!skipped);
   };
   const current = run ? currentTrack(tracks, run, preferred, prefs.kitchen) : -1;
   const finished = run ? allDone(run) : false;
@@ -956,7 +1025,14 @@ function CookTogetherScreen({ navigation, route }) {
     setRun(prev);
     persist(prev);
   };
-  const close = () => (cooking ? confirmLeave() : navigation.goBack());
+  const close = () => {
+    if (phase === "prep") {
+      // back to the plan: the ticks stay while the screen is open, the saved prep is cleared
+      saveCookRun(null).catch(() => {});
+      setPhase("plan");
+    } else if (cooking) confirmLeave();
+    else navigation.goBack();
+  };
   const finishCooking = () => {
     if (leaving.current) return; // a second tap would also close the screen under this one
     leaving.current = true;
@@ -998,7 +1074,7 @@ function CookTogetherScreen({ navigation, route }) {
             </View>
           </Glass>
         ) : (
-          <Text style={styles.time}>{phase === "run" ? "" : `סך הכל ${timeLabel(Math.round(plan.total))}`}</Text>
+          <Text style={styles.time}>{phase === "plan" ? `סך הכל ${timeLabel(Math.round(plan.total + (prepOn ? prepList.minutes : 0)))}` : ""}</Text>
         )}
         <View style={{ width: 44 }} />
       </View>
@@ -1020,10 +1096,16 @@ function CookTogetherScreen({ navigation, route }) {
             // "Meal Plan" is a tab inside the "Home" stack route: pop back to it (a plain navigate never leaves this screen)
             navigation.popTo("Home", { screen: "Meal Plan", params: { openCookDay: Date.now() } })
           }
-          onStart={start}
+          onStart={prepOn ? openPrep : () => start(false)}
+          prep={prepOn ? prepList : null}
+          onPrep={openPrep}
           // an empty plan is not a dead end: back to the picker (it replaces this screen, so back does not return to the empty plan)
           onPick={() => (navigation.replace ? navigation.replace("QuickCook") : navigation.navigate("QuickCook"))}
         />
+      )}
+
+      {phase === "prep" && (
+        <PrepList list={prepList} checked={prepChecked} onToggle={togglePrep} onReady={() => finishPrep(false)} onSkip={() => finishPrep(true)} />
       )}
 
       {phase === "run" && finished && (
@@ -1052,6 +1134,7 @@ function CookTogetherScreen({ navigation, route }) {
           onPause={onPause}
           onPrev={onPrev}
           canPrev={history.length > 0}
+          prepSaved={prepRun}
         />
       )}
       {phase === "run" && !finished && view_ === "board" && (

@@ -81,6 +81,10 @@ export function stepIngredientsFor(ingredients, factor = 1) {
   return (ingredients || []).map((ing) => ({
     name: ing.name,
     group: ing.group || null,
+    // The scaled amount, kept raw for totals (the prep list adds them up).
+    qty: String(ing.quantity ?? "").trim() === "" ? null : parseQty(ing.quantity) * factor,
+    unit: ing.unit || "",
+    department: ing.department || "",
     label:
       String(ing.quantity ?? "").trim() === ""
         ? ""
@@ -142,19 +146,12 @@ function forStage(ingredients, stage) {
   return ingredients.filter((ing) => count[clean(ing.name)] < 2 || (stage && ing.group === stage));
 }
 
-/**
- * text: one step. ingredients: [{ name, label, group }] with the amount already
- * formatted for the current servings. stage: the part of the dish the step is
- * in (see stepStages). Returns the step as parts, in order: strings, and
- * { qty } objects placed right after the ingredient they belong to.
- */
-export function annotateStep(text, ingredients, stage = null) {
-  const source = String(text || "");
-  if (!source || !ingredients?.length) return [source];
-
+// Where a step names each ingredient: [{ ing, start, end, own }] (own: the step already
+// gives an amount there). keepEmpty also finds ingredients that have no amount to show.
+function scanStep(source, ingredients, stage, keepEmpty) {
   const list = forStage(ingredients, stage)
-    .map((ing) => ({ words: clean(ing.name).split(" ").filter(Boolean), label: ing.label }))
-    .filter((x) => x.words.length && x.label);
+    .map((ing) => ({ ing, words: clean(ing.name).split(" ").filter(Boolean), label: ing.label }))
+    .filter((x) => x.words.length && (keepEmpty || x.label));
 
   // The single word each ingredient may be called by, when it is not ambiguous.
   const shortOf = (words) => {
@@ -173,9 +170,9 @@ export function annotateStep(text, ingredients, stage = null) {
 
   const taken = []; // [start, end) ranges already claimed
   const free = (s, e) => taken.every(([a, b]) => e <= a || s >= b);
-  const marks = []; // { at, label }
+  const marks = [];
 
-  const tryMatch = (words, label) => {
+  const tryMatch = (words, ing) => {
     const re = phraseRegex(words);
     let m;
     while ((m = re.exec(source))) {
@@ -188,7 +185,7 @@ export function annotateStep(text, ingredients, stage = null) {
         if (more && free(end, end + more[0].length)) end += more[0].length;
       }
       taken.push([start, end]);
-      if (!hasOwnAmount(source, start, end)) marks.push({ at: end, label });
+      marks.push({ ing, start, end, own: hasOwnAmount(source, start, end) });
       return true;
     }
     return false;
@@ -197,10 +194,26 @@ export function annotateStep(text, ingredients, stage = null) {
   // Longest names first, so "שמן זית" is claimed before a plain "שמן".
   const order = list.map((_, i) => i).sort((a, b) => list[b].words.length - list[a].words.length);
   const found = {};
-  for (const i of order) found[i] = tryMatch(list[i].words, list[i].label);
+  for (const i of order) found[i] = tryMatch(list[i].words, list[i].ing);
   for (const i of order) {
-    if (!found[i] && isUnique(shorts[i], i)) tryMatch([shorts[i]], list[i].label);
+    if (!found[i] && isUnique(shorts[i], i)) tryMatch([shorts[i]], list[i].ing);
   }
+  return marks;
+}
+
+/**
+ * text: one step. ingredients: [{ name, label, group }] with the amount already
+ * formatted for the current servings. stage: the part of the dish the step is
+ * in (see stepStages). Returns the step as parts, in order: strings, and
+ * { qty } objects placed right after the ingredient they belong to.
+ */
+export function annotateStep(text, ingredients, stage = null) {
+  const source = String(text || "");
+  if (!source || !ingredients?.length) return [source];
+
+  const marks = scanStep(source, ingredients, stage, false)
+    .filter((m) => !m.own)
+    .map((m) => ({ at: m.end, label: m.ing.label }));
 
   if (!marks.length) return [source];
   marks.sort((a, b) => a.at - b.at);
@@ -213,4 +226,30 @@ export function annotateStep(text, ingredients, stage = null) {
   }
   if (pos < source.length) parts.push(source.slice(pos));
   return parts;
+}
+
+/**
+ * Which ingredients a step names, with where: [{ ing, start, end }] in the order
+ * of the text. Uses the same name matching as annotateStep, so the amount shown
+ * next to a name and the ingredient a step is said to use always agree.
+ */
+export function stepMentions(text, ingredients, stage = null) {
+  const source = String(text || "");
+  if (!source || !ingredients?.length) return [];
+  return scanStep(source, ingredients, stage, true)
+    .map(({ ing, start, end }) => ({ ing, start, end }))
+    .sort((a, b) => a.start - b.start);
+}
+
+/** The ingredient's name as one comparable key: "שיני שום" and "שום", "בצלים" and "בצל" match. */
+export function ingredientKey(name) {
+  const words = clean(name).split(" ").filter(Boolean);
+  if (words.length > 1 && PART_WORDS.includes(words[0])) words.shift();
+  const strip = (w) => {
+    for (const end of ["יים", "יות", "ים", "ות", "ה", "ת"]) {
+      if (w.length - end.length >= 2 && w.endsWith(end)) return w.slice(0, -end.length);
+    }
+    return w;
+  };
+  return words.map(strip).join(" ").replace(/[ךםןףץ]/g, (c) => FINALS[c]);
 }

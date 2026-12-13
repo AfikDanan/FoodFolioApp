@@ -280,6 +280,17 @@ const SettingsScreen = () => {
           <TouchableOpacity
             activeOpacity={0.7}
             style={[styles.row, styles.divider]}
+            onPress={() => savePrefs({ prepFirst: !prefs.prepFirst })}
+          >
+            <View style={{ flex: 1, gap: 1 }}>
+              <Text style={styles.rowLabel}>הכנה מקדימה לפני הבישול</Text>
+              <Text style={styles.rowSub}>חיתוך ומדידה של כל המנות פעם אחת, לפני שמדליקים אש</Text>
+            </View>
+            <Toggle label="הכנה מקדימה לפני הבישול" on={prefs.prepFirst} onPress={() => savePrefs({ prepFirst: !prefs.prepFirst })} />
+          </TouchableOpacity>
+          <TouchableOpacity
+            activeOpacity={0.7}
+            style={[styles.row, styles.divider]}
             onPress={() => savePrefs({ nutritionMode: prefs.nutritionMode === "inline" ? "button" : "inline" })}
           >
             <View style={{ flex: 1, gap: 1 }}>
