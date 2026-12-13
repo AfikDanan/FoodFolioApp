@@ -14,7 +14,8 @@ Photos, PDFs and plain text keep the Add Recipe review flow.
 3. The queue imports the jobs one at a time. The Instagram caption is read by the one hidden WebView of the app
    (components/CaptionReaderHost.js, util/captionReading.js); other links go to the API (util/importLink.js).
 4. The recipe is saved as it came back (`saveImportedRecipe`), the job is deleted and a notification is shown.
-5. Home "נוספו לאחרונה" shows a row per job: importing, or failed ("לא נשמר", tap for the sheet).
+5. Home "נוספו לאחרונה" shows a row only for jobs in progress (pending / running). Failed jobs are never shown on Home or
+   the recipes screens: we are a positive app, and the failure notification is the only place to retry or enter the recipe manually.
 
 ## Queue states (table `import_queue`)
 
@@ -22,9 +23,10 @@ Photos, PDFs and plain text keep the Add Recipe review flow.
 | --- | --- |
 | pending | waiting for its turn |
 | running | being imported; a job found `running` at the start of a run belongs to a killed app and goes back to pending |
-| failed | kept with an `error` code until the person retries or removes it |
+| failed | kept (hidden) with an `error` code until the person retries or removes it from the notification, or 7 days pass |
 
-Saved jobs are deleted. Rules:
+Saved jobs are deleted. Failed jobs older than `FAILED_KEEP_DAYS` = 7 (by `created_at`) are deleted at the start of the first
+run after the app starts, so hidden failures do not pile up. Rules:
 
 - A link already saved as a recipe (same source) adds no job; the "המתכון כבר אצלכם" notification is shown.
 - The same link shared again while pending/running is one job (Android may deliver a share twice). A failed job shared again is retried.
@@ -42,7 +44,9 @@ Saved jobs are deleted. Rules:
 | already saved | המתכון כבר אצלכם | ״{title}״ כבר שמור בספר המתכונים, לא נשמר עותק נוסף. | recipeId |
 
 Taps (components/NotificationRouter.js, util/notificationRoutes.js): a recipe opens its page; "נסו שוב" retries and shows Home;
-"הוספה ידנית" opens Add Recipe with the link and text filled in and removes the job; a plain tap on a failure opens Home with the failed sheet.
+"הוספה ידנית" opens Add Recipe with the link and text filled in and removes the job; a plain tap on a failure opens Home with the failed sheet
+(retry / manual / remove) over it. If the job no longer exists (removed, or deleted after 7 days), the tap just shows Home with no sheet,
+and "הוספה ידנית" falls back to Home.
 
 ## Limits
 
@@ -50,4 +54,4 @@ Taps (components/NotificationRouter.js, util/notificationRoutes.js): a recipe op
 - On Android, JS timers are paused while the app is in the background. The import does not depend on them (network replies arrive
   through native callbacks), but the 25 s time limit of the caption WebView and the retry waits only count while the app runs.
   If Android freezes the process mid-import, the job stays `running` and is recovered at the next start.
-- Notifications need permission; without it the import still happens and the result shows on Home.
+- Notifications need permission; without it the import still happens, and a saved recipe shows on Home. A failure is then not shown anywhere until the job is deleted.
