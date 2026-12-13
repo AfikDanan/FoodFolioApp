@@ -84,15 +84,6 @@ Resources:
             Method: POST
             Path: /import-pdf
 
-  # Explicit log group so logs expire after 30 days (Lambda would otherwise create one that never expires).
-  # DEPLOY NOTE: if /aws/lambda/<function name> already exists in the account (auto-created by an earlier deploy),
-  # creating this resource fails. Delete the existing log group first, or import it into the stack.
-  ImportFunctionLogGroup:
-    Type: AWS::Logs::LogGroup
-    Properties:
-      LogGroupName: !Sub "/aws/lambda/${ImportFunction}"
-      RetentionInDays: 30
-
   Api:
     Type: AWS::Serverless::HttpApi
     Properties:

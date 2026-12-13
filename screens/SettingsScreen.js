@@ -570,7 +570,7 @@ const styles = StyleSheet.create({
   divider: { borderTopWidth: 1, borderTopColor: G.sep },
   rowLabel: { fontFamily: F.semi, fontSize: 15, color: G.label },
   rowLabelFlex: { flex: 1, fontFamily: F.medium, fontSize: 15, color: G.label },
-  idText: { alignSelf: "flex-start", fontFamily: "monospace", fontSize: 13, color: G.label2 },
+  idText: { alignSelf: "flex-start", fontFamily: F.mono, fontSize: 13, color: G.label2 },
   sectionNote: { fontFamily: F.body, fontSize: 12, lineHeight: 17, color: G.label2 },
   rowSub: { fontFamily: F.body, fontSize: 13, lineHeight: 18, color: G.label2 },
   preview: {
