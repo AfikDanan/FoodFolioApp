@@ -15,6 +15,8 @@ import { loadCookStep, saveCookStep } from "../util/planStore";
 import { cancelAllTimerAlerts, cancelTimerAlert, scheduleTimerAlert, setCookingScreenActive, warnIfSilent } from "../util/timerAlerts";
 import Button from "../components/UI/Button";
 import { F, G } from "../constants/theme";
+import { track } from "../util/telemetry";
+import { EVENTS } from "../constants/telemetryEvents";
 
 const MINUTES_RE = /(\d+)\s*דקות/;
 
@@ -29,6 +31,9 @@ export const timerSeconds = (t, now) => (t.running ? Math.max(0, Math.ceil((t.en
 
 function CookingModeScreen({ navigation, route }) {
   useKeepAwake();
+  useEffect(() => {
+    track(EVENTS.cook_session_started, { recipe_count: 1, mode: "single" });
+  }, []);
   const insets = useSafeAreaInsets();
   const toast = useToast();
   const [recipe, setRecipe] = useState(null);
@@ -179,6 +184,7 @@ function CookingModeScreen({ navigation, route }) {
 
   const close = () => (anyRunning ? confirmLeave() : navigation.goBack());
   const finish = () => {
+    track(EVENTS.cook_session_completed, { recipe_count: 1 });
     if (!anyRunning) saveCookStep(null).catch(() => {});
     navigation.goBack();
   };

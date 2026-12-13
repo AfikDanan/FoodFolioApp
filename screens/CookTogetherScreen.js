@@ -6,6 +6,8 @@ import { StatusBar } from "expo-status-bar";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { fetchAllRecipesWithCategories } from "../util/database";
 import { useToast } from "../components/UI/kit";
+import { track } from "../util/telemetry";
+import { EVENTS } from "../constants/telemetryEvents";
 import StepText from "../components/StepText";
 import DishEditor from "../components/DishEditor";
 import FinishBy, { clock } from "../components/FinishBy";
@@ -748,6 +750,14 @@ function CookTogetherScreen({ navigation, route }) {
   const leaving = useRef(false);
   const runRef = useRef(null);
   runRef.current = run;
+  // One "completed" per cooking run, however many times the screen re-renders after the last step.
+  const completedSent = useRef(false);
+  useEffect(() => {
+    if (run && allDone(run) && !completedSent.current) {
+      completedSent.current = true;
+      track(EVENTS.cook_session_completed, { recipe_count: tracks?.length || 0 });
+    }
+  }, [run, tracks]);
 
   useEffect(() => {
     let alive = true;
@@ -920,6 +930,8 @@ function CookTogetherScreen({ navigation, route }) {
     cancelCookReminder(params.fromCookDay ? "day" : "quick"); // cooking has begun
     cancelAllTimerAlerts("cook:"); // nothing from an earlier run
     startedAt.current = Date.now();
+    completedSent.current = false;
+    track(EVENTS.cook_session_started, { recipe_count: tracks.length, mode: finish.mode, from_plan: !!params.fromCookDay });
     update(startRun(tracks), { record: false });
     setNow(Date.now());
     setPhase("run");
