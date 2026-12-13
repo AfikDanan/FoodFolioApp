@@ -113,4 +113,4 @@ pytest
 
 - The model is configured with `LLM_MODEL` (default `gpt-6-luna`). Any OpenAI-compatible endpoint can be used through `LLM_BASE_URL`.
 - Some recipe sites refuse requests from cloud servers. In that case the app fetches the page on the phone and sends the HTML to the API.
-- Privacy policy: https://foodfolio.streamlit.app/
+- Privacy policy: [docs/privacy-policy.md](docs/privacy-policy.md) (generated from `constants/privacyPolicy.js` with `node scripts/build-privacy-md.js`; the app shows the same text and asks for consent).

@@ -26,7 +26,10 @@ jest.mock("@react-navigation/stack", () => ({
 jest.mock("../util/database", () => ({ initDB: jest.fn() }));
 jest.mock("../util/shopping", () => ({ loadShoppingList: jest.fn(async () => []) }));
 jest.mock("../util/mealSettings", () => ({ loadMeals: jest.fn(async () => {}) }));
-jest.mock("../util/prefs", () => ({ loadPrefs: jest.fn(async () => {}) }));
+jest.mock("../util/prefs", () => ({
+  loadPrefs: jest.fn(async () => {}),
+  getPrefs: () => ({ telemetry: true, privacyConsent: { version: "1.0", at: "2026-12-13T10:00:00.000Z" } }),
+}));
 jest.mock("../util/timerAlerts", () => ({ notificationBehavior: jest.fn() }));
 jest.mock("../util/share", () => ({ splitShared: jest.fn() }));
 jest.mock("../components/CaptionReaderHost", () => () => null);

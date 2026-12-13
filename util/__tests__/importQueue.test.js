@@ -10,6 +10,11 @@ import { sameSource } from "../importRecipe";
 const draft = (title = "פשטידה") => ({ title, ingredients: [], steps: ["א"], suggestedCategory: null });
 const codeError = (code) => Object.assign(new Error(code), { code });
 
+const consent = { on: true };
+beforeEach(() => {
+  consent.on = true;
+});
+
 function setup({ recipes = [], importLink } = {}) {
   let jobs = [];
   let nextId = 1;
@@ -35,6 +40,7 @@ function setup({ recipes = [], importLink } = {}) {
       return { id: recipe.id, title: recipe.title };
     }),
     sameSource,
+    hasConsent: () => consent.on,
     notifyImported: jest.fn(async () => {}),
     notifyImportFailed: jest.fn(async () => {}),
     notifyAlreadySaved: jest.fn(async () => {}),
@@ -268,4 +274,22 @@ describe("cleanup of failed jobs", () => {
     await queue.runQueue();
     expect(seen).toHaveBeenCalledWith([]);
   });
+});
+
+it("saves a shared link but sends nothing to the backend before the privacy policy is approved", async () => {
+  consent.on = false;
+  const { queue, deps, jobs } = setup();
+  const res = await queue.enqueueShare(SHARE);
+  expect(res).toEqual({ status: "queued", jobId: 1 });
+  await queue.runQueue();
+  expect(deps.importLink).not.toHaveBeenCalled();
+  expect(jobs()).toHaveLength(1);
+  expect(jobs()[0].status).toBe("pending");
+
+  consent.on = true; // the person approves: the app starts the queue
+  const stop = queue.start();
+  await queue.runQueue();
+  stop();
+  expect(deps.importLink).toHaveBeenCalledTimes(1);
+  expect(jobs()).toEqual([]);
 });

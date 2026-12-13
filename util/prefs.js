@@ -18,6 +18,12 @@ function normalizeReminder(raw) {
   return { on: r.on !== false, lead: REMINDER_LEADS.includes(r.lead) ? r.lead : 15 };
 }
 
+function normalizeConsent(raw) {
+  if (!raw || typeof raw !== "object" || typeof raw.version !== "string" || !raw.version) return null;
+  const at = typeof raw.at === "string" && !Number.isNaN(Date.parse(raw.at)) ? raw.at : null;
+  return { version: raw.version, at };
+}
+
 export function normalizePrefs(raw) {
   const p = raw && typeof raw === "object" ? raw : {};
   return {
@@ -34,6 +40,8 @@ export function normalizePrefs(raw) {
     nutritionMode: NUTRITION_MODES.includes(p.nutritionMode) ? p.nutritionMode : "inline",
     // Share anonymous usage data (util/telemetry.js); on until the person switches it off.
     telemetry: p.telemetry !== false,
+    // The privacy policy version the person approved, and when (util/privacyConsent.js); null until they do.
+    privacyConsent: normalizeConsent(p.privacyConsent),
   };
 }
 

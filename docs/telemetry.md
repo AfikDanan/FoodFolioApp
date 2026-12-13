@@ -2,9 +2,13 @@
 
 FoodFolio sends a small set of anonymous usage events to PostHog Cloud (EU) so we can see how the app is used: which import ways work, whether people cook, and later whether they subscribe. It is a thin JS client in `util/telemetry.js` (no SDK, no native module). It is the only code that talks to PostHog.
 
+## Consent gate
+
+Nothing is queued or sent until the person approves the current privacy policy version (`prefs.privacyConsent`, see `util/privacyConsent.js` and `constants/privacyPolicy.js`). `App.js` calls `initTelemetry()` at start only when consent exists, otherwise right after the person accepts on the consent screen, so `app_installed` and `app_opened` are sent after consent and never before. `active()` in `util/telemetry.js` also checks consent, so a raised `POLICY_VERSION` pauses telemetry until the new version is approved. The consent screen has the usage-data switch (the same as `prefs.telemetry`). The anonymous id is shown in Settings so a person can ask for their usage data to be deleted.
+
 ## What is sent
 
-Every event carries these properties: `$process_person_profile: false` (no person profile), `$geoip_disable: true`, `$lib: "foodfolio-rn"`, `app_version`, `platform`, `locale`, plus a random `distinct_id` (stored in the local `meta` table under `telemetry_id`; it is not the install id and is not linked to anything else).
+Every event carries these properties: `$process_person_profile: false` (no person profile), `$geoip_disable: true`, `$lib: "foodfolio-rn"`, `app_version`, `platform`, `locale`, plus a random `distinct_id` (stored in the local `app_meta` table under `telemetry_id`; it is not the install id and is not linked to anything else).
 
 | Event | When | Props |
 | --- | --- | --- |

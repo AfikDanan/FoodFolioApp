@@ -1,7 +1,7 @@
 import { Platform } from "react-native";
 
 jest.mock("../database", () => ({ getMeta: jest.fn(), setMeta: jest.fn() }));
-jest.mock("../prefs", () => ({ getPrefs: jest.fn(() => ({ telemetry: true })) }));
+jest.mock("../prefs", () => ({ getPrefs: jest.fn(() => ({ telemetry: true, privacyConsent: { version: "1.0", at: "2026-12-13T10:00:00.000Z" } })) }));
 jest.mock("expo-constants", () => ({ __esModule: true, default: { expoConfig: { version: "9.9.9" } } }));
 
 const db = require("../database");
@@ -14,7 +14,7 @@ const sent = () => bodies().flatMap((b) => b.batch);
 beforeEach(() => {
   jest.clearAllMocks();
   jest.useFakeTimers();
-  prefs.getPrefs.mockReturnValue({ telemetry: true });
+  prefs.getPrefs.mockReturnValue({ telemetry: true, privacyConsent: { version: "1.0", at: "2026-12-13T10:00:00.000Z" } });
   global.fetch = jest.fn(async () => ({ ok: true, status: 200 }));
   let stored = null;
   db.getMeta.mockImplementation(async () => stored);
@@ -26,6 +26,28 @@ beforeEach(() => {
 afterEach(() => {
   t.__setTestConfig({});
   jest.useRealTimers();
+});
+
+describe("consent gate", () => {
+  it("queues and sends nothing before the privacy policy is approved, then app_installed after", async () => {
+    prefs.getPrefs.mockReturnValue({ telemetry: true, privacyConsent: null });
+    await t.initTelemetry();
+    t.track("feature_used", { feature: "x" });
+    await t.flush();
+    expect(global.fetch).not.toHaveBeenCalled();
+    expect(db.setMeta).not.toHaveBeenCalled();
+
+    prefs.getPrefs.mockReturnValue({ telemetry: true, privacyConsent: { version: "1.0", at: "2026-12-13T10:00:00.000Z" } });
+    await t.initTelemetry();
+    await t.flush();
+    expect(sent().map((e) => e.event)).toEqual(["app_installed", "app_opened"]);
+  });
+  it("an older approved version does not count", async () => {
+    prefs.getPrefs.mockReturnValue({ telemetry: true, privacyConsent: { version: "0.9", at: "2026-01-01T00:00:00.000Z" } });
+    await t.initTelemetry();
+    await t.flush();
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
 });
 
 describe("disabled", () => {
@@ -50,7 +72,7 @@ describe("disabled", () => {
     expect(db.setMeta).not.toHaveBeenCalled();
   });
   it("does nothing when the person switched it off", async () => {
-    prefs.getPrefs.mockReturnValue({ telemetry: false });
+    prefs.getPrefs.mockReturnValue({ telemetry: false, privacyConsent: { version: "1.0", at: "2026-12-13T10:00:00.000Z" } });
     await t.initTelemetry();
     t.track("feature_used");
     await t.flush();

@@ -4,6 +4,7 @@ import { POSTHOG_HOST, POSTHOG_KEY } from "../constants/config";
 import { EVENTS } from "../constants/telemetryEvents";
 import { getMeta, setMeta } from "./database";
 import { getPrefs } from "./prefs";
+import { hasConsent } from "./privacyConsent";
 
 // Anonymous usage telemetry: the only module that talks to PostHog (see docs/telemetry.md).
 // A thin client on purpose: no SDK, no native code, no person profiles, no IP/geo.
@@ -41,6 +42,7 @@ const active = () =>
   cfg.platform !== "web" &&
   (cfg.force || process.env.NODE_ENV !== "test") &&
   enabled &&
+  hasConsent() && // nothing is queued or sent before the person approved the current privacy policy
   getPrefs().telemetry !== false;
 
 function cleanProps(props) {
@@ -91,6 +93,12 @@ async function ensureId() {
   distinctId = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}${Math.random().toString(36).slice(2)}`;
   await setMeta(ID_KEY, distinctId);
   return true;
+}
+
+// The anonymous id (created on first use); Settings shows it so a person can ask for their usage data to be deleted.
+export async function getTelemetryId() {
+  await ensureId();
+  return distinctId;
 }
 
 export async function flush() {
@@ -149,7 +157,8 @@ async function begin(opened) {
   }
 }
 
-// Once at startup, after the database and prefs are loaded.
+// Once at startup, after the database and prefs are loaded, and only once the privacy policy is approved
+// (App.js calls it at start if so, otherwise right after the person accepts).
 export const initTelemetry = () => begin(true);
 
 export function track(event, props) {
