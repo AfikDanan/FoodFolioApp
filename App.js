@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { View, Text, ActivityIndicator, Platform, StyleSheet } from "react-native";
+import { View, Text, ActivityIndicator, Platform, StyleSheet, ToastAndroid } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import { NavigationContainer, createNavigationContainerRef } from "@react-navigation/native";
 import Constants from "expo-constants";
@@ -25,6 +25,10 @@ import { loadMeals } from "./util/mealSettings";
 import { loadPrefs } from "./util/prefs";
 import { initTelemetry, trackScreen } from "./util/telemetry";
 import { notificationBehavior } from "./util/timerAlerts";
+import { enqueueShare, startImportQueue } from "./util/importQueue";
+import { askImportPermission } from "./util/importAlerts";
+import { moveToBack } from "./util/appTask";
+import NotificationRouter from "./components/NotificationRouter";
 import * as Notifications from "expo-notifications";
 import { I18nManager } from "react-native";
 import EditRecipeScreen from "./screens/EditRecipeScreen";
@@ -36,9 +40,13 @@ import AddRecipeScreen from "./screens/AddRecipeScreen";
 import AddCategoryScreen from "./screens/AddCategory/AddCategoryScreen";
 import SettingsScreen from "./screens/SettingsScreen";
 import MyTabs from "./components/MyTabs";
-import { ToastProvider } from "./components/UI/kit";
+import { ToastProvider, useToast } from "./components/UI/kit";
 import Button from "./components/UI/Button";
 import { F, G, T } from "./constants/theme";
+import { READ_INSTAGRAM_IN_WEBVIEW } from "./constants/config";
+
+// The one hidden WebView that reads Instagram captions (native only; the module is not loaded when the feature is off).
+const CaptionReaderHost = Platform.OS !== "web" && READ_INSTAGRAM_IN_WEBVIEW ? require("./components/CaptionReaderHost").default : null;
 
 I18nManager.forceRTL(true);
 I18nManager.allowRTL(true);
@@ -60,7 +68,7 @@ if (Platform.OS !== "web") {
 }
 
 const Stack = createStackNavigator();
-const navigationRef = createNavigationContainerRef();
+export const navigationRef = createNavigationContainerRef();
 
 // Report each screen the person lands on, once per change of screen.
 let lastScreen = null;
@@ -77,9 +85,37 @@ const SHARE_INTENT_OPTIONS = { disabled: Constants.appOwnership === "expo" || Pl
 
 const fileUri = (path) => (/^[a-z]+:\/\//i.test(path) ? path : `file://${path}`);
 
-// Opens Add Recipe with whatever another app shared (a link, or text such as a caption).
-function ShareHandler({ ready }) {
+// Whatever another app shared. A link is imported in the background (the person stays in the app they shared from);
+// a PDF, screenshots or plain text open Add Recipe for a look before saving.
+export function ShareHandler({ ready }) {
   const { hasShareIntent, shareIntent, resetShareIntent } = useShareIntentContext();
+  const toast = useToast();
+
+  const importInBackground = async ({ url, text }) => {
+    let result = null;
+    // Ask first: the queue imports at once, and a notification that finishes while the prompt is open would be dropped.
+    await askImportPermission();
+    try {
+      result = await enqueueShare({ url, text });
+    } catch (e) {
+      console.warn("Could not queue the shared link:", e);
+      navigationRef.navigate("AddRecipe", { shared: { url, text }, at: Date.now() });
+      return;
+    }
+    if (Platform.OS === "android" && moveToBack()) {
+      // moved already; the toast is the only thing that shows over the app they return to
+      ToastAndroid.show("FoodFolio שומרת את המתכון ברקע", ToastAndroid.SHORT);
+      return;
+    }
+    // iOS, or a build without the native module: the app stays open, so show where it is going
+    if (result.status === "duplicate") {
+      navigationRef.navigate("RecipeDisplay", { recipeId: result.recipeId });
+    } else {
+      navigationRef.navigate("Home");
+      toast("שומרים את המתכון ברקע");
+    }
+  };
+
   useEffect(() => {
     if (!ready || !hasShareIntent) return;
     // Keep the text that came with a link: for Instagram and TikTok it is often
@@ -97,7 +133,7 @@ function ShareHandler({ ready }) {
     // A link wins over images: some apps attach a preview picture to a shared
     // post, and the post (with its caption) is what the person meant to share.
     if (url) {
-      navigationRef.navigate("AddRecipe", { shared: { url, text }, at: Date.now() });
+      importInBackground({ url, text });
     } else if (pdf) {
       navigationRef.navigate("AddRecipe", { shared: { pdf: fileUri(pdf.path) }, at: Date.now() });
     } else if (images.length) {
@@ -106,7 +142,14 @@ function ShareHandler({ ready }) {
       navigationRef.navigate("AddRecipe", { shared: { url, text }, at: Date.now() });
     }
     resetShareIntent();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, hasShareIntent, shareIntent, resetShareIntent]);
+  return null;
+}
+
+// Imports the queued links at start and whenever the app comes back to the front.
+function ImportQueueRunner() {
+  useEffect(() => startImportQueue(), []);
   return null;
 }
 
@@ -216,9 +259,12 @@ export default function App() {
     <SafeAreaProvider>
       <ToastProvider>
         <StatusBar style="dark" />
+        <ImportQueueRunner />
+        {CaptionReaderHost ? <CaptionReaderHost /> : null}
         <NavigatorBoundary onReset={() => setNavReady(false)}>
         <NavigationContainer ref={navigationRef} onReady={() => setNavReady(true)} onStateChange={onNavigationStateChange}>
           <ShareHandler ready={navReady} />
+          <NotificationRouter ready={navReady} nav={navigationRef} />
           <Stack.Navigator
             initialRouteName="Home"
             screenOptions={headerOptions}

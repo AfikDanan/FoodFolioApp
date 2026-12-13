@@ -124,3 +124,18 @@ it("gives one install id even when two requests ask at once", async () => {
   expect(a).toBe(b);
   expect(a).toHaveLength(32);
 });
+
+it("keeps the background import queue: add, list newest first, update, delete", async () => {
+  const a = await d.addImportJob({ url: "https://a.com/1", text: "cap" });
+  const b = await d.addImportJob({ url: "https://b.com/2" });
+  let jobs = await d.fetchImportJobs();
+  expect(jobs.map((j) => j.id)).toEqual([b, a]);
+  expect(jobs[1]).toMatchObject({ url: "https://a.com/1", text: "cap", status: "pending", attempts: 0, error: null });
+  await d.updateImportJob(a, { status: "failed", error: "network", attempts: 3 });
+  jobs = await d.fetchImportJobs();
+  expect(jobs.find((j) => j.id === a)).toMatchObject({ status: "failed", error: "network", attempts: 3 });
+  await d.updateImportJob(a, { status: "pending", error: null });
+  expect((await d.fetchImportJobs()).find((j) => j.id === a)).toMatchObject({ status: "pending", error: null, attempts: 3 });
+  await d.deleteImportJob(a);
+  expect((await d.fetchImportJobs()).map((j) => j.id)).toEqual([b]);
+});

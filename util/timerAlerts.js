@@ -1,6 +1,7 @@
 import { Platform } from "react-native";
 import * as Notifications from "expo-notifications";
 import { getMeta, setMeta } from "./database";
+import { hasPermission } from "./notifyPermission";
 
 // Cooking timers as local notifications, so they ring when the app is in the background.
 // Every native call is wrapped: a failure here never breaks cooking. Skipped on web.
@@ -36,12 +37,6 @@ const save = async () => {
     // memory copy still works
   }
 };
-
-async function hasPermission() {
-  let p = await Notifications.getPermissionsAsync();
-  if (!p.granted && p.canAskAgain !== false) p = await Notifications.requestPermissionsAsync();
-  return !!p.granted;
-}
 
 let warned = false;
 /**
@@ -125,7 +120,9 @@ export const isCookingScreenActive = () => cookingScreenActive;
 
 /** Foreground notification behavior (for Notifications.setNotificationHandler). */
 export const notificationBehavior = (notification) => {
-  const isTimer = notification?.request?.content?.data?.kind === "timer";
+  const kind = notification?.request?.content?.data?.kind;
+  // an import result shows as a banner and in the list, without a sound (it is not an alarm)
+  const isTimer = kind === "timer";
   return {
     shouldShowBanner: isTimer ? !isCookingScreenActive() : true,
     shouldShowList: true,

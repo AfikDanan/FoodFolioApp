@@ -1,6 +1,6 @@
 import { manipulateAsync, SaveFormat } from "expo-image-manipulator";
 import * as FileSystem from "expo-file-system/legacy";
-import { departments } from "../constants/recipeConstants";
+import { departments, MAX_SCREENSHOTS } from "../constants/recipeConstants";
 import { apiPost, ApiError } from "./api";
 import { guessDepartment, parseSteps } from "./recipeUtils";
 
@@ -121,7 +121,7 @@ export async function importFromImage(uri, categories = [], opts = {}) {
   return postImport({ type: "image", image: base64, categories }, opts);
 }
 
-export const MAX_SCREENSHOTS = 4;
+export { MAX_SCREENSHOTS };
 
 // Several screenshots of one post (the caption, the rest of it, a comment with
 // the recipe). Phone screenshots are already about 1080 px wide, so they are
