@@ -48,6 +48,7 @@ import {
 } from "../util/recipeUtils";
 import Button from "../components/UI/Button";
 import LoadFailed from "../components/LoadFailed";
+import ScreenStatusBar from "../components/ScreenStatusBar";
 import { F, G, SCREEN_PAD } from "../constants/theme";
 
 const HERO_HEIGHT = 400;
@@ -71,6 +72,7 @@ function RecipeDetailScreen({ navigation, route }) {
   const [nutrition, setNutrition] = useState({ status: "idle", value: null });
   const [cardOpen, setCardOpen] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [pastHero, setPastHero] = useState(false); // scrolled below the dark picture
   // Only the newest substitutes request may fill the sheet; one tap applies once.
   const subRequest = useRef(0);
   const sheetOpen = useRef(false);
@@ -338,8 +340,11 @@ function RecipeDetailScreen({ navigation, route }) {
 
   return (
     <View style={styles.root}>
+      <ScreenStatusBar style={pastHero ? "dark" : "light"} />
       <ScrollView
         style={{ flex: 1 }}
+        scrollEventThrottle={32}
+        onScroll={(e) => setPastHero(e.nativeEvent.contentOffset.y > HERO_HEIGHT - insets.top)}
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingBottom: buttonMode ? 120 + 64 : 120 }}
       >

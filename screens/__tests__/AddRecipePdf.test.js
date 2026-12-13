@@ -1,3 +1,4 @@
+jest.mock("../../components/ScreenStatusBar", () => () => null);
 jest.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) }));
 jest.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
 jest.mock("expo-clipboard", () => ({}));

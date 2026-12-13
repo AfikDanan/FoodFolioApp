@@ -200,6 +200,10 @@ export const SHADOWS = {
 export const R = { tabBar: 32, sheet: 44, card: 26, row: 22, image: 18, button: 22, menu: 30 };
 
 // Type styles (Heebo). Hierarchy by weight, not many sizes.
+// `textAlign` for <Text> at the start of a Hebrew line (the right side). React Native swaps left and right in a
+// right-to-left layout, the web does not. A TextInput is not swapped: there "right" is right everywhere.
+export const ALIGN_START = pick({ web: "right", default: "left" });
+
 export const T = {
   largeTitle: { fontFamily: F.display900, fontSize: 34, letterSpacing: -0.7, color: G.label },
   title3: { fontFamily: F.bold, fontSize: 20, color: G.label },

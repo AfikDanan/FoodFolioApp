@@ -38,7 +38,7 @@ import {
 import { Glass, GlassButton, PressableScale } from "../components/UI/glass";
 import { stepCountdown } from "./countdownAnchor";
 import Button from "../components/UI/Button";
-import { F, G, R, SHADOWS, withAlpha } from "../constants/theme";
+import { ALIGN_START, F, G, R, SHADOWS, withAlpha } from "../constants/theme";
 
 const MUTED = G.onDarkMuted;
 const SOFT = G.darkLine;
@@ -1118,7 +1118,7 @@ const styles = StyleSheet.create({
   },
   chipTop: { flexDirection: "row", alignItems: "center", gap: 5 },
   chipName: { flex: 1, fontFamily: F.semi, fontSize: 13, color: WHITE },
-  chipStatus: { fontFamily: F.bold, fontSize: 14, textAlign: "right", fontVariant: ["tabular-nums"] },
+  chipStatus: { fontFamily: F.bold, fontSize: 14, textAlign: ALIGN_START, fontVariant: ["tabular-nums"] },
   rowCenter: { flexDirection: "row", alignItems: "center", gap: 8 },
   stepCard: { padding: 20, gap: 12 },
   dot: { width: 9, height: 9, borderRadius: 5 },
@@ -1152,7 +1152,7 @@ const styles = StyleSheet.create({
   cardName: { flex: 1, fontFamily: F.semi, fontSize: 16, color: WHITE },
   bar: { height: 4, borderRadius: 2, backgroundColor: G.darkLine, flexDirection: "row" },
   cardStep: { fontFamily: F.medium, fontSize: 16, lineHeight: 27, color: WHITE, minHeight: 44 },
-  cardTimer: { fontFamily: F.medium, fontSize: 28, color: WHITE, writingDirection: "ltr", textAlign: "right", fontVariant: ["tabular-nums"] },
+  cardTimer: { fontFamily: F.medium, fontSize: 28, color: WHITE, writingDirection: "ltr", textAlign: ALIGN_START, fontVariant: ["tabular-nums"] },
   waitsYou: { flex: 1, fontFamily: F.semi, fontSize: 14 },
   doneBtn: { height: 44, borderRadius: 22 },
   finished: { flex: 1, alignItems: "center", justifyContent: "center", gap: 12 },

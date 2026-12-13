@@ -9,7 +9,7 @@ import AllRecipesScreen from "../screens/AllRecipesScreen";
 import MealPlanningScreen from "../screens/MealPlanningScreen";
 import ShoppingListScreen from "../screens/ShoppingListScreen";
 import { useUncheckedCount } from "../util/shopping";
-import { F, G, R, SPRING } from "../constants/theme";
+import { ALIGN_START, F, G, R, SPRING } from "../constants/theme";
 import { Glass, PressableScale, useReducedMotion, useSolidGlass, ltrProps, ltrStyle, rtlProps, rtlStyle } from "./UI/glass";
 
 const Tab = createBottomTabNavigator();
@@ -142,7 +142,9 @@ function TabItem({ name, focused, badge, onPress }) {
   const color = focused ? G.primary : G.tabInactive;
   return (
     <PressableScale onPress={onPress} accessibilityRole="tab" accessibilityState={{ selected: focused }} accessibilityLabel={meta.label}>
-      <View style={[styles.tab, focused && styles.tabOn]}>
+      <View style={styles.tab}>
+        {/* a view of its own: Android draws square corners when a background is added to a view already on screen */}
+        {focused && <View style={[StyleSheet.absoluteFill, styles.tabOn]} />}
         <View>
           <Ionicons name={focused ? meta.icon : `${meta.icon}-outline`} size={25} color={color} />
           {badge > 0 && (
@@ -222,8 +224,8 @@ const styles = StyleSheet.create({
   // LTR row on purpose: + on the left, capsule on the right, whatever the app's RTL setting
   wrap: { position: "absolute", left: SIDE, right: SIDE, flexDirection: "row", alignItems: "center", gap: 10 },
   bar: { flex: 1, height: BAR_H, flexDirection: "row", alignItems: "center", justifyContent: "space-around", paddingHorizontal: 6 },
-  tab: { width: 68, height: 54, borderRadius: 27, alignItems: "center", justifyContent: "center", gap: 1 },
-  tabOn: { backgroundColor: G.tabOn },
+  tab: { width: 68, height: 54, alignItems: "center", justifyContent: "center", gap: 1 },
+  tabOn: { borderRadius: 27, backgroundColor: G.tabOn },
   label: { fontFamily: F.semi, fontSize: 10.5 },
   badge: {
     position: "absolute",
@@ -242,6 +244,6 @@ const styles = StyleSheet.create({
   item: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 54, paddingHorizontal: 8 },
   itemSep: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: G.sep },
   itemIcon: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center" },
-  itemTitle: { fontFamily: F.semi, fontSize: 17, color: G.label, textAlign: "right" },
-  itemSub: { fontFamily: F.body, fontSize: 13, color: G.label2, textAlign: "right" },
+  itemTitle: { fontFamily: F.semi, fontSize: 17, color: G.label, textAlign: ALIGN_START },
+  itemSub: { fontFamily: F.body, fontSize: 13, color: G.label2, textAlign: ALIGN_START },
 });

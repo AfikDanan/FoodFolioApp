@@ -1,13 +1,13 @@
 import React, { useCallback, useMemo, useState } from "react";
 import { View, Text, ScrollView, StyleSheet } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { StatusBar } from "expo-status-bar";
-import { useFocusEffect, useIsFocused } from "@react-navigation/native";
+import { useFocusEffect } from "@react-navigation/native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { fetchAllRecipesWithCategories } from "../util/database";
 import { RecipeImage, useToast } from "../components/UI/kit";
 import CookHero from "../components/CookHero";
 import Button from "../components/UI/Button";
+import ScreenStatusBar from "../components/ScreenStatusBar";
 import { GlassButton, PressableScale } from "../components/UI/glass";
 import { loadCookRun, loadPlannedCook, savePlannedCook } from "../util/planStore";
 import { cancelCookReminder } from "../util/reminders";
@@ -28,7 +28,6 @@ const recipeMeta = (r) => (r.time ? timeLabel(r.time) : "");
 function HomeScreen({ navigation }) {
   const insets = useSafeAreaInsets();
   const tabSpace = useTabBarSpace();
-  const focused = useIsFocused();
   const toast = useToast();
   const [recipes, setRecipes] = useState([]);
   const [loaded, setLoaded] = useState(false);
@@ -120,7 +119,7 @@ function HomeScreen({ navigation }) {
 
   return (
     <View style={styles.root}>
-      {focused && <StatusBar style="dark" />}
+      <ScreenStatusBar style="dark" />
       <ScrollView
         style={{ flex: 1 }}
         contentContainerStyle={{ paddingTop: Math.max(insets.top, 44) + 8, paddingBottom: tabSpace }}

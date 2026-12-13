@@ -20,7 +20,7 @@ import { usePrefs } from "../util/prefs";
 import { count as counted } from "../util/hebrew";
 import { dateKey, dayName, longDate, shortDate, timeLabel } from "../util/recipeUtils";
 import { recipeToShoppingItems } from "../util/shopping";
-import { F, G, R, SHADOWS, T } from "../constants/theme";
+import { ALIGN_START, F, G, R, SHADOWS, T } from "../constants/theme";
 
 const STEPS = ["מתי", "מה מבשלים", "התוכנית"];
 const DAY_LETTERS = ["א׳", "ב׳", "ג׳", "ד׳", "ה׳", "ו׳", "ש׳"];
@@ -621,7 +621,7 @@ const styles = StyleSheet.create({
   dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: G.hairlineDot },
   srOnly: { position: "absolute", width: 1, height: 1, opacity: 0, overflow: "hidden" },
   dotOn: { width: 22, backgroundColor: G.primary },
-  title: { ...T.largeTitle, fontSize: 32, marginTop: 14, marginBottom: 10, paddingHorizontal: PAD, textAlign: "right" },
+  title: { ...T.largeTitle, fontSize: 32, marginTop: 14, marginBottom: 10, paddingHorizontal: PAD, textAlign: ALIGN_START },
   content: { paddingHorizontal: PAD, gap: 12 },
   bleed: { marginHorizontal: -PAD - 16, flexGrow: 0 },
   days: { paddingHorizontal: PAD + 16, gap: 8, paddingVertical: 2 },

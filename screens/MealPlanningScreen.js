@@ -341,14 +341,15 @@ function MealPlanningScreen({ navigation, route }) {
         ))}
       </ScrollView>
 
-      <View style={[styles.ctaWrap, { bottom: tabSpace }]} pointerEvents="box-none">
-        <Button
-          icon="cart-outline"
-          title={planned === 1 ? "רשימת קניות מארוחה אחת" : `רשימת קניות מ־${planned} ארוחות`}
-          style={!planned && { opacity: 0.45 }}
-          onPress={buildShoppingList}
-        />
-      </View>
+      {planned > 0 && (
+        <View style={[styles.ctaWrap, { bottom: tabSpace }]} pointerEvents="box-none">
+          <Button
+            icon="cart-outline"
+            title={planned === 1 ? "רשימת קניות מארוחה אחת" : `רשימת קניות מ־${planned} ארוחות`}
+            onPress={buildShoppingList}
+          />
+        </View>
+      )}
 
       <GlassSheet
         visible={mode === "prep" && canBatch}

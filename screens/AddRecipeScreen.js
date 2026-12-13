@@ -33,6 +33,7 @@ import {
 } from "../util/importRecipe";
 import { isSocialUrl } from "../util/share";
 import { count } from "../util/hebrew";
+import ScreenStatusBar from "../components/ScreenStatusBar";
 import {
   displayUnit,
   formatQty,
@@ -518,6 +519,7 @@ function AddRecipeScreen({ navigation, route }) {
 
   return (
     <View style={[styles.root, { paddingTop: insets.top + 10 }]}>
+      <ScreenStatusBar style="light" />
       <View style={styles.header}>
         <Text style={styles.title}>{TITLES[phase]}</Text>
         <RoundButton icon="close" onPress={() => navigation.goBack()} />

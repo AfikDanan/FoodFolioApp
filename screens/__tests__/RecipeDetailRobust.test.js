@@ -3,6 +3,7 @@ import { render, waitFor, fireEvent, act } from "@testing-library/react-native";
 import RecipeDetailScreen from "../RecipeDetailScreen";
 
 let mockRecipe;
+jest.mock("../../components/ScreenStatusBar", () => () => null);
 jest.mock("../../util/database", () => ({
   fetchRecipeById: jest.fn(() => mockRecipe()),
   deleteRecipeById: jest.fn(),
