@@ -8,8 +8,8 @@ on:
         type: string
         required: true
       local_js:
-        type: boolean
-        default: false
+        type: string
+        default: "false"
         description: Run this checkout's JavaScript inside that APK
 jobs:
   check:
@@ -20,7 +20,7 @@ jobs:
     steps:
       - uses: eas/checkout
       - uses: eas/install_node_modules
-        if: ${{ inputs.local_js }}
+        if: ${{ inputs.local_js == 'true' }}
       - uses: eas/start_android_emulator
       - name: Drive the app
         run: bash testing/native/check.sh
