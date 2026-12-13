@@ -60,6 +60,35 @@ it("shows the evening heading, the 3 newest recipes and the quick-cook button", 
   expect(navigation.navigate).toHaveBeenCalledWith("QuickCook");
 });
 
+it("hides the suggestions row when nothing suits the meal, but keeps the all-recipes link", async () => {
+  jest.setSystemTime(new Date(2026, 11, 12, 8, 0)); // breakfast: the rows are mains and a meat dish
+  const saved = mockRows;
+  mockRows = [row(1, "עוף בבצל וערמונים"), row(2, "סטייק פרגית על ירקות בתנור"), row(3, "פרגיות עם אטריות ואורז"), row(4, "מרק כתומים", { categoryNames: "מרקים" })];
+  try {
+    const { screen, navigation } = open();
+    await waitFor(() => expect(screen.getByText("כל המתכונים")).toBeTruthy());
+    expect(screen.queryByText("מתאים לארוחת בוקר")).toBeNull();
+    expect(screen.queryByText("לפי השעה ביום")).toBeNull();
+    fireEvent.press(screen.getByText("כל המתכונים"));
+    expect(navigation.navigate).toHaveBeenCalledWith("All Recipes");
+  } finally {
+    mockRows = saved;
+  }
+});
+
+it("suggests crepes at breakfast", async () => {
+  jest.setSystemTime(new Date(2026, 11, 12, 8, 0));
+  const saved = mockRows;
+  mockRows = [row(1, "קרפ", { categoryNames: "ארוחות בוקר" }), row(2, "עוף בתנור")];
+  try {
+    const { screen } = open();
+    await waitFor(() => expect(screen.getByText("מתאים לארוחת בוקר")).toBeTruthy());
+    expect(screen.getAllByText("קרפ").length).toBeGreaterThan(0);
+  } finally {
+    mockRows = saved;
+  }
+});
+
 it("search and all-recipes link navigate", async () => {
   const { screen, navigation } = open();
   await waitFor(() => expect(screen.getByText("כל המתכונים")).toBeTruthy());

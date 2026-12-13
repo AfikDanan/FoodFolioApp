@@ -152,3 +152,17 @@ describe("meals per day", () => {
     expect(plan[slotKey(days[0], "ערב")]).toBe(4);
   });
 });
+
+describe("generateFill fallback", () => {
+  const opts = { left: false, veg: false, quick: false, norep: false };
+  it("never puts meat or a main on a breakfast slot when no breakfast recipe exists", () => {
+    const recipes = [r(1, { title: "עוף בתנור", tags: ["בשרי"] }), r(2, { title: "מרק כתומים", cat: ["מרקים"] })];
+    const { plan } = generateFill({ recipes, plan: {}, days: days.slice(0, 3), options: opts, meals: ["בוקר"] });
+    expect(plan).toEqual({});
+  });
+  it("still falls back to a neutral recipe for breakfast", () => {
+    const recipes = [r(1, { title: "עוף בתנור" }), r(2, { title: "לחם בית", cat: ["לחמים"] })];
+    const { plan } = generateFill({ recipes, plan: {}, days: days.slice(0, 2), options: opts, meals: ["בוקר"] });
+    expect(Object.values(plan)).toEqual([2, 2]);
+  });
+});

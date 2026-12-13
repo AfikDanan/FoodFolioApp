@@ -176,29 +176,35 @@ function HomeScreen({ navigation }) {
 
               <View style={styles.sectionRow}>
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.sectionTitle}>{mealHeading(meal)}</Text>
-                  <Text style={styles.sectionSub}>לפי השעה ביום</Text>
+                  {suggestions.length > 0 && (
+                    <>
+                      <Text style={styles.sectionTitle}>{mealHeading(meal)}</Text>
+                      <Text style={styles.sectionSub}>לפי השעה ביום</Text>
+                    </>
+                  )}
                 </View>
                 <PressableScale onPress={() => navigation.navigate("All Recipes")}>
                   <Text style={styles.link}>כל המתכונים</Text>
                 </PressableScale>
               </View>
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                style={styles.bleed}
-                contentContainerStyle={{ paddingHorizontal: PAD, gap: 12 }}
-              >
-                {suggestions.map((r) => (
-                  <PressableScale key={r.id} style={styles.card} onPress={() => openRecipe(r)}>
-                    <RecipeImage recipe={r} style={[styles.cardImg, (session || plan) && { height: 120 }]} />
-                    <Text style={styles.cardTitle} numberOfLines={2}>
-                      {r.title}
-                    </Text>
-                    {!!recipeMeta(r) && <Text style={styles.cardMeta}>{recipeMeta(r)}</Text>}
-                  </PressableScale>
-                ))}
-              </ScrollView>
+              {suggestions.length > 0 && (
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  style={styles.bleed}
+                  contentContainerStyle={{ paddingHorizontal: PAD, gap: 12 }}
+                >
+                  {suggestions.map((r) => (
+                    <PressableScale key={r.id} style={styles.card} onPress={() => openRecipe(r)}>
+                      <RecipeImage recipe={r} style={[styles.cardImg, (session || plan) && { height: 120 }]} />
+                      <Text style={styles.cardTitle} numberOfLines={2}>
+                        {r.title}
+                      </Text>
+                      {!!recipeMeta(r) && <Text style={styles.cardMeta}>{recipeMeta(r)}</Text>}
+                    </PressableScale>
+                  ))}
+                </ScrollView>
+              )}
 
               {!session && (
                 <View>

@@ -1,19 +1,15 @@
 // Pure planning logic ported from the design prototype: week auto-fill, batch
 // cooking distribution. No React, no database.
 import { dateKey } from "./recipeUtils";
+import { mealFit } from "./mealSuggestions";
+import { MEAL_CATS } from "./mealCats";
 
 // Every meal slot a day can have, in order. Which ones a person uses is a setting.
 export const ALL_MEALS = ["בוקר", "ביניים 1", "צהריים", "ביניים 2", "ערב"];
 const DEFAULT_MEALS = ["בוקר", "צהריים", "ערב"];
 const SNACKS = ["ביניים 1", "ביניים 2"];
-// Which of the user's categories each meal draws from.
-export const MEAL_CATS = {
-  בוקר: ["ארוחות בוקר"],
-  "ביניים 1": ["מאפים", "ארוחות בוקר"],
-  צהריים: ["סלטים", "עיקריות", "תוספות"],
-  "ביניים 2": ["מאפים", "קינוחים"],
-  ערב: ["עיקריות"],
-};
+// Which of the user's categories each meal draws from (util/mealCats.js).
+export { MEAL_CATS };
 const BATCH_CATS = ["עיקריות", "תוספות", "סלטים"];
 
 export const slotKey = (date, meal) => `${dateKey(date)}|${meal}`;
@@ -48,7 +44,8 @@ export function generateFill({ recipes, plan, days, options, seed = 0, meals = D
       let pool = recipes.filter((r) => r.cat.some((c) => MEAL_CATS[meal].includes(c)));
       if (!pool.length) {
         if (SNACKS.includes(meal)) return; // no fitting recipe: leave the snack empty
-        pool = recipes;
+        pool = recipes.filter((r) => mealFit(r, meal) > -Infinity); // anything but what never suits this meal
+        if (!pool.length) return;
       }
       // Each option narrows the pool, unless that would leave nothing.
       const narrow = (fn) => {

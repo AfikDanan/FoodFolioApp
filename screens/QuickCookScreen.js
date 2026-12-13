@@ -1,11 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, View, Text, TextInput, ScrollView, StyleSheet } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { ActivityIndicator, View, Text, ScrollView, StyleSheet } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { RecipeImage, useToast } from "../components/UI/kit";
+import { useToast } from "../components/UI/kit";
+import RecipeBrowser from "../components/RecipeBrowser";
 import CookDateSheet from "../components/CookDateSheet";
 import Button from "../components/UI/Button";
-import { Glass, GlassButton, PressableScale } from "../components/UI/glass";
+import { Glass, GlassButton } from "../components/UI/glass";
 import { fetchAllRecipesWithCategories } from "../util/database";
 import { addItem, removeItem, resolveItems } from "../util/cookItems";
 import { mealForTime, mealShort, suggestForMeal } from "../util/mealSuggestions";
@@ -15,16 +15,7 @@ import { count } from "../util/hebrew";
 import { savePlannedCook } from "../util/planStore";
 import { syncPlannedReminder } from "../util/reminders";
 import { normalizeRecipe, relativeDay, timeLabel } from "../util/recipeUtils";
-import { F, G, R, T, SCREEN_PAD } from "../constants/theme";
-
-// Round selection mark: filled dark green with a check, or an empty grey ring.
-function Check({ on }) {
-  return (
-    <View style={[styles.chk, on && styles.chkOn]}>
-      {on && <Ionicons name="checkmark" size={15} color={G.white} />}
-    </View>
-  );
-}
+import { F, G, T, SCREEN_PAD } from "../constants/theme";
 
 /**
  * "בחר מתכונים לבישול": pick one or more recipes, then cook now (CookTogether { dishes }) or pick a day
@@ -34,12 +25,12 @@ export default function QuickCookScreen({ navigation }) {
   const insets = useSafeAreaInsets();
   const toast = useToast();
   const { kitchen } = usePrefs();
-  const [recipes, setRecipes] = useState([]);
+  const [rows, setRows] = useState([]); // database rows, what the browser filters
+  const [recipes, setRecipes] = useState([]); // the same, normalized for cooking
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [items, setItems] = useState([]); // [{ id, servings }]
-  const [query, setQuery] = useState("");
   const [dateOpen, setDateOpen] = useState(false);
   const backAfterClose = useRef(false);
 
@@ -48,7 +39,11 @@ export default function QuickCookScreen({ navigation }) {
     setLoading(true);
     setLoadError(false);
     fetchAllRecipesWithCategories()
-      .then((rows) => live && setRecipes((rows || []).map(normalizeRecipe)))
+      .then((list) => {
+        if (!live) return;
+        setRows(list || []);
+        setRecipes((list || []).map(normalizeRecipe));
+      })
       .catch(() => live && setLoadError(true))
       .finally(() => live && setLoading(false));
     return () => {
@@ -57,17 +52,13 @@ export default function QuickCookScreen({ navigation }) {
   }, [attempt]);
 
   const meal = mealForTime(new Date());
-  const q = query.trim();
-  // Suggestions for this time of day first, then the rest. Searching shows one list.
-  const { suggested, rest, found } = useMemo(() => {
-    const top = suggestForMeal(recipes, meal, { date: new Date() });
-    const ids = new Set(top.map((r) => r.id));
-    return {
-      suggested: top,
-      rest: recipes.filter((r) => !ids.has(r.id)),
-      found: recipes.filter((r) => r.title.includes(q)),
-    };
-  }, [recipes, meal, q]);
+  // Recipes that suit this time of day: the first filter chip, selected when there are any.
+  const suggested = useMemo(() => {
+    const ids = suggestForMeal(recipes, meal, { date: new Date() }).map((r) => r.id);
+    return { label: `✦ ${mealShort(meal)}`, ids };
+  }, [recipes, meal]);
+  const pickedIds = useMemo(() => new Set(items.map((x) => x.id)), [items]);
+  const hasSteps = useMemo(() => new Set(recipes.filter((r) => r.steps.length > 0).map((r) => r.id)), [recipes]);
   // The same kitchen time as the plan screen will show.
   const minutes = useMemo(
     () => kitchenTotal(buildTracks(resolveItems(items, recipes)), kitchen),
@@ -75,7 +66,12 @@ export default function QuickCookScreen({ navigation }) {
   );
 
   const n = items.length;
-  const toggle = (r) => setItems((cur) => (cur.some((x) => x.id === r.id) ? removeItem(cur, r.id) : addItem(cur, r)));
+  const toggle = (id) =>
+    setItems((cur) => {
+      if (cur.some((x) => x.id === id)) return removeItem(cur, id);
+      const r = recipes.find((x) => x.id === id);
+      return r && r.steps.length ? addItem(cur, r) : cur; // a recipe without steps cannot be cooked
+    });
 
   // Saves the planned cook and returns to Home once the sheet (a native Modal) is gone.
   const savePlanned = async ({ date, day, finishBy }) => {
@@ -97,41 +93,6 @@ export default function QuickCookScreen({ navigation }) {
     // something shared into the app may have opened over this screen: leave that one alone
     if (navigation.isFocused?.() !== false) navigation.goBack();
   };
-
-  const renderGroup = (list) => (
-    <View style={styles.list}>
-      {list.map((r, i) => {
-        const on = items.some((x) => x.id === r.id);
-        const noSteps = r.steps.length === 0;
-        const meta = [r.time ? timeLabel(r.time) : null, noSteps ? "אין שלבים" : r.servings ? count(r.servings, "מנה אחת", "מנות") : null]
-          .filter(Boolean)
-          .join(" · ");
-        return (
-          <PressableScale
-            key={r.id}
-            scaleTo={0.98}
-            disabled={noSteps}
-            accessibilityRole="button"
-            accessibilityLabel={r.title}
-            accessibilityState={{ selected: on, disabled: noSteps }}
-            style={[styles.row, i > 0 && styles.divider, noSteps && { opacity: 0.55 }]}
-            onPress={() => toggle(r)}
-          >
-            <RecipeImage recipe={r} style={styles.thumb} />
-            <View style={{ flex: 1, gap: 1 }}>
-              <Text style={styles.rowTitle} numberOfLines={1}>
-                {r.title}
-              </Text>
-              <Text style={styles.rowMeta} numberOfLines={1}>
-                {meta}
-              </Text>
-            </View>
-            {!noSteps && <Check on={on} />}
-          </PressableScale>
-        );
-      })}
-    </View>
-  );
 
   return (
     <View style={styles.root}>
@@ -165,40 +126,15 @@ export default function QuickCookScreen({ navigation }) {
               />
             </View>
           ) : (
-            <>
-              <View style={styles.searchBox}>
-                <Ionicons name="search" size={18} color={G.label2} />
-                <TextInput
-                  style={styles.searchInput}
-                  value={query}
-                  onChangeText={setQuery}
-                  placeholder="חיפוש"
-                  placeholderTextColor={G.label3}
-                  accessibilityLabel="חיפוש מתכון"
-                />
-              </View>
-              {q ? (
-                found.length ? (
-                  renderGroup(found)
-                ) : (
-                  <View style={styles.emptyState}>
-                    <Text style={styles.empty}>לא נמצאו מתכונים</Text>
-                    <Button size="sm" variant="secondary" title="ניקוי החיפוש" onPress={() => setQuery("")} />
-                  </View>
-                )
-              ) : (
-                <>
-                  <Text style={styles.section}>{mealShort(meal)}</Text>
-                  {renderGroup(suggested)}
-                  {rest.length > 0 && (
-                    <>
-                      <Text style={styles.section}>כל המתכונים</Text>
-                      {renderGroup(rest)}
-                    </>
-                  )}
-                </>
-              )}
-            </>
+            <RecipeBrowser
+              recipes={rows}
+              picked={pickedIds}
+              onTogglePick={toggle}
+              pickable={(r) => hasSteps.has(r.id)}
+              unpickableNote="אין שלבים"
+              suggested={suggested}
+              initial={{ suggested: true }}
+            />
           )}
         </View>
       </ScrollView>
@@ -234,29 +170,9 @@ const styles = StyleSheet.create({
   body: { paddingHorizontal: SCREEN_PAD, gap: 14 },
   title: { ...T.largeTitle },
   sub: { ...T.subhead },
-  searchBox: {
-    height: 46,
-    borderRadius: 23,
-    backgroundColor: G.fill,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    paddingHorizontal: 16,
-  },
-  searchInput: { flex: 1, fontFamily: F.body, fontSize: 16, color: G.label, padding: 0, textAlign: "right" },
-  list: { backgroundColor: G.white, borderRadius: R.card, overflow: "hidden" },
-  empty: { ...T.subhead, padding: 16 },
   emptyState: { alignItems: "center", gap: 10, marginTop: 48 },
   emptyTitle: { fontFamily: F.semi, fontSize: 20, color: G.label },
   emptyBtn: { height: 46, borderRadius: 23, marginTop: 6 },
-  row: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 10, paddingHorizontal: 16 },
-  divider: { borderTopWidth: 1, borderTopColor: G.sep },
-  thumb: { width: 48, height: 48, borderRadius: 16 },
-  rowTitle: { fontFamily: F.semi, fontSize: 17, lineHeight: 22, color: G.label },
-  rowMeta: { ...T.footnote },
-  section: { fontFamily: F.semi, fontSize: 15, color: G.label2, marginHorizontal: 4, marginBottom: -6 },
-  chk: { width: 24, height: 24, borderRadius: 12, borderWidth: 1.5, borderColor: G.label3, alignItems: "center", justifyContent: "center" },
-  chkOn: { backgroundColor: G.primary, borderColor: G.primary },
   footerWrap: { paddingHorizontal: 12, paddingTop: 6 },
   footer: { padding: 12, gap: 8 },
   footBtns: { flexDirection: "row", gap: 8 },
