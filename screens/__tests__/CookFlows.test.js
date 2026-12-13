@@ -83,7 +83,7 @@ const openPicker = async () => {
   render(<App />);
   await waitFor(() => expect(screen.getByTestId("home-quick-cook")).toBeTruthy());
   expect(screen.getByText("בחר מתכונים לבישול")).toBeTruthy();
-  expect(screen.getByText("מתכון אחד או כמה, עכשיו או ביום אחר")).toBeTruthy();
+  expect(screen.queryByText("מתכון אחד או כמה, עכשיו או ביום אחר")).toBeNull();
   fireEvent.press(screen.getByTestId("home-quick-cook"));
   await waitFor(() => expect(screen.getByLabelText("חיפוש מתכון")).toBeTruthy());
   await waitFor(() => expect(screen.getByLabelText("✦ מוצע לצהריים")).toBeTruthy()); // the shared recipes page, in pick mode
