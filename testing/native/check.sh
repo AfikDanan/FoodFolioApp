@@ -21,7 +21,7 @@ launch() { adb shell am force-stop "$PKG"; adb shell monkey -p "$PKG" -c android
 
 curl -fsSL "$APK_URL" -o app.apk
 adb root; adb wait-for-device; sleep 2
-adb shell wm density 260 # the 640 px wide emulator as a 393 dp phone
+adb shell wm size 640x1280; adb shell wm density 260 # the default 320x640 device as a 393 dp wide phone
 adb install -r -g app.apk
 adb logcat -c
 
