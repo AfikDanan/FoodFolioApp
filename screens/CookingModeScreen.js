@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Alert, Platform, Vibration, View, Text, ScrollView, TouchableOpacity, Pressable, StyleSheet, useWindowDimensions } from "react-native";
+import { Alert, Platform, Vibration, View, Text, ScrollView, Pressable, TouchableOpacity, StyleSheet, useWindowDimensions } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useKeepAwake } from "expo-keep-awake";
 import { StatusBar } from "expo-status-bar";
@@ -35,8 +35,8 @@ function CookingModeScreen({ navigation, route }) {
     track(EVENTS.cook_session_started, { recipe_count: 1, mode: "single" });
   }, []);
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
   const toast = useToast();
+  const { width } = useWindowDimensions();
   const [recipe, setRecipe] = useState(null);
   const [failed, setFailed] = useState(false);
   const [step, setStep] = useState(0);
@@ -184,12 +184,11 @@ function CookingModeScreen({ navigation, route }) {
     }
   };
 
-  // Like stories: a tap on the left half is the next step, on the right half the previous one
-  // (Hebrew reads right to left). It never leaves the screen: finishing takes the button.
-  const tapStep = (e) => {
-    const move = e.nativeEvent.pageX < width / 2 ? 1 : -1;
-    setStep((s) => Math.min(Math.max(s + move, 0), steps.length - 1));
-  };
+  const goNext = () => setStep((s) => Math.min(s + 1, steps.length - 1));
+  const goPrev = () => setStep((s) => Math.max(s - 1, 0));
+  // Tap the physical left half for the next step, the right half for the previous one (Hebrew RTL).
+  // pageX is physical even under forceRTL, so it is compared to the window midpoint.
+  const onStepTap = (e) => (e.nativeEvent.pageX < width / 2 ? goNext() : goPrev());
 
   const close = () => (anyRunning ? confirmLeave() : navigation.goBack());
   const finish = () => {
@@ -234,8 +233,7 @@ function CookingModeScreen({ navigation, route }) {
 
       {/* key: each step starts scrolled to its top */}
       <ScrollView key={step} style={styles.scroll} contentContainerStyle={{ flexGrow: 1 }}>
-        {/* Not one accessible element: screen readers read the text and use the buttons below. */}
-        <Pressable testID="step-tap-area" accessible={false} style={styles.body} onPress={tapStep}>
+        <Pressable testID="step-tap" accessible={false} style={styles.tapArea} onPress={onStepTap}>
           {!!stepGroups[step] && <Text style={styles.stepPart}>{stepGroups[step]}</Text>}
           <Text style={styles.stepLabel}>
             שלב {step + 1} מתוך {steps.length}
@@ -258,7 +256,7 @@ function CookingModeScreen({ navigation, route }) {
           accessibilityLabel="השלב הקודם"
           accessibilityState={{ disabled: step === 0 }}
           style={[styles.prev, step === 0 && { opacity: 0.35 }]}
-          onPress={() => setStep((s) => s - 1)}
+          onPress={goPrev}
         >
           <Ionicons name="arrow-forward" size={24} color={G.cookFg} />
         </TouchableOpacity>
@@ -266,7 +264,7 @@ function CookingModeScreen({ navigation, route }) {
           variant="onDark"
           style={styles.next}
           title={isLast ? "סיום, בתיאבון" : "השלב הבא"}
-          onPress={() => (isLast ? finish() : setStep((s) => s + 1))}
+          onPress={() => (isLast ? finish() : goNext())}
         />
       </View>
     </View>
@@ -283,7 +281,7 @@ const styles = StyleSheet.create({
   bar: { flex: 1, height: 4, borderRadius: 2 },
   // To the screen's edges, where a thumb taps; the text keeps its place.
   scroll: { flex: 1, marginHorizontal: -24 },
-  body: { paddingTop: 36, paddingHorizontal: 24, gap: 12, flexGrow: 1 },
+  tapArea: { flexGrow: 1, gap: 12, paddingTop: 36, paddingHorizontal: 24 },
   stepPart: { fontFamily: F.bold, fontSize: 18, color: G.cookFg },
   stepLabel: { fontFamily: F.semi, fontSize: 14, color: G.cookStep },
   stepText: { fontFamily: F.display500, fontSize: 30, lineHeight: 42, color: G.cookFg },
