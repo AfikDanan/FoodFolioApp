@@ -12,7 +12,6 @@ export const POLICY_CHANGES = "";
 
 export const CONTROLLER = "אפיק דנן (Afik Danan)";
 export const CONTACT_EMAIL = "afikdanan@gmail.com";
-export const CONTACT_ADDRESS = "אברהם עמיר 57 דירה 10, באר שבע";
 // The same text on the web (GitHub Pages from docs/), for the store listings.
 export const PRIVACY_URL = "https://afikdanan.github.io/FoodFolioApp/privacy/";
 
@@ -34,7 +33,7 @@ export const POLICY_SECTIONS = [
     title: "1. מי אנחנו",
     blocks: [
       {
-        p: `אפליקציית FoodFolio (״האפליקציה״) מופעלת על ידי ${CONTROLLER} (״אנחנו״), האחראי על המידע לפי חוק הגנת הפרטיות, התשמ״א-1981, ו״בעל השליטה״ (Controller) לפי ה-GDPR. בכל שאלה או בקשה בנושא פרטיות: ${CONTACT_EMAIL}, ${CONTACT_ADDRESS}.`,
+        p: `אפליקציית FoodFolio (״האפליקציה״) מופעלת על ידי ${CONTROLLER} (״אנחנו״), האחראי על המידע לפי חוק הגנת הפרטיות, התשמ״א-1981, ו״בעל השליטה״ (Controller) לפי ה-GDPR. בכל שאלה או בקשה בנושא פרטיות: ${CONTACT_EMAIL}.`,
       },
       { p: "המדיניות חלה על האפליקציה ל-Android ול-iOS ועל השרת שמשרת אותה. היא כתובה בלשון רבים ומיועדת לכל המגדרים." },
     ],
@@ -173,6 +172,6 @@ export const POLICY_SECTIONS = [
   },
   {
     title: "15. יצירת קשר",
-    blocks: [{ p: `${CONTROLLER} · ${CONTACT_EMAIL} · ${CONTACT_ADDRESS}` }],
+    blocks: [{ p: `${CONTROLLER} · ${CONTACT_EMAIL}` }],
   },
 ];
