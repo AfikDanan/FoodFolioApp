@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Alert, Platform, Vibration, View, Text, ScrollView, TouchableOpacity, StyleSheet } from "react-native";
+import { Alert, Platform, Vibration, View, Text, ScrollView, Pressable, TouchableOpacity, StyleSheet, useWindowDimensions } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useKeepAwake } from "expo-keep-awake";
 import { StatusBar } from "expo-status-bar";
@@ -36,6 +36,7 @@ function CookingModeScreen({ navigation, route }) {
   }, []);
   const insets = useSafeAreaInsets();
   const toast = useToast();
+  const { width } = useWindowDimensions();
   const [recipe, setRecipe] = useState(null);
   const [failed, setFailed] = useState(false);
   const [step, setStep] = useState(0);
@@ -182,6 +183,12 @@ function CookingModeScreen({ navigation, route }) {
     }
   };
 
+  const goNext = () => setStep((s) => Math.min(s + 1, steps.length - 1));
+  const goPrev = () => setStep((s) => Math.max(s - 1, 0));
+  // Tap the physical left half for the next step, the right half for the previous one (Hebrew RTL).
+  // pageX is physical even under forceRTL, so it is compared to the window midpoint.
+  const onStepTap = (e) => (e.nativeEvent.pageX < width / 2 ? goNext() : goPrev());
+
   const close = () => (anyRunning ? confirmLeave() : navigation.goBack());
   const finish = () => {
     track(EVENTS.cook_session_completed, { recipe_count: 1 });
@@ -224,10 +231,12 @@ function CookingModeScreen({ navigation, route }) {
       </View>
 
       <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.body}>
-        <Text style={styles.stepLabel}>
-          שלב {step + 1} מתוך {steps.length}
-        </Text>
-        <StepText large dark style={styles.stepText} text={text} ingredients={stepIngredients} stage={stages[step]} />
+        <Pressable testID="step-tap" accessible={false} style={styles.tapArea} onPress={onStepTap}>
+          <Text style={styles.stepLabel}>
+            שלב {step + 1} מתוך {steps.length}
+          </Text>
+          <StepText large dark style={styles.stepText} text={text} ingredients={stepIngredients} stage={stages[step]} />
+        </Pressable>
       </ScrollView>
 
       {total !== null && (
@@ -244,7 +253,7 @@ function CookingModeScreen({ navigation, route }) {
           accessibilityLabel="השלב הקודם"
           accessibilityState={{ disabled: step === 0 }}
           style={[styles.prev, step === 0 && { opacity: 0.35 }]}
-          onPress={() => setStep((s) => s - 1)}
+          onPress={goPrev}
         >
           <Ionicons name="arrow-forward" size={24} color={G.cookFg} />
         </TouchableOpacity>
@@ -252,7 +261,7 @@ function CookingModeScreen({ navigation, route }) {
           variant="onDark"
           style={styles.next}
           title={isLast ? "סיום, בתיאבון" : "השלב הבא"}
-          onPress={() => (isLast ? finish() : setStep((s) => s + 1))}
+          onPress={() => (isLast ? finish() : goNext())}
         />
       </View>
     </View>
@@ -267,7 +276,8 @@ const styles = StyleSheet.create({
   recipeTitle: { flex: 1, fontFamily: F.medium, fontSize: 14, color: G.cookFg, opacity: 0.6 },
   progress: { flexDirection: "row", gap: 5, marginTop: 18 },
   bar: { flex: 1, height: 4, borderRadius: 2 },
-  body: { paddingTop: 36, gap: 12, flexGrow: 1 },
+  body: { paddingTop: 36, flexGrow: 1 },
+  tapArea: { flexGrow: 1, gap: 12 },
   stepLabel: { fontFamily: F.semi, fontSize: 14, color: G.cookStep },
   stepText: { fontFamily: F.display500, fontSize: 30, lineHeight: 42, color: G.cookFg },
   timerBox: { alignSelf: "center", alignItems: "center", gap: 6, marginBottom: 28 },
