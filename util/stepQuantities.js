@@ -50,9 +50,10 @@ function wordPattern(word) {
   return `${head}${tail}${ENDING}`;
 }
 
-// A phrase of one or more words, each allowed its own prefix ("הבשר הטחון").
+// A phrase of one or more words, each allowed its own prefix ("הבשר הטחון"). A first ו is
+// doubled after a prefix: "סוכר וניל" is written "סוכר הווניל".
 function phraseRegex(words) {
-  const body = words.map((w) => `${PREFIX}${wordPattern(w)}`).join("\\s+");
+  const body = words.map((w) => `${PREFIX}${/^ו[^ו]/.test(w) ? "ו?" : ""}${wordPattern(w)}`).join("\\s+");
   return new RegExp(`(^|[^${HEB}])(${body})(?=$|[^${HEB}])`, "g");
 }
 
@@ -104,11 +105,23 @@ const stageWords = (group) =>
  * Which part of the dish ("לבצק", "לציפוי") each step works on, or null. A step
  * that names a part starts it; the steps after it stay with that part until
  * another one is named. All nulls when the recipe has fewer than two parts.
+ * stepGroups: the part each step was saved with, if any. Those are certain, so
+ * nothing is guessed; a part with no ingredients of its own ("להרכבה") gives null.
  */
-export function stepStages(steps, ingredients) {
+export function stepStages(steps, ingredients, stepGroups) {
   const groups = [...new Set((ingredients || []).map((i) => i.group).filter(Boolean))];
   if (groups.length < 2) return (steps || []).map(() => null);
   const words = groups.map(stageWords);
+  if (stepGroups?.some(Boolean)) {
+    const names = words.map((w) => w.join(" "));
+    const saved = (steps || []).map((_, i) => {
+      const g = stepGroups[i];
+      if (!g) return null;
+      return groups.includes(g) ? g : groups[names.indexOf(stageWords(g).join(" "))] ?? null;
+    });
+    // No part in common with the ingredients: the names say nothing, so read the steps.
+    if (saved.some(Boolean)) return saved;
+  }
   const firsts = words.map((w) => w[0]);
   const patterns = groups.map((g, k) => {
     const res = [phraseRegex(words[k])];

@@ -2,7 +2,7 @@ import { manipulateAsync, SaveFormat } from "expo-image-manipulator";
 import * as FileSystem from "expo-file-system/legacy";
 import { departments, MAX_SCREENSHOTS } from "../constants/recipeConstants";
 import { apiPost, ApiError } from "./api";
-import { guessDepartment, parseSteps } from "./recipeUtils";
+import { guessDepartment, parseStepGroups, parseSteps } from "./recipeUtils";
 
 // Kept as an alias so callers read naturally.
 export { ApiError as ImportError };
@@ -38,6 +38,10 @@ export function toDraft(raw) {
       .map((i, idx) => (i.estimated ? idx : null))
       .filter((idx) => idx !== null),
     steps: Array.isArray(raw.steps) ? raw.steps.map(String) : parseSteps(raw.instructions),
+    // The part of the dish each step is in, or null; all null when there are no parts.
+    stepGroups: Array.isArray(raw.steps)
+      ? raw.steps.map((_, i) => raw.step_groups?.[i] || null)
+      : parseStepGroups(raw.instructions),
     sourceUrl: raw.source_url || raw.sourceUrl || null,
   };
 }

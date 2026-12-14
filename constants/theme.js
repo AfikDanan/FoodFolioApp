@@ -131,6 +131,7 @@ export const G = {
   cookMuted: PALETTE.seaMist,
   cookStep: PALETTE.tealLight, // step counter
   cookNow: PALETTE.lemon, // "current" highlights
+  cookPartFill: withAlpha(PALETTE.lemon, 0.16), // behind the part's name ("לגנאש") in cooking mode
   cookWarn: PALETTE.lemon,
   cookGlowA: PALETTE.tealLight, // ambient glow (teal / lemon)
   cookGlowB: PALETTE.lemon,

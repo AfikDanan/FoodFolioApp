@@ -193,6 +193,23 @@ def _merge_duplicates(items) -> list[dict]:
     return out
 
 
+def _clean_steps(raw_steps) -> tuple[list[str], list[str | None]]:
+    """The steps and the part each one is in (an empty list when there are no parts)."""
+    steps: list[str] = []
+    groups: list[str | None] = []
+    for raw in raw_steps:
+        text = _STEP_NUMBER.sub("", raw.text).strip()
+        if not text:
+            continue
+        # A step without a part, after one that has it, continues that part: the app shows
+        # a heading over the steps under it, so nothing can come "after" the last part.
+        previous = groups[-1] if groups else None
+        steps.append(text)
+        groups.append(_clean_group(raw.group) or previous)
+    # One heading over all the steps ("אופן ההכנה") is not a part of the dish.
+    return steps, groups if len(set(groups)) > 1 else []
+
+
 def clean_recipe(raw: ModelRecipe, categories: list[str]) -> Recipe:
     """Enforce in code what a prompt can only ask for."""
     ingredients = _merge_duplicates(
@@ -208,8 +225,7 @@ def clean_recipe(raw: ModelRecipe, categories: list[str]) -> Recipe:
         for ing in raw.ingredients[:MAX_INGREDIENTS]
         if ing.name.strip()
     )
-    steps = [_STEP_NUMBER.sub("", step).strip() for step in raw.steps[:MAX_STEPS]]
-    steps = [step for step in steps if step]
+    steps, step_groups = _clean_steps(raw.steps[:MAX_STEPS])
     if not raw.is_recipe or not raw.title.strip() or not ingredients or not steps:
         raise not_a_recipe()
 
@@ -222,6 +238,7 @@ def clean_recipe(raw: ModelRecipe, categories: list[str]) -> Recipe:
         total_minutes=minutes if minutes and 0 < minutes <= MAX_MINUTES else None,
         ingredients=ingredients,
         steps=steps,
+        step_groups=step_groups,
         tags=tags,
         fridge_days=raw.fridge_days
         if raw.fridge_days is not None and 0 <= raw.fridge_days <= 30

@@ -27,7 +27,7 @@ export async function saveImportedRecipe(draft, { sourceUrl = null, categories =
   const id = await insertRecipeWithCategories({
     title,
     ingredients: draft.ingredients,
-    instructions: stepsToObject(draft.steps || []),
+    instructions: stepsToObject(draft.steps || [], draft.stepGroups),
     totalTime: draft.totalTime,
     servings: draft.servings,
     tags: draft.tags,

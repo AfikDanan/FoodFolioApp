@@ -535,6 +535,7 @@ function Guided({ tracks, run, now, current, kitchen, onPick, onDone, onSkip, on
               <View style={[styles.dot, { backgroundColor: t.color, ...glowShadow(t.color) }]} />
               <Text style={[styles.curName, { color: t.color }]} numberOfLines={1}>
                 {t.title} · שלב {run[current].i + 1} מתוך {t.steps.length}
+                {step.part ? ` · ${step.part}` : ""}
               </Text>
             </View>
             <StepText

@@ -225,3 +225,19 @@ def test_parse_deadline(monkeypatch):
     with pytest.raises(ApiError) as err:
         pdf.pdf_text(b"%PDF")
     assert err.value.status == 400
+
+
+def test_steps_keep_their_parts():
+    data = {
+        "title": "עוגה",
+        "ingredients": [{"name": "שמנת"}],
+        "steps": ["מקציפים", " ", "ממיסים"],
+        "step_groups": ["לקרם", "לקרם", "לגנאש"],
+    }
+    [recipe] = pdf.embedded_recipes(block(data), [])
+    assert recipe["steps"] == ["מקציפים", "ממיסים"]
+    assert recipe["step_groups"] == ["לקרם", "לגנאש"]
+    # Books shared by older versions have no parts, and junk must not fail the import.
+    for junk in (None, "x", [None]):
+        [recipe] = pdf.embedded_recipes(block({**data, "step_groups": junk}), [])
+        assert recipe["step_groups"] == []

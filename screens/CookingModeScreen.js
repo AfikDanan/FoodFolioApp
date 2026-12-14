@@ -8,7 +8,7 @@ import { fetchRecipeById } from "../util/database";
 import { RoundButton, useToast } from "../components/UI/kit";
 import StepText from "../components/StepText";
 import LoadFailed from "../components/LoadFailed";
-import { parseIngredients, parseSteps } from "../util/recipeUtils";
+import { parseIngredients, parseStepGroups, parseSteps, stepHeading } from "../util/recipeUtils";
 import { stepIngredientsFor, stepStages } from "../util/stepQuantities";
 import { useFocusEffect } from "@react-navigation/native";
 import { loadCookStep, saveCookStep } from "../util/planStore";
@@ -64,6 +64,7 @@ function CookingModeScreen({ navigation, route }) {
   }, [recipe, step, timers, route.params.recipeId]);
 
   const steps = useMemo(() => (recipe ? parseSteps(recipe.instructions) : []), [recipe]);
+  const stepGroups = useMemo(() => (recipe ? parseStepGroups(recipe.instructions) : []), [recipe]);
   // Amounts shown inside the steps: what the recipe page had on screen (servings,
   // substitutions), or the recipe as written when opened from elsewhere.
   const passed = route.params.stepIngredients;
@@ -75,7 +76,7 @@ function CookingModeScreen({ navigation, route }) {
     return stepIngredientsFor(parseIngredients(recipe.ingredients), factor);
   }, [passed, recipe, servings]);
   // The part of the dish each step is in, so shared ingredients show the right amount.
-  const stages = useMemo(() => stepStages(steps, stepIngredients), [steps, stepIngredients]);
+  const stages = useMemo(() => stepStages(steps, stepIngredients, stepGroups), [steps, stepIngredients, stepGroups]);
 
   const timersRef = useRef(timers);
   timersRef.current = timers;
@@ -225,13 +226,23 @@ function CookingModeScreen({ navigation, route }) {
         {steps.map((_, i) => (
           <View
             key={i}
-            style={[styles.bar, { backgroundColor: i <= step ? G.cookNow : G.darkFill3 }]}
+            style={[
+              styles.bar,
+              { backgroundColor: i <= step ? G.cookNow : G.darkFill3 },
+              !!stepHeading(stepGroups, i) && i > 0 && styles.barPartStart,
+            ]}
           />
         ))}
       </View>
 
-      <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.body}>
+      {/* key: each step starts scrolled to its top */}
+      <ScrollView key={step} style={styles.scroll} contentContainerStyle={{ flexGrow: 1 }}>
         <Pressable testID="step-tap" accessible={false} style={styles.tapArea} onPress={onStepTap}>
+          {!!stepGroups[step] && (
+            <View style={styles.partPill}>
+              <Text style={styles.partText}>{stepGroups[step]}</Text>
+            </View>
+          )}
           <Text style={styles.stepLabel}>
             שלב {step + 1} מתוך {steps.length}
           </Text>
@@ -276,8 +287,12 @@ const styles = StyleSheet.create({
   recipeTitle: { flex: 1, fontFamily: F.medium, fontSize: 14, color: G.cookFg, opacity: 0.6 },
   progress: { flexDirection: "row", gap: 5, marginTop: 18 },
   bar: { flex: 1, height: 4, borderRadius: 2 },
-  body: { paddingTop: 36, flexGrow: 1 },
-  tapArea: { flexGrow: 1, gap: 12 },
+  // To the screen's edges, where a thumb taps; the text keeps its place.
+  scroll: { flex: 1, marginHorizontal: -24 },
+  tapArea: { flexGrow: 1, gap: 12, paddingTop: 36, paddingHorizontal: 24 },
+  barPartStart: { marginStart: 6 }, // a wider gap where a new part of the dish starts
+  partPill: { alignSelf: "flex-start", backgroundColor: G.cookPartFill, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 4 },
+  partText: { fontFamily: F.semi, fontSize: 14, color: G.cookNow },
   stepLabel: { fontFamily: F.semi, fontSize: 14, color: G.cookStep },
   stepText: { fontFamily: F.display500, fontSize: 30, lineHeight: 42, color: G.cookFg },
   timerBox: { alignSelf: "center", alignItems: "center", gap: 6, marginBottom: 28 },

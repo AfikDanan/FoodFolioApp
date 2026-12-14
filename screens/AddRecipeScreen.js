@@ -45,6 +45,7 @@ import {
   textToIngredients,
   parseQty,
   stepsToObject,
+  textToSteps,
   tintFor,
 } from "../util/recipeUtils";
 import {
@@ -287,13 +288,14 @@ function AddRecipeScreen({ navigation, route }) {
       addedFrom.current = "manual";
       // A line ending with ":" ("לציפוי:") starts a part of the dish.
       const ingredients = textToIngredients(manual.ingredients, parseIngredientLine);
+      const { steps, groups } = textToSteps(manual.steps);
       setDraft(
         toDraft({
           title: manual.title,
           ingredients: ingredients.length
             ? ingredients
             : [{ name: "מרכיב", quantity: 1, unit: "יחידה" }],
-          instructions: stepsToObject(manual.steps.split("\n").filter((l) => l.trim())),
+          instructions: stepsToObject(steps, groups),
           tags: [
             ...(ingredients.some((i) => ["בשר ועוף", "דגים"].includes(i.department))
               ? []
@@ -341,7 +343,7 @@ function AddRecipeScreen({ navigation, route }) {
         await insertRecipeWithCategories({
           title: d.title.trim(),
           ingredients: d.ingredients,
-          instructions: stepsToObject(d.steps),
+          instructions: stepsToObject(d.steps, d.stepGroups),
           totalTime: d.totalTime,
           servings: d.servings,
           tags: d.tags,
@@ -403,7 +405,7 @@ function AddRecipeScreen({ navigation, route }) {
       const id = await insertRecipeWithCategories({
         title: draft.title.trim(),
         ingredients: draft.ingredients,
-        instructions: stepsToObject(draft.steps),
+        instructions: stepsToObject(draft.steps, draft.stepGroups),
         totalTime: draft.totalTime,
         servings: draft.servings,
         tags: draft.tags,
@@ -600,7 +602,7 @@ function AddRecipeScreen({ navigation, route }) {
                   onChangeText={(t) => setManual((m) => ({ ...m, ingredients: t }))}
                 />
                 <Field
-                  label="אופן ההכנה, שלב בכל שורה"
+                  label="אופן ההכנה, שלב בכל שורה. שורה כמו „לציפוי:” פותחת חלק חדש"
                   value={manual.steps}
                   height={110}
                   onChangeText={(t) => setManual((m) => ({ ...m, steps: t }))}

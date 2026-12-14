@@ -62,3 +62,16 @@ it("a left tap on the last step stays and does not finish", async () => {
   expect(screen.getByText("שלב 3 מתוך 3")).toBeTruthy();
   expect(navigation.goBack).not.toHaveBeenCalled();
 });
+
+it("shows which part of the dish the step is in", async () => {
+  const { fetchRecipeById } = require("../../util/database");
+  fetchRecipeById.mockResolvedValueOnce({
+    ...(await fetchRecipeById()),
+    instructions: JSON.stringify({ 1: { text: "מקציפים.", group: "לקרם" }, 2: { text: "ממיסים.", group: "לגנאש" }, 3: "מגישים." }),
+  });
+  const { screen } = await open();
+  expect(screen.getByText("לקרם")).toBeTruthy();
+  fireEvent.press(screen.getByTestId("step-tap"), LEFT);
+  expect(screen.getByText("לגנאש")).toBeTruthy();
+  expect(screen.queryByText("לקרם")).toBeNull();
+});

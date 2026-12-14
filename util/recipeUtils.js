@@ -89,30 +89,52 @@ export function parseIngredients(raw) {
   }
 }
 
-// Instructions are stored as {"1": "...", "2": "..."}; return an ordered array.
-export function parseSteps(raw) {
+// A stored step is its text, or { text, group } when it belongs to a part of the dish.
+const stepEntry = (s) =>
+  s && typeof s === "object" ? { text: String(s.text ?? ""), group: groupOf(s) } : { text: String(s), group: null };
+
+// Instructions are stored as {"1": step, "2": step}; returns [{ text, group }] in order.
+function stepEntries(raw) {
   try {
     let v = typeof raw === "string" ? JSON.parse(raw) : raw;
     if (typeof v === "string") v = JSON.parse(v);
-    if (Array.isArray(v)) return v.map(String).filter(Boolean);
     if (v && typeof v === "object") {
-      return Object.keys(v)
-        .sort((a, b) => Number(a) - Number(b))
-        .map((k) => String(v[k]))
-        .filter(Boolean);
+      const list = Array.isArray(v)
+        ? v
+        : Object.keys(v)
+            .sort((a, b) => Number(a) - Number(b))
+            .map((k) => v[k]);
+      return list.map(stepEntry).filter((s) => s.text);
     }
   } catch (e) {
     if (typeof raw === "string" && raw.trim()) {
-      return raw.split("\n").filter((l) => l.trim());
+      return raw.split("\n").filter((l) => l.trim()).map(stepEntry);
     }
   }
   return [];
 }
 
-export function stepsToObject(steps) {
+/** The steps' texts, in order. */
+export const parseSteps = (raw) => stepEntries(raw).map((s) => s.text);
+
+/** The part of the dish ("לקרם") each step of parseSteps is in, or null. */
+export const parseStepGroups = (raw) => stepEntries(raw).map((s) => s.group);
+
+/** The part's name where it starts, so it is shown once above its steps; else null. */
+export const stepHeading = (groups, i) => (groups?.[i] && groups[i] !== groups[i - 1] ? groups[i] : null);
+
+/** A step's number as shown: it starts again at 1 in each part of the dish. */
+export function stepNumber(groups, i) {
+  let n = 1;
+  for (let k = i; k > 0 && !stepHeading(groups, k); k--) n++;
+  return n;
+}
+
+/** Steps as they are stored. groups: the part of each step, same order (optional). */
+export function stepsToObject(steps, groups) {
   const out = {};
-  steps.forEach((s, i) => {
-    out[i + 1] = s;
+  steps.forEach((text, i) => {
+    out[i + 1] = groups?.[i] ? { text, group: groups[i] } : text;
   });
   return out;
 }
@@ -421,6 +443,7 @@ export function normalizeRecipe(row) {
     servings: row.servings || 4,
     fridge: fridgeDays(row),
     steps: parseSteps(row.instructions),
+    stepGroups: parseStepGroups(row.instructions),
     row,
   };
 }
@@ -503,4 +526,41 @@ export function textToIngredients(text, parse) {
     out.push(group ? { ...rest, group } : rest);
   }
   return out;
+}
+
+const MAX_HEADING = 40; // a longer line ending with ":" is a step ("מערבבים בקערה גדולה את כל אלה:")
+
+/** Steps as editable text, one per line: a part's heading on its own line ends with ":". */
+export function stepsToText(raw) {
+  const groups = parseStepGroups(raw);
+  return parseSteps(raw)
+    .flatMap((text, i) => [...(stepHeading(groups, i) ? [`${groups[i]}:`] : []), text])
+    .join("\n");
+}
+
+/**
+ * Back from text: { steps, groups }. A short line ending with ":" starts a part, unless it
+ * is one of `original` (a step the recipe already had) or no step follows it: then it is a
+ * step like any other, so editing a recipe never turns its steps into headings.
+ */
+export function textToSteps(text, original = []) {
+  const lines = String(text || "")
+    .split("\n")
+    .map((l) => l.trim())
+    .filter(Boolean);
+  const kept = new Set(original.map((s) => s.trim()));
+  const nameOf = (l) => l.replace(HEADING, "").trim();
+  const isHeading = (l) => !!l && HEADING.test(l) && !!nameOf(l) && nameOf(l).length <= MAX_HEADING && !kept.has(l);
+  const steps = [];
+  const groups = [];
+  let group = null;
+  lines.forEach((line, i) => {
+    if (isHeading(line) && lines[i + 1] && !isHeading(lines[i + 1])) {
+      group = nameOf(line);
+      return;
+    }
+    steps.push(line);
+    groups.push(group);
+  });
+  return { steps, groups };
 }

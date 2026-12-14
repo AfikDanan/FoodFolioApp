@@ -10,6 +10,7 @@ from foodfolio.schemas import (
     ImageImport,
     ModelIngredient,
     ModelRecipe,
+    ModelStep,
     TextImport,
     UrlImport,
 )
@@ -28,6 +29,10 @@ def ingredient(**kw):
     return ModelIngredient(**{**base, **kw})
 
 
+def step(text, group=None):
+    return ModelStep(text=text, group=group)
+
+
 def model_recipe(**kw):
     base = dict(
         is_recipe=True,
@@ -35,7 +40,7 @@ def model_recipe(**kw):
         servings=8,
         total_minutes=60,
         ingredients=[ingredient()],
-        steps=["לערבב", "לאפות"],
+        steps=[step("לערבב"), step("לאפות")],
         tags=["קינוח"],
         fridge_days=3,
         suggested_category="קינוחים",
@@ -57,7 +62,7 @@ def test_clean_recipe_happy_path():
         dict(title="  "),
         dict(ingredients=[]),
         dict(ingredients=[ingredient(name=" ")]),
-        dict(steps=[" "]),
+        dict(steps=[step(" ")]),
     ],
 )
 def test_clean_recipe_rejects_non_recipes(overrides):
@@ -179,7 +184,8 @@ def test_substitute_cleans_dedupes_and_limits(monkeypatch):
 
 def test_clean_recipe_strips_step_numbers_and_hashtags():
     raw = model_recipe(
-        steps=["1. לערבב", "2) לאפות", "- להגיש", "  "], tags=["#מהיר", " צמחוני ", "#"]
+        steps=[step("1. לערבב"), step("2) לאפות"), step("- להגיש"), step("  ")],
+        tags=["#מהיר", " צמחוני ", "#"],
     )
     recipe = service.clean_recipe(raw, [])
     assert recipe.steps == ["לערבב", "לאפות", "להגיש"]
@@ -214,6 +220,27 @@ def test_parts_of_the_dish_keep_their_own_amounts():
     recipe = service.clean_recipe(raw, [])
     sugar = [(i.quantity, i.group) for i in recipe.ingredients if i.name == "סוכר"]
     assert sugar == [(1.0, "לבצק"), (0.5, "לציפוי")]
+
+
+def test_steps_keep_the_part_they_are_in():
+    raw = model_recipe(
+        steps=[
+            step("מחממים תנור"),
+            step("1. מקציפים", " לקרם: "),
+            step("  ", "לגנאש"),  # an empty step must not shift the parts
+            step("מערבבים"),  # no part given: still the cream
+            step("ממיסים שוקולד", "לגנאש"),
+        ]
+    )
+    recipe = service.clean_recipe(raw, [])
+    assert recipe.steps == ["מחממים תנור", "מקציפים", "מערבבים", "ממיסים שוקולד"]
+    assert recipe.step_groups == [None, "לקרם", "לקרם", "לגנאש"]
+
+
+def test_steps_without_parts_have_no_groups():
+    assert service.clean_recipe(model_recipe(), []).step_groups == []
+    one = model_recipe(steps=[step("א", "אופן ההכנה"), step("ב", "אופן ההכנה")])
+    assert service.clean_recipe(one, []).step_groups == []
 
 
 def test_one_heading_over_the_whole_list_is_dropped():
