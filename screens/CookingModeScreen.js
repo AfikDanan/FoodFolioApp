@@ -8,7 +8,7 @@ import { fetchRecipeById } from "../util/database";
 import { RoundButton, useToast } from "../components/UI/kit";
 import StepText from "../components/StepText";
 import LoadFailed from "../components/LoadFailed";
-import { parseIngredients, parseStepGroups, parseSteps } from "../util/recipeUtils";
+import { parseIngredients, parseStepGroups, parseSteps, stepHeading } from "../util/recipeUtils";
 import { stepIngredientsFor, stepStages } from "../util/stepQuantities";
 import { useFocusEffect } from "@react-navigation/native";
 import { loadCookStep, saveCookStep } from "../util/planStore";
@@ -226,7 +226,11 @@ function CookingModeScreen({ navigation, route }) {
         {steps.map((_, i) => (
           <View
             key={i}
-            style={[styles.bar, { backgroundColor: i <= step ? G.cookNow : G.darkFill3 }]}
+            style={[
+              styles.bar,
+              { backgroundColor: i <= step ? G.cookNow : G.darkFill3 },
+              !!stepHeading(stepGroups, i) && i > 0 && styles.barPartStart,
+            ]}
           />
         ))}
       </View>
@@ -234,7 +238,11 @@ function CookingModeScreen({ navigation, route }) {
       {/* key: each step starts scrolled to its top */}
       <ScrollView key={step} style={styles.scroll} contentContainerStyle={{ flexGrow: 1 }}>
         <Pressable testID="step-tap" accessible={false} style={styles.tapArea} onPress={onStepTap}>
-          {!!stepGroups[step] && <Text style={styles.stepPart}>{stepGroups[step]}</Text>}
+          {!!stepGroups[step] && (
+            <View style={styles.partPill}>
+              <Text style={styles.partText}>{stepGroups[step]}</Text>
+            </View>
+          )}
           <Text style={styles.stepLabel}>
             שלב {step + 1} מתוך {steps.length}
           </Text>
@@ -282,7 +290,9 @@ const styles = StyleSheet.create({
   // To the screen's edges, where a thumb taps; the text keeps its place.
   scroll: { flex: 1, marginHorizontal: -24 },
   tapArea: { flexGrow: 1, gap: 12, paddingTop: 36, paddingHorizontal: 24 },
-  stepPart: { fontFamily: F.bold, fontSize: 18, color: G.cookFg },
+  barPartStart: { marginStart: 6 }, // a wider gap where a new part of the dish starts
+  partPill: { alignSelf: "flex-start", backgroundColor: G.cookPartFill, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 4 },
+  partText: { fontFamily: F.semi, fontSize: 14, color: G.cookNow },
   stepLabel: { fontFamily: F.semi, fontSize: 14, color: G.cookStep },
   stepText: { fontFamily: F.display500, fontSize: 30, lineHeight: 42, color: G.cookFg },
   timerBox: { alignSelf: "center", alignItems: "center", gap: 6, marginBottom: 28 },

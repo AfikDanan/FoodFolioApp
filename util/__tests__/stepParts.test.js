@@ -122,3 +122,15 @@ describe("editing steps in parts", () => {
     expect(textToSteps("")).toEqual({ steps: [], groups: [] });
   });
 });
+
+describe("stepNumber", () => {
+  const { stepNumber } = require("../recipeUtils");
+  it("counts straight through when there are no parts", () => {
+    expect([0, 1, 2].map((i) => stepNumber([null, null, null], i))).toEqual([1, 2, 3]);
+    expect(stepNumber([], 4)).toBe(5);
+  });
+  it("starts again at 1 in each part", () => {
+    const g = ["לקרם", "לקרם", "להרכבה", "להרכבה", "להרכבה", "לגנאש"];
+    expect(g.map((_, i) => stepNumber(g, i))).toEqual([1, 2, 1, 2, 3, 1]);
+  });
+});

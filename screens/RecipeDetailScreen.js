@@ -49,6 +49,7 @@ import {
   ingredientGroups,
   sourceInfo,
   stepHeading,
+  stepNumber,
   stepQuantity,
 } from "../util/recipeUtils";
 import Button from "../components/UI/Button";
@@ -604,7 +605,7 @@ function RecipeDetailScreen({ navigation, route }) {
                 )}
                 <View style={styles.stepRow}>
                   <View style={styles.stepNum}>
-                    <Text style={styles.stepNumText}>{i + 1}</Text>
+                    <Text style={styles.stepNumText}>{stepNumber(stepGroups, i)}</Text>
                   </View>
                   <StepText style={styles.stepText} text={s} ingredients={stepIngredients} stage={stages[i]} />
                 </View>

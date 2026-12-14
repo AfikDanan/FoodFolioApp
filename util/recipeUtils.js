@@ -123,6 +123,13 @@ export const parseStepGroups = (raw) => stepEntries(raw).map((s) => s.group);
 /** The part's name where it starts, so it is shown once above its steps; else null. */
 export const stepHeading = (groups, i) => (groups?.[i] && groups[i] !== groups[i - 1] ? groups[i] : null);
 
+/** A step's number as shown: it starts again at 1 in each part of the dish. */
+export function stepNumber(groups, i) {
+  let n = 1;
+  for (let k = i; k > 0 && !stepHeading(groups, k); k--) n++;
+  return n;
+}
+
 /** Steps as they are stored. groups: the part of each step, same order (optional). */
 export function stepsToObject(steps, groups) {
   const out = {};

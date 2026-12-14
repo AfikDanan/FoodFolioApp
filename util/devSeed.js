@@ -22,14 +22,16 @@ function seedNutrition(title, ingredients, servings) {
 }
 
 const UNIT_FIX = { "ק״ג": 'ק"ג' };
-const ing = (name, quantity, unit, department) => ({
+const ing = (name, quantity, unit, department, group) => ({
   name,
   quantity,
   unit: UNIT_FIX[unit] || unit,
   department,
+  ...(group ? { group } : null),
 });
 
-// [title, category, minutes, servings, tags, fridgeDays, ingredients, steps]
+// [title, category, minutes, servings, tags, fridgeDays, ingredients, steps, stepParts?]
+// stepParts (optional): the part of the dish each step is in, aligned with steps.
 export const SEED_RECIPES = [
   [
     "שקשוקה ירוקה",
@@ -217,18 +219,45 @@ export const SEED_RECIPES = [
     ],
     ["קולים את הלחם.", "מועכים אבוקדו עם לימון ומלח ומורחים.", "מבשלים את הביצים במים רותחים עדינים 3 דקות ומניחים מעל."],
   ],
+  [
+    "עוגת ביסקוויטים",
+    "קינוחים",
+    30,
+    10,
+    ["צמחוני", "קינוח", "ללא אפייה"],
+    5,
+    [
+      ing("שמנת מתוקה", 250, "מ\"ל", "מוצרי חלב וביצים", "לקרם"),
+      ing("גבינת שמנת", 250, "גרם", "מוצרי חלב וביצים", "לקרם"),
+      ing("אבקת סוכר", 3, "כף", "יבשים ואפייה", "לקרם"),
+      ing("חלב", 1, "כוס", "מוצרי חלב וביצים", "לטבילת הביסקוויטים"),
+      ing("קקאו", 2, "כף", "יבשים ואפייה", "לטבילת הביסקוויטים"),
+      ing("ביסקוויטים פתי בר", 300, "גרם", "יבשים ואפייה", "לטבילת הביסקוויטים"),
+      ing("שוקולד מריר", 200, "גרם", "ממתקים", "לגנאש"),
+      ing("שמנת מתוקה", 150, "מ\"ל", "מוצרי חלב וביצים", "לגנאש"),
+    ],
+    [
+      "מקציפים את השמנת המתוקה עם גבינת השמנת ואבקת הסוכר לקרם אוורירי.",
+      "מערבבים את החלב עם הקקאו וטובלים בקצרה כל ביסקוויט.",
+      "מסדרים שכבת ביסקוויטים בתבנית, מורחים קרם ומחזרים עד שנגמרים המרכיבים.",
+      "מקררים לפחות 4 שעות במקרר.",
+      "מחממים את השמנת המתוקה עד סף רתיחה ויוצקים על השוקולד המריר.",
+      "מערבבים עד לגנאש חלק ומורחים על העוגה הקרה.",
+    ],
+    ["לקרם", "הרכבת העוגה", "הרכבת העוגה", "הרכבת העוגה", "לגנאש", "לגנאש"],
+  ],
 ];
 
 export async function seedSampleData() {
   const categories = (await fetchAllCategories()) || [];
   const idOf = (name) => categories.find((c) => c.name === name)?.id;
   const ids = [];
-  for (const [title, category, minutes, servings, tags, fridgeDays, ingredients, steps] of SEED_RECIPES) {
+  for (const [title, category, minutes, servings, tags, fridgeDays, ingredients, steps, stepParts] of SEED_RECIPES) {
     ids.push(
       await insertRecipeWithCategories({
         title,
         ingredients,
-        instructions: stepsToObject(steps),
+        instructions: stepsToObject(steps, stepParts),
         totalTime: `${minutes} דקות`,
         servings,
         tags,

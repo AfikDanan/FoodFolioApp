@@ -46,7 +46,7 @@ it("shows the parts of the dish and each part's own amounts", async () => {
   expect(screen.queryByText("1½ כוסות")).toBeNull();
 });
 
-it("puts a part's name above its first step, and keeps counting the steps", async () => {
+it("puts a part's name above its first step, and numbers each part's steps from 1", async () => {
   const { fetchRecipeById } = require("../../util/database");
   const row = await fetchRecipeById();
   fetchRecipeById.mockResolvedValueOnce({
@@ -62,5 +62,7 @@ it("puts a part's name above its first step, and keeps counting the steps", asyn
   );
   await waitFor(() => expect(screen.getByText("להרכבה")).toBeTruthy());
   expect(screen.getAllByText("לבצק")).toHaveLength(2); // over the ingredients and over the steps
-  expect(screen.getByText("3")).toBeTruthy();
+  expect(screen.queryByText("3")).toBeNull(); // לבצק 1-2, להרכבה 1
+  expect(screen.getAllByText("1")).toHaveLength(2);
+  expect(screen.getByText("2")).toBeTruthy();
 });
