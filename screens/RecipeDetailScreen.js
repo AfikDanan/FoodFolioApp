@@ -23,6 +23,7 @@ import {
   QuantityStepper,
   RecipeImage,
   Sheet,
+  SheetScrollView,
   useToast,
 } from "../components/UI/kit";
 import StepText from "../components/StepText";
@@ -635,7 +636,7 @@ function RecipeDetailScreen({ navigation, route }) {
                 <Text style={styles.sectionLink}>{pickedCount === 0 ? "בחירת הכל" : "ניקוי"}</Text>
               </TouchableOpacity>
             </View>
-            <ScrollView style={styles.pickList} showsVerticalScrollIndicator={false}>
+            <SheetScrollView style={styles.pickList} showsVerticalScrollIndicator={false}>
               {ingredients.map((ing, i) => {
                 const l = lineFor(ing, i);
                 const toggle = () =>
@@ -656,7 +657,7 @@ function RecipeDetailScreen({ navigation, route }) {
                   </TouchableOpacity>
                 );
               })}
-            </ScrollView>
+            </SheetScrollView>
             <TouchableOpacity
               activeOpacity={0.9}
               disabled={pickedCount === 0}

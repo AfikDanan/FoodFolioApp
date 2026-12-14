@@ -6,6 +6,7 @@ import { F, G, R, SPRING } from "../constants/theme";
 import { FIELDS, formatValue, scaleTotal } from "../util/nutrition";
 import Button from "./UI/Button";
 import { Glass, PressableScale, useReducedMotion, useSolidGlass, ltrProps, ltrStyle, rtlProps, rtlStyle } from "./UI/glass";
+import { useSheetDrag } from "./UI/kit";
 
 export const FAB = 64;
 const SIDE = 16;
@@ -85,10 +86,19 @@ export default function NutritionCard({ visible, onClose, bottom, state, serving
   const native = Platform.OS !== "web";
   const visibleRef = useRef(visible);
   visibleRef.current = visible;
+  const y = useRef(new Animated.Value(0)).current; // the finger's drag down (see useSheetDrag)
+  const { panHandlers, dragRef } = useSheetDrag({
+    y,
+    onClose,
+    native,
+    visibleRef,
+    shouldClose: (g) => g.dy > 100 || g.vy > 1,
+  });
   const width = Math.min(Dimensions.get("window").width - 2 * SIDE, 340);
 
   useEffect(() => {
     if (visible) {
+      y.setValue(0);
       setMounted(true);
       if (reduced) Animated.timing(p, { toValue: 1, duration: SPRING.fade, useNativeDriver: native }).start();
       else Animated.spring(p, { toValue: 1, ...SPRING.menu, useNativeDriver: native }).start();
@@ -109,7 +119,7 @@ export default function NutritionCard({ visible, onClose, bottom, state, serving
   const s = p.interpolate({ inputRange: [0, 1], outputRange: [0.4, 1] });
   const tx = p.interpolate({ inputRange: [0, 1], outputRange: [-(width / 2) * 0.6, 0] });
   const ty = p.interpolate({ inputRange: [0, 1], outputRange: [80, 0] });
-  const cardStyle = reduced ? { opacity: p } : { opacity: p, transform: [{ translateX: tx }, { translateY: ty }, { scale: s }] };
+  const cardStyle = reduced ? { opacity: p } : { opacity: p, transform: [{ translateY: y }, { translateX: tx }, { translateY: ty }, { scale: s }] };
 
   const value = state?.value;
   const shown = value ? (scope === "serving" ? value.per_serving : scaleTotal(value.per_serving, servings)) : null;
@@ -126,6 +136,7 @@ export default function NutritionCard({ visible, onClose, bottom, state, serving
       <View {...ltrProps} style={[StyleSheet.absoluteFill, ltrStyle]} pointerEvents="box-none">
         <Animated.View style={[styles.card, { bottom: bottom + FAB + 10 }, cardStyle]} testID="nutrition-card">
           <Glass variant="bar" radius={R.menu} style={{ width, paddingHorizontal: 16, paddingTop: 14, paddingBottom: 6 }}>
+            <View ref={dragRef} collapsable={false} testID="nutrition-drag" {...panHandlers}>
             <View {...rtlProps} style={rtlStyle}>
               <View style={styles.head}>
                 <Text style={styles.cap}>ערכים תזונתיים · הערכה</Text>
@@ -174,6 +185,7 @@ export default function NutritionCard({ visible, onClose, bottom, state, serving
                 <Switch on={always} onPress={() => onAlwaysChange(!always)} label="להציג תמיד בדף המתכון" />
               </View>
               <Text style={styles.note}>הערכה לפי המצרכים. לא ייעוץ תזונתי.</Text>
+            </View>
             </View>
           </Glass>
         </Animated.View>

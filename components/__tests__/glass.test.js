@@ -262,6 +262,7 @@ const touch = (y0, dy, t = 100, prev = y0) => ({
 // Runs a drag on a node: claims the move (capture phase), then moves and releases. Returns whether it was claimed.
 const drag = (node, y0, dy, t = 400) => {
   const e = touch(y0, dy, t);
+  node.props.onStartShouldSetResponderCapture?.(e); // finger down: the sheet measures where its top edge is
   const claimed = node.props.onMoveShouldSetResponderCapture(e);
   if (claimed) {
     act(() => {
@@ -332,15 +333,46 @@ it("a small drag on a GlassSheet springs back and a wobbling tap is not claimed"
   expect(drag(screen.getByTestId("sheet-drag"), 10, 4)).toBe(false);
 });
 
-it("a drag that starts in the content below the top strip is not claimed", async () => {
+it("a GlassSheet closes from a drag in its middle, unless its scroll content is scrolled down", async () => {
+  a11y({});
+  const { SheetScrollView } = require("../UI/kit");
+  const onClose = jest.fn();
+  render(<GlassSheet visible onClose={onClose}><SheetScrollView testID="list" /></GlassSheet>);
+  await act(async () => {});
+  expect(drag(screen.getByTestId("sheet-drag"), 300, 200, 400)).toBe(true);
+  expect(onClose).toHaveBeenCalledTimes(1);
+  fireEvent.scroll(screen.getByTestId("list"), { nativeEvent: { contentOffset: { x: 0, y: 60 } } });
+  expect(drag(screen.getByTestId("sheet-drag"), 300, 200, 800)).toBe(false);
+  expect(onClose).toHaveBeenCalledTimes(1);
+});
+
+// like `drag`, but the release comes one sample later so it sees the whole travel (slow, no flick)
+const dragLater = (node, y0, dy, t) => {
+  const e = touch(y0, dy, t);
+  node.props.onStartShouldSetResponderCapture?.(e);
+  const claimed = node.props.onMoveShouldSetResponderCapture(e);
+  if (claimed) {
+    act(() => {
+      const later = touch(y0, dy, t + 1000, y0 + 10);
+      node.props.onResponderGrant(later);
+      node.props.onResponderMove(later);
+      node.props.onResponderRelease(later);
+    });
+  }
+  return claimed;
+};
+
+it("the + menu closes on a drag down and springs back on a short one", async () => {
   a11y({});
   const onClose = jest.fn();
-  render(<GlassSheet visible onClose={onClose}><Text>inside</Text></GlassSheet>);
+  const spring = jest.spyOn(Animated, "spring");
+  render(<AddMenu visible onClose={onClose} navigation={{ navigate: jest.fn() }} bottom={10} />);
   await act(async () => {});
-  const wrap = screen.UNSAFE_getAllByType(require("react-native").View).find((v) => v.props.onLayout);
-  act(() => wrap.props.onLayout({ nativeEvent: { layout: { x: 0, y: 300, width: 300, height: 400 } } }));
-  expect(drag(screen.getByTestId("sheet-drag"), 500, 200)).toBe(false);
-  expect(drag(screen.getByTestId("sheet-drag"), 320, 200, 900)).toBe(true);
+  spring.mockClear();
+  expect(dragLater(screen.getByTestId("add-menu-drag"), 300, 30, 400)).toBe(true);
+  expect(onClose).not.toHaveBeenCalled();
+  expect(spring).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ toValue: 0 }));
+  expect(dragLater(screen.getByTestId("add-menu-drag"), 300, 160, 900)).toBe(true);
   expect(onClose).toHaveBeenCalledTimes(1);
 });
 

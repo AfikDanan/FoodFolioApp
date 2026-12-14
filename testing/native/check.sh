@@ -73,6 +73,39 @@ go 15-add-menu "מקישור" 16-add-link
 launch; go 10-home "הגדרות" 17-settings
 launch; go 10-home "$(grep -o 'content-desc="מתכון לדוגמה [^"]*"' "$OUT/10-home.xml" | head -1 | sed 's/content-desc="//;s/"//')" 18-recipe
 
+# drag-to-close: a real finger swipe (adb input swipe) from the middle of each card, then check the card is gone.
+# A card that never opened is reported as DRAG NOT RUN, never as a pass.
+center() { python3 "$HERE/ui.py" "$OUT/$1.xml" "$2" ${3:-}; } # center <xml name> <label> [min_y] -> "x y"
+swipe_down() { # swipe_down <x> <y> <dy>: a slow, long drag straight down
+  local end=$(( $2 + $3 )); [ "$end" -gt 1270 ] && end=1270 # stay on the 1280px screen
+  adb shell input swipe "$1" "$2" "$1" "$end" 700; sleep 2
+}
+drag_check() { # drag_check <open shot> <label on the card> <x> <y> <dy> <after shot>
+  if ! center "$1" "$2" > /dev/null 2>&1; then echo "DRAG NOT RUN: '$2' never opened on $1"; return 1; fi
+  swipe_down "$3" "$4" "$5"; shot "$6"
+  if center "$6" "$2" > /dev/null 2>&1; then echo "DRAG FAIL: '$2' still on $6"; else echo "DRAG OK: '$2' closed on $6"; fi
+}
+launch; shot 20-home
+go 20-home "הוספת מתכון" 21-add-menu
+read X Y < <(center 21-add-menu "מקישור") && drag_check 21-add-menu "מקישור" "$X" "$Y" 450 22-add-menu-dragged
+launch; go 20-home "$(grep -o 'content-desc="מתכון לדוגמה [^"]*"' "$OUT/20-home.xml" | head -1 | sed 's/content-desc="//;s/"//')" 23-recipe
+# the button reads "ערכים תזונתיים" once a recipe has an estimate, "הערכת ערכים תזונתיים" before
+go 23-recipe "ערכים תזונתיים" 24-nutrition || go 23-recipe "הערכת ערכים תזונתיים" 24-nutrition
+read X Y < <(center 24-nutrition "ערכים תזונתיים · הערכה") && drag_check 24-nutrition "ערכים תזונתיים · הערכה" "$X" "$(( Y + 60 ))" 450 25-nutrition-dragged \
+  || echo "DRAG NOT RUN: nutrition card never opened"
+# a fresh, unscrolled recipe page: the link is on screen, and a nutrition card left open cannot cover it
+launch; go 20-home "$(grep -o 'content-desc="מתכון לדוגמה [^"]*"' "$OUT/20-home.xml" | head -1 | sed 's/content-desc="//;s/"//')" 26-recipe
+go 26-recipe "+ לרשימת הקניות" 27-add-sheet
+# start on the sheet's first ingredient row (below its subtitle, so not the same name on the page behind), not the top strip
+read X Y < <(center 27-add-sheet "בחרו אילו מרכיבים להוסיף") && read IX IY < <(center 27-add-sheet "עגבניות" "$Y") \
+  && echo "add-sheet swipe from $IX $IY" && drag_check 27-add-sheet "בחרו אילו מרכיבים להוסיף" "$IX" "$IY" 450 28-add-sheet-dragged \
+  || echo "DRAG NOT RUN: add-to-list sheet never opened"
+# the same sheet again, dragged by its title (plain text, nothing tappable under the finger)
+go 28-add-sheet-dragged "+ לרשימת הקניות" 29-add-sheet-again
+read TX TY < <(center 29-add-sheet-again "הוספה לרשימת הקניות") \
+  && drag_check 29-add-sheet-again "הוספה לרשימת הקניות" "$TX" "$TY" 450 30-add-sheet-title-dragged \
+  || echo "DRAG NOT RUN: add-to-list sheet did not reopen"
+
 adb logcat -d > "$OUT/logcat.txt"
 grep -E " E (ReactNative|AndroidRuntime)|FATAL|ReactNativeJS.*([Ee]rror|[Ww]arn)" "$OUT/logcat.txt" | tail -40
 ls "$OUT"

@@ -328,6 +328,10 @@ export default function App() {
               options={{
                 headerShown: false,
                 presentation: "modal",
+                // swipe down to close; on Android the stack leaves gestures off unless they are asked for. The swipe is a normal
+                // removal, so AddRecipeScreen's beforeRemove (discard confirm for an unsaved draft) still runs
+                gestureEnabled: true,
+                gestureDirection: "vertical",
                 // iOS shows a card over the page; on Android that left a black band behind the status bar
                 cardStyleInterpolator:
                   Platform.OS === "ios" ? CardStyleInterpolators.forModalPresentationIOS : CardStyleInterpolators.forVerticalIOS,
