@@ -2,17 +2,17 @@
   "expo": {
     "name": "FoodFolio",
     "slug": "FoodfolioProject",
-    "version": "1.2.1",
+    "version": "1.2.2",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "ios": {
-      "buildNumber": "1.2.1",
+      "buildNumber": "1.2.2",
       "supportsTablet": true,
       "bundleIdentifier": "com.afikdanan.FoodfolioProject"
     },
     "android": {
-      "versionCode": 5,
+      "versionCode": 6,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#ffffff"
