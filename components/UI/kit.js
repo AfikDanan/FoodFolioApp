@@ -244,6 +244,14 @@ export function useSheetDrag({ y, onClose, shouldClose, native, visibleRef }) {
   const dragRef = useRef(null);
   const downRef = useRef(null); // pageY where the claimed finger went down
   const startGrant = useRef(false); // the card took the touch when it began (nothing else wanted it)
+  const yielded = useRef(false); // a start-granted drag that turned into a scroll of the card's content
+  const inZone = (pageY) => topRef.current !== null && pageY - topRef.current <= DRAG_ZONE;
+  // A start-granted touch shares the gesture with native scroll views inside the card. Once the content is scrolled
+  // (and the finger did not start in the top strip) the gesture is a scroll: the card stays put until the finger lifts.
+  const follows = () => {
+    if (startGrant.current && !yielded.current && scrolled.current && !(downRef.current !== null && inZone(downRef.current))) yielded.current = true;
+    return !yielded.current;
+  };
   const travel = (g) => (downRef.current === null || !Number.isFinite(g.moveY) || g.moveY === 0 ? g.dy : g.moveY - downRef.current);
   const pan = useRef(
     PanResponder.create({
@@ -259,6 +267,7 @@ export function useSheetDrag({ y, onClose, shouldClose, native, visibleRef }) {
         const h = e.touchHistory;
         if (h && h.numberActiveTouches > 1) return false;
         startGrant.current = true;
+        yielded.current = false;
         downRef.current = e.nativeEvent?.pageY ?? null;
         return true;
       },
@@ -271,21 +280,21 @@ export function useSheetDrag({ y, onClose, shouldClose, native, visibleRef }) {
         // a second finger (pinch, two-handed scroll) is not a sheet drag
         if (h.numberActiveTouches !== 1 || h.indexOfSingleActiveTouch < 0 || !h.touchBank[h.indexOfSingleActiveTouch]) return false;
         const startY = h.touchBank[h.indexOfSingleActiveTouch].startPageY ?? 0;
-        const inZone = topRef.current !== null && startY - topRef.current <= DRAG_ZONE;
-        if (scrolled.current && !inZone) return false; // the content scrolls back up first
+        if (scrolled.current && !inZone(startY)) return false; // the content scrolls back up first
         const claim = g.dy > 6 && Math.abs(g.dy) > Math.abs(g.dx);
         if (claim) {
           downRef.current = startY;
           startGrant.current = false;
+          yielded.current = false;
         }
         return claim;
       },
       onPanResponderTerminationRequest: () => false,
       // Distances count from where the finger went down, not from where the card took over the drag: on a slow
       // device the takeover can come late in the swipe, and counting from there made full swipes fall short.
-      onPanResponderMove: (_, g) => y.setValue(Math.max(0, travel(g))), // 1:1 with the finger
+      onPanResponderMove: (_, g) => y.setValue(follows() ? Math.max(0, travel(g)) : 0), // 1:1 with the finger
       onPanResponderRelease: (_, g) => {
-        if (closeIf.current({ ...g, dy: travel(g) })) {
+        if (follows() && closeIf.current({ ...g, dy: travel(g) })) {
           closeRef.current?.();
           // a parent that ignores onClose (stays visible) would leave the sheet stuck where it was dropped
           clearTimeout(backRef.current);

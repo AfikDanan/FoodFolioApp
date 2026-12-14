@@ -267,3 +267,50 @@ it("a tap on plain text in the card does not close it", () => {
   });
   expect(onClose).not.toHaveBeenCalled();
 });
+
+// A start-granted touch does not block native scrolling, so it can be a scroll of a list inside the card.
+const startDrag = (scrollDuring, { top = 100, y0 = 400, scrolledBefore } = {}) => {
+  const { useSheetDrag } = require("../UI/kit");
+  const { renderHook } = require("@testing-library/react-native");
+  const onClose = jest.fn();
+  const y = new Animated.Value(0);
+  const { result } = renderHook(() => useSheetDrag({ y, onClose, shouldClose: (g) => g.dy > 100, native: false }));
+  const h = result.current.panHandlers;
+  if (scrolledBefore !== undefined) result.current.scroll.set("list", scrolledBefore);
+  result.current.dragRef.current = { measure: (cb) => cb(0, 0, 300, 300, 0, top) };
+  dt = 1000;
+  clock += 5000;
+  const down = touch(y0, 0, clock, y0);
+  h.onStartShouldSetResponderCapture(down);
+  h.onStartShouldSetResponder(down);
+  let moved;
+  act(() => {
+    h.onResponderGrant(down);
+    if (scrollDuring !== undefined) result.current.scroll.set("list", scrollDuring);
+    h.onResponderMove(touch(y0, 90, clock + 500, y0));
+    moved = y.__getValue();
+    if (scrollDuring !== undefined) result.current.scroll.set("list", 0); // the list scrolled back to its top
+    const end = touch(y0, 180, clock + 1000, y0 + 90);
+    h.onResponderMove(end);
+    h.onResponderRelease(end);
+  });
+  return { onClose, moved };
+};
+
+it("a start-granted drag over a scrolled list scrolls it and does not move or close the card", () => {
+  const r = startDrag(undefined, { scrolledBefore: 60 });
+  expect(r.moved).toBe(0);
+  expect(r.onClose).not.toHaveBeenCalled();
+});
+
+it("a start-granted drag that scrolls the list mid-gesture stays a scroll, even back at the top", () => {
+  const r = startDrag(40);
+  expect(r.moved).toBe(0);
+  expect(r.onClose).not.toHaveBeenCalled();
+});
+
+it("a start-granted drag from the top strip still closes over a scrolled list", () => {
+  const r = startDrag(undefined, { y0: 120, scrolledBefore: 60 });
+  expect(r.moved).toBe(90);
+  expect(r.onClose).toHaveBeenCalledTimes(1);
+});
