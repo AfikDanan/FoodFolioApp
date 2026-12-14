@@ -66,13 +66,18 @@ class ModelIngredient(BaseModel):
     group: str | None  # the part of the dish it is for ("לבצק", "לציפוי"), or None
 
 
+class ModelStep(BaseModel):
+    group: str | None  # the part of the dish it belongs to ("לקרם", "להרכבה"), or None
+    text: str
+
+
 class ModelRecipe(BaseModel):
     is_recipe: bool
     title: str
     servings: int
     total_minutes: int | None
     ingredients: list[ModelIngredient]
-    steps: list[str]
+    steps: list[ModelStep]
     tags: list[str]
     fridge_days: int | None
     suggested_category: str | None
@@ -189,6 +194,9 @@ class Recipe(BaseModel):
     total_minutes: int | None
     ingredients: list[Ingredient]
     steps: list[str]
+    # The part of the dish each step is in, one per step; empty when there are no parts.
+    # Apart from `steps`, so app versions that only know plain steps keep working.
+    step_groups: list[str | None] = Field(default_factory=list)
     tags: list[str]
     fridge_days: int | None
     suggested_category: str | None

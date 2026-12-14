@@ -17,8 +17,10 @@ import {
   parseJsonList,
   parseMinutes,
   parseQty,
+  parseStepGroups,
   parseSteps,
   sourceInfo,
+  stepHeading,
   timeLabel,
   tintFor,
 } from "./recipeUtils";
@@ -76,6 +78,7 @@ export function recipeData(row) {
       ...(i.optional ? { optional: true } : null),
       ...(i.group ? { group: String(i.group) } : null),
     }));
+  const stepGroups = parseStepGroups(row.instructions);
   return {
     v: 1,
     title: String(row.title || "").trim(),
@@ -84,6 +87,7 @@ export function recipeData(row) {
     total_minutes: parseMinutes(row.totalTime),
     ingredients,
     steps: parseSteps(row.instructions),
+    ...(stepGroups.some(Boolean) ? { step_groups: stepGroups } : null),
     tags: parseJsonList(row.tags).map(String),
     fridge_days: fridgeDays(row) ?? null,
     category: categoryList(row)[0] || null,
@@ -116,6 +120,8 @@ function qtyLabel(i) {
   const q = Number(i.quantity);
   return [formatQty(q), displayUnit(q, i.unit, true)].filter(Boolean).join(" ");
 }
+
+const partRow = (name) => (name ? `<li class="step-part">${escapeHtml(name)}</li>` : "");
 
 function hero(row, d, image) {
   const inner = image
@@ -168,7 +174,7 @@ function recipeSection(row, index, total, image) {
           <div>
             <h2>אופן ההכנה</h2>
             <ol class="steps">${d.steps
-              .map((st, n) => `<li><span class="num">${n + 1}</span><span class="txt">${escapeHtml(st)}</span></li>`)
+              .map((st, n) => `${partRow(stepHeading(d.step_groups, n))}<li><span class="num">${n + 1}</span><span class="txt">${escapeHtml(st)}</span></li>`)
               .join("")}</ol>
           </div>
         </div>
@@ -287,6 +293,7 @@ export function recipesToHtml(rows, { images = {}, fonts = {}, title } = {}) {
       .qty { background: ${T.chip}; border-radius: 999px; padding: 2px 10px; font-weight: 700; font-size: 12px; white-space: nowrap; }
       .steps { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 12px; }
       .steps li { display: flex; gap: 12px; align-items: flex-start; break-inside: avoid; }
+      .steps .step-part { color: ${T.accent}; font-weight: 700; font-size: 15px; break-after: avoid; }
       .num { width: 26px; height: 26px; border-radius: 50%; background: ${T.accent}; color: ${T.onAccent}; font-weight: 700; font-size: 13px; display: flex; align-items: center; justify-content: center; flex: none; margin-top: 1px; }
       .txt { font-size: 14.5px; line-height: 1.6; }
       .source { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 22px; background: ${T.accentSofter}; border-radius: 14px; padding: 10px 14px; color: ${T.accent}; font-weight: 600; font-size: 13px; break-inside: avoid; }
@@ -319,7 +326,10 @@ export function recipesToText(rows) {
         ]),
         "",
         "אופן ההכנה",
-        ...d.steps.map((s, n) => `${n + 1}. ${s}`),
+        ...d.steps.flatMap((s, n) => {
+          const part = stepHeading(d.step_groups, n);
+          return [...(part ? [`${part}:`] : []), `${n + 1}. ${s}`];
+        }),
         ...(d.source_url ? ["", `המתכון המקורי: ${d.source_url}`] : []),
       ].join("\n");
     })

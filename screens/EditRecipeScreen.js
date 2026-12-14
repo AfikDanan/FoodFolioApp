@@ -34,6 +34,8 @@ import {
   parseQty,
   parseSteps,
   stepsToObject,
+  stepsToText,
+  textToSteps,
   textToIngredients,
 } from "../util/recipeUtils";
 import { F, G, SCREEN_PAD } from "../constants/theme";
@@ -51,6 +53,7 @@ function EditRecipeScreen({ navigation, route }) {
   const [categories, setCategories] = useState([]);
   const [selected, setSelected] = useState([]);
   const [original, setOriginal] = useState([]);
+  const [originalSteps, setOriginalSteps] = useState([]);
   const [estimated, setEstimated] = useState([]);
   const [form, setForm] = useState({
     title: "",
@@ -76,6 +79,7 @@ function EditRecipeScreen({ navigation, route }) {
       setCategories(cats || []);
       setSelected((cats || []).filter((c) => names.includes(c.name)).map((c) => c.id));
       setOriginal(ings);
+      setOriginalSteps(parseSteps(recipe.instructions));
       setEstimated(parseJsonList(recipe.est_idx));
       setForm({
         title: recipe.title,
@@ -84,7 +88,7 @@ function EditRecipeScreen({ navigation, route }) {
         image: recipe.image,
         sourceUrl: recipe.source_url || "",
         ingredients: ingredientsToText(ings, ingredientLine),
-        steps: parseSteps(recipe.instructions).join("\n"),
+        steps: stepsToText(recipe.instructions),
       });
       setReady(true);
     })().catch(() => alive && setFailed(true));
@@ -115,13 +119,13 @@ function EditRecipeScreen({ navigation, route }) {
     const estimatedIdx = estimated.length
       ? resolve.untouched.flatMap((from, to) => (estimated.includes(from) ? [to] : []))
       : undefined;
-    const steps = form.steps.split("\n").filter((l) => l.trim());
+    const { steps, groups } = textToSteps(form.steps, originalSteps);
     const ok = await updateRecipeWithCategories(
       recipeId,
       {
         title: form.title.trim(),
         ingredients: JSON.stringify(ingredients),
-        instructions: JSON.stringify(stepsToObject(steps)),
+        instructions: JSON.stringify(stepsToObject(steps, groups)),
         image: form.image,
         totalTime: form.totalTime.trim() || "לא צוין",
         servings: form.servings,
@@ -208,7 +212,7 @@ function EditRecipeScreen({ navigation, route }) {
           onChangeText={set("ingredients")}
         />
         <Field
-          label="אופן ההכנה, שלב בכל שורה"
+          label="אופן ההכנה, שלב בכל שורה. שורה כמו „לציפוי:” פותחת חלק חדש"
           value={form.steps}
           height={180}
           onChangeText={set("steps")}

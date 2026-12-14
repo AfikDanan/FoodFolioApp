@@ -148,8 +148,14 @@ def _clean_embedded(raw, categories: list[str]) -> dict | None:
                 "group": _text(item.get("group"), 40) or None,
             }
         )
-    steps = [_text(s, 2000) for s in (raw.get("steps") or [])[:60]]
-    steps = [s for s in steps if s]
+    raw_groups = raw.get("step_groups")
+    raw_groups = raw_groups if isinstance(raw_groups, list) else []
+    steps, step_groups = [], []
+    for index, item in enumerate((raw.get("steps") or [])[:60]):
+        if step := _text(item, 2000):
+            steps.append(step)
+            group = raw_groups[index] if index < len(raw_groups) else None
+            step_groups.append(_text(group, 40) or None)
     if not title or not ingredients or not steps:
         return None
     tags = [_text(t, 30) for t in (raw.get("tags") or [])[:5]]
@@ -165,6 +171,7 @@ def _clean_embedded(raw, categories: list[str]) -> dict | None:
         "total_time": _text(raw.get("total_time"), 40) or None,
         "ingredients": ingredients,
         "steps": steps,
+        "step_groups": step_groups if any(step_groups) else [],
         "tags": [t for t in tags if t],
         "fridge_days": int(fridge)
         if isinstance(fridge, int | float) and 0 <= fridge <= 30

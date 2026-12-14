@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Alert, Platform, Vibration, View, Text, ScrollView, TouchableOpacity, StyleSheet } from "react-native";
+import { Alert, Platform, Vibration, View, Text, ScrollView, TouchableOpacity, Pressable, StyleSheet, useWindowDimensions } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useKeepAwake } from "expo-keep-awake";
 import { StatusBar } from "expo-status-bar";
@@ -8,7 +8,7 @@ import { fetchRecipeById } from "../util/database";
 import { RoundButton, useToast } from "../components/UI/kit";
 import StepText from "../components/StepText";
 import LoadFailed from "../components/LoadFailed";
-import { parseIngredients, parseSteps } from "../util/recipeUtils";
+import { parseIngredients, parseStepGroups, parseSteps } from "../util/recipeUtils";
 import { stepIngredientsFor, stepStages } from "../util/stepQuantities";
 import { useFocusEffect } from "@react-navigation/native";
 import { loadCookStep, saveCookStep } from "../util/planStore";
@@ -35,6 +35,7 @@ function CookingModeScreen({ navigation, route }) {
     track(EVENTS.cook_session_started, { recipe_count: 1, mode: "single" });
   }, []);
   const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
   const toast = useToast();
   const [recipe, setRecipe] = useState(null);
   const [failed, setFailed] = useState(false);
@@ -63,6 +64,7 @@ function CookingModeScreen({ navigation, route }) {
   }, [recipe, step, timers, route.params.recipeId]);
 
   const steps = useMemo(() => (recipe ? parseSteps(recipe.instructions) : []), [recipe]);
+  const stepGroups = useMemo(() => (recipe ? parseStepGroups(recipe.instructions) : []), [recipe]);
   // Amounts shown inside the steps: what the recipe page had on screen (servings,
   // substitutions), or the recipe as written when opened from elsewhere.
   const passed = route.params.stepIngredients;
@@ -74,7 +76,7 @@ function CookingModeScreen({ navigation, route }) {
     return stepIngredientsFor(parseIngredients(recipe.ingredients), factor);
   }, [passed, recipe, servings]);
   // The part of the dish each step is in, so shared ingredients show the right amount.
-  const stages = useMemo(() => stepStages(steps, stepIngredients), [steps, stepIngredients]);
+  const stages = useMemo(() => stepStages(steps, stepIngredients, stepGroups), [steps, stepIngredients, stepGroups]);
 
   const timersRef = useRef(timers);
   timersRef.current = timers;
@@ -182,6 +184,13 @@ function CookingModeScreen({ navigation, route }) {
     }
   };
 
+  // Like stories: a tap on the left half is the next step, on the right half the previous one
+  // (Hebrew reads right to left). It never leaves the screen: finishing takes the button.
+  const tapStep = (e) => {
+    const move = e.nativeEvent.pageX < width / 2 ? 1 : -1;
+    setStep((s) => Math.min(Math.max(s + move, 0), steps.length - 1));
+  };
+
   const close = () => (anyRunning ? confirmLeave() : navigation.goBack());
   const finish = () => {
     track(EVENTS.cook_session_completed, { recipe_count: 1 });
@@ -223,11 +232,16 @@ function CookingModeScreen({ navigation, route }) {
         ))}
       </View>
 
-      <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.body}>
-        <Text style={styles.stepLabel}>
-          שלב {step + 1} מתוך {steps.length}
-        </Text>
-        <StepText large dark style={styles.stepText} text={text} ingredients={stepIngredients} stage={stages[step]} />
+      {/* key: each step starts scrolled to its top */}
+      <ScrollView key={step} style={styles.scroll} contentContainerStyle={{ flexGrow: 1 }}>
+        {/* Not one accessible element: screen readers read the text and use the buttons below. */}
+        <Pressable testID="step-tap-area" accessible={false} style={styles.body} onPress={tapStep}>
+          {!!stepGroups[step] && <Text style={styles.stepPart}>{stepGroups[step]}</Text>}
+          <Text style={styles.stepLabel}>
+            שלב {step + 1} מתוך {steps.length}
+          </Text>
+          <StepText large dark style={styles.stepText} text={text} ingredients={stepIngredients} stage={stages[step]} />
+        </Pressable>
       </ScrollView>
 
       {total !== null && (
@@ -267,7 +281,10 @@ const styles = StyleSheet.create({
   recipeTitle: { flex: 1, fontFamily: F.medium, fontSize: 14, color: G.cookFg, opacity: 0.6 },
   progress: { flexDirection: "row", gap: 5, marginTop: 18 },
   bar: { flex: 1, height: 4, borderRadius: 2 },
-  body: { paddingTop: 36, gap: 12, flexGrow: 1 },
+  // To the screen's edges, where a thumb taps; the text keeps its place.
+  scroll: { flex: 1, marginHorizontal: -24 },
+  body: { paddingTop: 36, paddingHorizontal: 24, gap: 12, flexGrow: 1 },
+  stepPart: { fontFamily: F.bold, fontSize: 18, color: G.cookFg },
   stepLabel: { fontFamily: F.semi, fontSize: 14, color: G.cookStep },
   stepText: { fontFamily: F.display500, fontSize: 30, lineHeight: 42, color: G.cookFg },
   timerBox: { alignSelf: "center", alignItems: "center", gap: 6, marginBottom: 28 },

@@ -42,11 +42,13 @@ import {
   parseJsonList,
   parseQty,
   hasPhoto,
+  parseStepGroups,
   parseSteps,
   quantityStep,
   recipeTimeLabel,
   ingredientGroups,
   sourceInfo,
+  stepHeading,
   stepQuantity,
 } from "../util/recipeUtils";
 import Button from "../components/UI/Button";
@@ -107,9 +109,10 @@ function RecipeDetailScreen({ navigation, route }) {
   const factor = servings / base;
   const ingredients = useMemo(() => (recipe ? parseIngredients(recipe.ingredients) : []), [recipe]);
   const steps = useMemo(() => (recipe ? parseSteps(recipe.instructions) : []), [recipe]);
+  const stepGroups = useMemo(() => (recipe ? parseStepGroups(recipe.instructions) : []), [recipe]);
   // The ingredients by part of the dish ("לבצק", "לציפוי"), and the part each step is in.
   const groups = useMemo(() => ingredientGroups(ingredients), [ingredients]);
-  const stages = useMemo(() => stepStages(steps, ingredients), [steps, ingredients]);
+  const stages = useMemo(() => stepStages(steps, ingredients, stepGroups), [steps, ingredients, stepGroups]);
   const tags = recipe ? parseJsonList(recipe.tags) : [];
   const estimated = recipe ? parseJsonList(recipe.est_idx) : [];
   // { index: reason } for ingredients that do not suit the dietary preferences.
@@ -593,12 +596,19 @@ function RecipeDetailScreen({ navigation, route }) {
           <Text style={[styles.sectionTitle, { marginTop: 8 }]}>אופן ההכנה</Text>
           <View style={{ gap: 16 }}>
             {steps.map((s, i) => (
-              <View key={i} style={styles.stepRow}>
-                <View style={styles.stepNum}>
-                  <Text style={styles.stepNumText}>{i + 1}</Text>
+              <React.Fragment key={i}>
+                {!!stepHeading(stepGroups, i) && (
+                  <Text accessibilityRole="header" style={[styles.stepPart, i > 0 && styles.stepPartNext]}>
+                    {stepGroups[i]}
+                  </Text>
+                )}
+                <View style={styles.stepRow}>
+                  <View style={styles.stepNum}>
+                    <Text style={styles.stepNumText}>{i + 1}</Text>
+                  </View>
+                  <StepText style={styles.stepText} text={s} ingredients={stepIngredients} stage={stages[i]} />
                 </View>
-                <StepText style={styles.stepText} text={s} ingredients={stepIngredients} stage={stages[i]} />
-              </View>
+              </React.Fragment>
             ))}
           </View>
         </View>
@@ -874,6 +884,8 @@ const styles = StyleSheet.create({
   divider: { borderTopWidth: 1, borderTopColor: G.sep },
   ingText: { fontFamily: F.body, fontSize: 15, color: G.label },
   ingQty: { fontFamily: F.bold },
+  stepPart: { fontFamily: F.bold, fontSize: 17, color: G.primary },
+  stepPartNext: { borderTopWidth: 1, borderTopColor: G.sep, paddingTop: 16 },
   stepRow: { flexDirection: "row", gap: 12, alignItems: "flex-start" },
   stepNum: {
     width: 30,

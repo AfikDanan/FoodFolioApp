@@ -45,3 +45,22 @@ it("shows the parts of the dish and each part's own amounts", async () => {
   expect(screen.getAllByText("½ כוס")).toHaveLength(2);
   expect(screen.queryByText("1½ כוסות")).toBeNull();
 });
+
+it("puts a part's name above its first step, and keeps counting the steps", async () => {
+  const { fetchRecipeById } = require("../../util/database");
+  const row = await fetchRecipeById();
+  fetchRecipeById.mockResolvedValueOnce({
+    ...row,
+    instructions: JSON.stringify({
+      1: { text: "לשים.", group: "לבצק" },
+      2: { text: "אופים.", group: "לבצק" },
+      3: { text: "מסדרים.", group: "להרכבה" },
+    }),
+  });
+  const screen = render(
+    <RecipeDetailScreen navigation={{ navigate: jest.fn(), goBack: jest.fn() }} route={{ params: { recipeId: 7 } }} />
+  );
+  await waitFor(() => expect(screen.getByText("להרכבה")).toBeTruthy());
+  expect(screen.getAllByText("לבצק")).toHaveLength(2); // over the ingredients and over the steps
+  expect(screen.getByText("3")).toBeTruthy();
+});

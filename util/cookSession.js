@@ -99,14 +99,14 @@ const firstWords = (title, n) => String(title || "").trim().split(/\s+/).slice(0
 /**
  * items: [{ r, factor }] with r a normalized recipe (id, title, time, steps, row)
  * and factor the amount multiplier. Returns one track per recipe:
- * { id, n, title, short, color, factor, servings, steps: [{ text, kind, minutes }],
+ * { id, n, title, short, color, factor, servings, steps: [{ text, kind, minutes, part? }],
  *   ingredients, stages } where stages[i] is the part of the dish step i is in.
  */
 export function buildTracks(items) {
   const usable = items.filter((x) => x.r && x.r.steps && x.r.steps.length);
   const heads = usable.map((x) => firstWords(x.r.title, 1));
   return usable.map((x, index) => {
-    const steps = x.r.steps.map((text) => ({ text, ...classifyStep(text) }));
+    const steps = x.r.steps.map((text, i) => ({ text, part: x.r.stepGroups?.[i], ...classifyStep(text) }));
     // Oven slots the dish takes, and the heat set when the oven was warmed up
     // carries on to the baking steps that do not repeat it.
     const units = dishOvenUnits(x.r.steps, x.factor || 1);
@@ -136,8 +136,9 @@ export function buildTracks(items) {
       color: TRACK_COLORS[index % TRACK_COLORS.length],
       factor: x.factor || 1,
       servings: Math.round((x.r.servings || 4) * (x.factor || 1)),
-      steps: steps.map(({ text, kind, minutes, resource, temp, units: u, heatsOven: heats }) => ({
+      steps: steps.map(({ text, part, kind, minutes, resource, temp, units: u, heatsOven: heats }) => ({
         text,
+        ...(part ? { part } : null),
         kind,
         minutes,
         resource,
@@ -146,7 +147,7 @@ export function buildTracks(items) {
         heatsOven: heats,
       })),
       ingredients,
-      stages: stepStages(x.r.steps, ingredients),
+      stages: stepStages(x.r.steps, ingredients, x.r.stepGroups),
     };
   });
 }
